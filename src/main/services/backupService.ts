@@ -11,7 +11,7 @@ import { AppError, invalid } from './errors'
  * transplant trust.
  */
 
-export const BACKUP_VERSION = 2
+export const BACKUP_VERSION = 3
 
 /** Versions this build can restore: an older file simply predates some tables,
  * which restore empty. A newer file is refused — it may hold data this build
@@ -36,7 +36,11 @@ export const BACKUP_TABLES = [
   'lists',
   'list_items',
   'recipes',
-  'meal_slots'
+  'meal_slots',
+  'meal_slot_people',
+  'chore_links',
+  'pantry_items',
+  'shopping_items'
 ] as const
 
 /** Raw settings keys that are safe to move between machines. */
@@ -127,7 +131,11 @@ export function createBackupService(deps: {
       // ordering matters only for the wipe; FKs are ON so children first
       const wipeOrder = [
         'event_people',
+        'chore_links',
         'chore_completions',
+        'meal_slot_people',
+        'pantry_items',
+        'shopping_items',
         'star_ledger',
         'reward_redemptions',
         'reminder_acks',
