@@ -2,6 +2,7 @@ import { eq } from 'drizzle-orm'
 import type { AppDb } from '../db/client'
 import { settings } from '../db/schema'
 import { DEFAULT_SETTINGS, type AppSettings } from '@shared/types'
+import { DEFAULT_PALETTE, isPaletteSetting } from '@shared/themes'
 
 export function createSettingsService(db: AppDb) {
   function getAll(): AppSettings {
@@ -17,7 +18,11 @@ export function createSettingsService(db: AppDb) {
         // ignore corrupt values; defaults win
       }
     }
-    return { ...DEFAULT_SETTINGS, ...stored } as AppSettings
+    const merged = { ...DEFAULT_SETTINGS, ...stored } as AppSettings
+    // a palette id that no longer exists (or a hand-edited DB row) would leave
+    // the UI without colours; the default palette is always paintable
+    if (!isPaletteSetting(merged.palette)) merged.palette = DEFAULT_PALETTE
+    return merged
   }
 
   /** Raw access for internal (non-renderer) keys like encrypted credentials. */

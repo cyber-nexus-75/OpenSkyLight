@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { PALETTE_SETTINGS, type PaletteSetting } from '../themes'
 
 const isoInstant = z.string().refine((s) => !Number.isNaN(Date.parse(s)), 'invalid ISO datetime')
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'invalid ISO date')
@@ -162,6 +163,7 @@ export const settingsPatchSchema = z.object({
       timeFormat: z.enum(['12h', '24h']).optional(),
       temperatureUnit: z.enum(['f', 'c']).optional(),
       theme: z.enum(['light', 'dark', 'auto']).optional(),
+      palette: z.enum([...PALETTE_SETTINGS] as [PaletteSetting, ...PaletteSetting[]]).optional(),
       weather: z.object({ lat: z.number(), lon: z.number(), label: z.string() }).nullable().optional(),
       sleep: z.object({ enabled: z.boolean(), start: z.string(), end: z.string() }).optional(),
       nightDimming: z.object({ enabled: z.boolean(), start: z.string(), end: z.string(), level: z.number().int().min(10).max(90) }).optional(),

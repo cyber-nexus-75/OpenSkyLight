@@ -44,6 +44,13 @@ which seeds demo data through the app's real IPC layer — so they stay honest.
   detections, birthdays, a shared note, and reminders (clock and weather
   tiles are off by default — the header already shows both). Tapping a tile
   jumps to its tab.
+- **Themes** (Settings → Theme): the warm paper planner it ships with, a
+  quieter sage, and five holiday palettes — Blossom for Valentine's, Fireworks
+  for the long Fourth of July weekend, Spooky for October, Harvest for
+  Thanksgiving, and Festive from December 1st into January 2nd. Set it to
+  **Automatic** and the house changes with the season on its own; pick one and
+  it stays. Every palette carries both a light and a dark variant, so sunset to
+  sunrise keeps working whichever one you choose.
 - **Bird detections (BirdNET-Go)**: point a tile at your
   [BirdNET-Go](https://github.com/tphakala/birdnet-go) instance on the LAN and
   see the latest birds it heard — species, confidence, and a photo — refreshing
