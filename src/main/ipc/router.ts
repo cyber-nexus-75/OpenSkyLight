@@ -26,6 +26,7 @@ import type { ChoresService } from '../services/choresService'
 import type { RewardsService } from '../services/rewardsService'
 import type { RemindersService } from '../services/remindersService'
 import type { EventRemindersService } from '../services/eventRemindersService'
+import type { CountdownService } from '../services/countdownService'
 import type { AssistantService } from '../services/assistantService'
 import type { ListsService } from '../services/listsService'
 import type { MealsService } from '../services/mealsService'
@@ -64,6 +65,7 @@ export interface Services {
   rewards: RewardsService
   reminders: RemindersService
   eventReminders: EventRemindersService
+  countdowns: CountdownService
   assistant: AssistantService
   lists: ListsService
   meals: MealsService
@@ -384,6 +386,7 @@ export function buildChannelTable(services: Services, version: string): ChannelT
   handle('rewards:history', s.rewardHistorySchema, (req) => services.rewards.history(req.limit))
 
   handle('events:dueReminders', null, () => services.eventReminders.due())
+  handle('events:countdowns', null, () => services.countdowns.list())
   handle('events:ackReminder', s.eventReminderAckSchema, (req) => services.eventReminders.ack(req))
 
   handle('reminders:list', null, () => services.reminders.list())

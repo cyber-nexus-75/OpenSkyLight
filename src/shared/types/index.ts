@@ -99,6 +99,9 @@ export interface EventDto {
   personIds: string[]
   /** minutes before start; null = use the family default, -1 = no reminder */
   reminderMinutes: number | null
+  countdown: boolean
+  /** overrides the guessed emoji; null = guess from the title */
+  countdownEmoji: string | null
 }
 
 export interface OccurrenceDto {
@@ -119,6 +122,8 @@ export interface OccurrenceDto {
   readOnly: boolean
   /** minutes before start; null = family default, -1 = no reminder */
   reminderMinutes: number | null
+  countdown: boolean
+  countdownEmoji: string | null
   /** Original (pre-override) start; the key used for `this`/`following` edits */
   occurrenceStart: string
   personIds: string[]
@@ -135,6 +140,8 @@ export interface EventPatch {
   personIds?: string[]
   /** minutes before start; null = family default, -1 = off */
   reminderMinutes?: number | null
+  countdown?: boolean
+  countdownEmoji?: string | null
   /** undefined = leave unchanged; null = remove recurrence */
   recurrence?: RecurrenceInput | null
 }
@@ -151,6 +158,8 @@ export interface EventCreateInput {
   personIds: string[]
   /** minutes before start; null/omitted = family default, -1 = off */
   reminderMinutes?: number | null
+  countdown?: boolean
+  countdownEmoji?: string | null
   recurrence?: RecurrenceInput | null
 }
 
@@ -464,6 +473,20 @@ export interface DueReminderDto {
   snoozed: boolean
 }
 
+/** One event shown as a countdown: emoji, arrival day and distance. */
+export interface CountdownDto {
+  eventId: string
+  masterId: string
+  title: string
+  /** UTC ISO instant of the next occurrence */
+  start: string
+  /** whole days until it arrives, in the device zone */
+  days: number
+  /** "Today", "Tomorrow", "in 9 days" */
+  label: string
+  emoji: string
+}
+
 /** An event whose lead-time reminder has come round and not been answered. */
 export interface DueEventReminderDto {
   /** `${eventId}|${occurrenceStart}` — the occurrence identity */
@@ -596,6 +619,8 @@ export interface AppSettings {
   palette: PaletteSetting
   /** event reminders: how long before a timed event the display speaks up */
   eventReminders: { enabled: boolean; minutesBefore: number; chime: boolean }
+  /** countdowns: how far ahead one starts showing; null = as soon as it exists */
+  countdowns: { leadDays: number | null }
   weather: { lat: number; lon: number; label: string } | null
   sleep: { enabled: boolean; start: string; end: string }
   /** dim the screen during these hours (independent of sleep) */
@@ -626,6 +651,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   theme: 'auto',
   palette: DEFAULT_PALETTE,
   eventReminders: { enabled: false, minutesBefore: 30, chime: true },
+  countdowns: { leadDays: 90 },
   weather: null,
   sleep: { enabled: false, start: '21:30', end: '06:30' },
   nightDimming: { enabled: false, start: '21:00', end: '06:30', level: 40 },

@@ -26,6 +26,7 @@ interface FormState {
   recurrence: RecurrenceInput | null
   /** minutes before start; null = family default, -1 = off */
   reminderMinutes: number | null
+  countdown: boolean
 }
 
 function occurrenceToForm(occ: OccurrenceDto, location: string, recurrence: RecurrenceInput | null): FormState {
@@ -43,7 +44,8 @@ function occurrenceToForm(occ: OccurrenceDto, location: string, recurrence: Recu
     endMin: occ.allDay ? 600 : Math.max(end.hour * 60 + end.minute, 15),
     location,
     recurrence,
-    reminderMinutes: occ.reminderMinutes
+    reminderMinutes: occ.reminderMinutes,
+    countdown: occ.countdown
   }
 }
 
@@ -94,7 +96,8 @@ function EditorSheet({ editor, onClose }: { editor: Exclude<EditorState, { mode:
         endMin: 10 * 60,
         location: '',
         recurrence: null,
-        reminderMinutes: null
+        reminderMinutes: null,
+        countdown: false
       }
     }
     if (!detail) return null
@@ -138,6 +141,7 @@ function EditorSheet({ editor, onClose }: { editor: Exclude<EditorState, { mode:
     }
     if (recurrenceChanged) changes.recurrence = state.recurrence
     if (state.reminderMinutes !== initial.reminderMinutes) changes.reminderMinutes = state.reminderMinutes
+    if (state.countdown !== initial.countdown) changes.countdown = state.countdown
     return changes
   }
 
@@ -155,6 +159,7 @@ function EditorSheet({ editor, onClose }: { editor: Exclude<EditorState, { mode:
           allDay: state.allDay,
           personIds: state.personIds,
           reminderMinutes: state.reminderMinutes,
+          countdown: state.countdown,
           recurrence: state.recurrence
         },
         { onSuccess: onClose }
@@ -307,6 +312,20 @@ function EditorSheet({ editor, onClose }: { editor: Exclude<EditorState, { mode:
             </div>
           </div>
         )}
+
+        <div>
+          <FieldLabel>Countdown</FieldLabel>
+          <div className="flex items-center gap-3">
+            <Toggle
+              checked={state.countdown}
+              onChange={(countdown) => patch({ countdown })}
+              label="Count down to this"
+            />
+            <span className="text-base font-semibold text-ink-soft">
+              {state.countdown ? 'Shows the days left under the header.' : 'Just an ordinary event.'}
+            </span>
+          </div>
+        </div>
 
         <div>
           <FieldLabel>Repeats</FieldLabel>
