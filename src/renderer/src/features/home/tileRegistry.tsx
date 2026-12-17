@@ -18,6 +18,9 @@ import {
   WallNoteTile,
   WhiteboardTile,
   RemindersTile,
+  RewardsTile,
+  GroceriesTile,
+  TasksTile,
   type TileProps
 } from './tiles'
 
@@ -115,6 +118,24 @@ export const TILE_REGISTRY: Record<HomeTileType, TileMeta> = {
     label: 'Whiteboard',
     description: 'A drawing surface — colours, three pen sizes, eraser, undo',
     component: WhiteboardTile
+  },
+  rewards: {
+    label: 'Rewards',
+    description: 'The rewards stars buy, cheapest first',
+    component: RewardsTile,
+    navTarget: 'rewards'
+  },
+  groceries: {
+    label: 'Groceries',
+    description: 'What is on the shopping list',
+    component: GroceriesTile,
+    navTarget: 'groceries'
+  },
+  tasks: {
+    label: 'Chores left today',
+    description: 'Every chore still open today, across the family',
+    component: TasksTile,
+    navTarget: 'tasks'
   },
   reminders: {
     label: 'Reminders',
