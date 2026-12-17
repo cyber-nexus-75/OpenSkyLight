@@ -877,7 +877,8 @@ function RoutinesDisplaySetting() {
 function ChoresTab() {
   const { data: people = [] } = usePeople()
   const { data: chores = [] } = useChores()
-  const { data: rewards = [] } = useRewards()
+  // the management list must include paused rewards, or one can never be resumed
+  const { data: rewards = [] } = useRewards(true)
   const { data: redemptions = [] } = useRedemptions()
   const choreMutations = useChoreMutations()
   const rewardMutations = useRewardMutations()

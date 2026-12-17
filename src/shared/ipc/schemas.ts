@@ -156,7 +156,7 @@ export const settingsPatchSchema = z.object({
     .object({
       weekStartsOn: z.union([z.literal(0), z.literal(1)]).optional(),
       defaultView: z
-        .enum(['home', 'day', 'week', 'month', 'agenda', 'chores', 'tasks', 'lists', 'groceries', 'reminders'])
+        .enum(['home', 'day', 'week', 'month', 'agenda', 'chores', 'tasks', 'lists', 'groceries', 'reminders', 'rewards'])
         .optional(),
       homeLayout: z.array(homeTileSchema).max(24).optional(),
       timeFormat: z.enum(['12h', '24h']).optional(),
@@ -302,6 +302,8 @@ export const rewardUpdateSchema = z.object({
   active: z.boolean().optional()
 })
 
+export const rewardListSchema = z.object({ includeInactive: z.boolean().optional() })
+export const rewardHistorySchema = z.object({ limit: z.number().int().min(1).max(500).optional() })
 export const redeemSchema = z.object({ rewardId: id, personId: id })
 export const grantSchema = z.object({ redemptionId: id })
 

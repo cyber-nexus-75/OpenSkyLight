@@ -369,13 +369,14 @@ export function buildChannelTable(services: Services, version: string): ChannelT
 
   handle('stars:balances', null, () => services.chores.balances())
 
-  handle('rewards:list', null, () => services.rewards.list())
+  handle('rewards:list', s.rewardListSchema, (req) => services.rewards.list(req.includeInactive))
   handle('rewards:create', s.rewardCreateSchema, (req) => services.rewards.create(req))
   handle('rewards:update', s.rewardUpdateSchema, (req) => services.rewards.update(req))
   handle('rewards:delete', s.idSchema, (req) => services.rewards.remove(req.id))
   handle('rewards:redeem', s.redeemSchema, (req) => services.rewards.redeem(req.rewardId, req.personId))
   handle('rewards:redemptions', null, () => services.rewards.pendingRedemptions())
   handle('rewards:grant', s.grantSchema, (req) => services.rewards.grant(req.redemptionId))
+  handle('rewards:history', s.rewardHistorySchema, (req) => services.rewards.history(req.limit))
 
   handle('reminders:list', null, () => services.reminders.list())
   handle('reminders:create', s.reminderCreateSchema, (req) => services.reminders.create(req))

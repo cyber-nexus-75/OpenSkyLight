@@ -221,13 +221,16 @@ export type IpcContract = {
   /** build the order export (text or CSV) from unchecked shopping items and put it on the clipboard */
   'groceries:copyList': { req: { format: 'text' | 'csv' }; res: { text: string } }
 
-  'rewards:list': { req: void; res: RewardDto[] }
+  /** `includeInactive` is the parent's catalogue: a paused reward still lists. */
+  'rewards:list': { req: { includeInactive?: boolean }; res: RewardDto[] }
   'rewards:create': { req: { title: string; costStars: number }; res: RewardDto }
   'rewards:update': { req: { id: string; title?: string; costStars?: number; active?: boolean }; res: RewardDto }
   'rewards:delete': { req: { id: string }; res: void }
   'rewards:redeem': { req: { rewardId: string; personId: string }; res: RedemptionDto }
   'rewards:redemptions': { req: void; res: RedemptionDto[] }
   'rewards:grant': { req: { redemptionId: string }; res: void }
+  /** Every redemption, newest first — the page's history, not just the queue. */
+  'rewards:history': { req: { limit?: number }; res: RedemptionDto[] }
 
   'reminders:list': { req: void; res: ReminderDto[] }
   'reminders:create': { req: ReminderCreateInput; res: ReminderDto }

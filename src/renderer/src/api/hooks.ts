@@ -292,12 +292,23 @@ export function useChoreMutations() {
   }
 }
 
-export function useRewards() {
-  return useQuery({ queryKey: ['rewards'], queryFn: () => ipcInvoke('rewards:list', undefined) })
+export function useRewards(includeInactive = false) {
+  return useQuery({
+    queryKey: ['rewards', includeInactive],
+    queryFn: () => ipcInvoke('rewards:list', { includeInactive })
+  })
 }
 
 export function useRedemptions() {
   return useQuery({ queryKey: ['redemptions'], queryFn: () => ipcInvoke('rewards:redemptions', undefined) })
+}
+
+/** Every redemption, newest first — the rewards page's history. */
+export function useRedemptionHistory(limit = 50) {
+  return useQuery({
+    queryKey: ['redemptionHistory', limit],
+    queryFn: () => ipcInvoke('rewards:history', { limit })
+  })
 }
 
 export function useRewardMutations() {
@@ -314,11 +325,11 @@ export function useRewardMutations() {
     remove: useInvalidatingMutation((input: { id: string }) => ipcInvoke('rewards:delete', input), [['rewards']]),
     redeem: useInvalidatingMutation(
       (input: { rewardId: string; personId: string }) => ipcInvoke('rewards:redeem', input),
-      [['balances'], ['redemptions']]
+      [['balances'], ['redemptions'], ['redemptionHistory']]
     ),
     grant: useInvalidatingMutation(
       (input: { redemptionId: string }) => ipcInvoke('rewards:grant', input),
-      [['redemptions']]
+      [['redemptions'], ['redemptionHistory']]
     )
   }
 }

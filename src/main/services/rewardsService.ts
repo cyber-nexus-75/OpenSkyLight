@@ -13,11 +13,13 @@ export function createRewardsService(db: AppDb, choresService: ChoresService) {
     return { id: row.id, title: row.title, icon: row.icon, costStars: row.costStars, active: row.active }
   }
 
-  function list(): RewardDto[] {
+  /** The store a child sees. `includeInactive` is for the parent's catalogue view:
+   * a paused reward is invisible to redemption, not lost. */
+  function list(includeInactive = false): RewardDto[] {
     return db
       .select()
       .from(rewards)
-      .where(and(isNull(rewards.deletedAt), eq(rewards.active, true)))
+      .where(includeInactive ? isNull(rewards.deletedAt) : and(isNull(rewards.deletedAt), eq(rewards.active, true)))
       .orderBy(asc(rewards.costStars), asc(rewards.sortOrder))
       .all()
       .map(toDto)
@@ -72,6 +74,7 @@ export function createRewardsService(db: AppDb, choresService: ChoresService) {
   function redeem(rewardId: string, personId: string): RedemptionDto {
     const [reward] = db.select().from(rewards).where(and(eq(rewards.id, rewardId), isNull(rewards.deletedAt))).all()
     if (!reward) throw notFound('Reward')
+    if (!reward.active) throw invalid('That reward is paused — ask a parent to turn it back on')
     const balance = choresService.balanceOf(personId)
     if (balance < reward.costStars) {
       throw invalid(`Not enough stars yet — ${reward.costStars - balance} more to go!`)
@@ -108,6 +111,18 @@ export function createRewardsService(db: AppDb, choresService: ChoresService) {
     return rows.map((r) => redemptionDto(r.redemption, r.rewardTitle))
   }
 
+  /** Every redemption, newest first — the history a page needs, not just the queue. */
+  function history(limit = 100): RedemptionDto[] {
+    const rows = db
+      .select({ redemption: rewardRedemptions, rewardTitle: rewards.title })
+      .from(rewardRedemptions)
+      .innerJoin(rewards, eq(rewards.id, rewardRedemptions.rewardId))
+      .orderBy(desc(rewardRedemptions.redeemedAt))
+      .limit(limit)
+      .all()
+    return rows.map((r) => redemptionDto(r.redemption, r.rewardTitle))
+  }
+
   function grant(redemptionId: string): void {
     const result = db
       .update(rewardRedemptions)
@@ -117,7 +132,7 @@ export function createRewardsService(db: AppDb, choresService: ChoresService) {
     if (result.changes === 0) throw notFound('Redemption')
   }
 
-  return { list, create, update, remove, redeem, pendingRedemptions, grant }
+  return { list, create, update, remove, redeem, pendingRedemptions, history, grant }
 }
 
 export type RewardsService = ReturnType<typeof createRewardsService>
