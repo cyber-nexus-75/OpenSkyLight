@@ -3,6 +3,7 @@ import { DateTime } from 'luxon'
 import type { AppDb } from '../db/client'
 import { choreCompletions, choreLinks, chores, starLedger } from '../db/schema'
 import { uuidv7 } from '@shared/uuid'
+import { sanitizeEmoji } from '@shared/emoji'
 import { isoUtc } from '@shared/dates'
 import { buildRRuleString, parseRRuleString } from '@shared/recurrence/build'
 import { expandOccurrences } from '@shared/recurrence/expand'
@@ -112,6 +113,7 @@ export function createChoresService(db: AppDb, deviceTz: () => string) {
         .values({
           id,
           title: input.title,
+          icon: sanitizeEmoji(input.icon),
           personId: upForGrabs ? null : input.personId,
           starsValue: input.starsValue,
           scheduleRrule: input.recurrence ? buildRRuleString(input.recurrence, zone) : null,
@@ -135,6 +137,7 @@ export function createChoresService(db: AppDb, deviceTz: () => string) {
     const zone = deviceTz()
     const patch: Partial<typeof chores.$inferInsert> = {}
     if (input.title !== undefined) patch.title = input.title
+    if (input.icon !== undefined) patch.icon = sanitizeEmoji(input.icon)
     if (input.personId !== undefined) patch.personId = input.personId
     if (input.rotationPersonIds !== undefined) {
       patch.rotationPersonIds =

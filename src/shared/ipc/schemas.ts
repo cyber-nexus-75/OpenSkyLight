@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { PALETTE_SETTINGS, type PaletteSetting } from '../themes'
+import { isEmoji } from '../emoji'
 
 const isoInstant = z.string().refine((s) => !Number.isNaN(Date.parse(s)), 'invalid ISO datetime')
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'invalid ISO date')
@@ -300,8 +301,20 @@ export const caldavCalendarPersonSchema = z.object({
 
 const routine = z.enum(['morning', 'afternoon', 'evening']).nullable()
 
+/**
+ * One picture, checked by the rule the renderer draws it with: a chore or a
+ * reward with a word in this column would read as a second, smaller title.
+ */
+const emoji = z
+  .string()
+  .trim()
+  .max(32)
+  .refine((value) => isEmoji(value), 'must be a single emoji')
+  .nullable()
+
 export const choreCreateSchema = z.object({
   title: z.string().trim().min(1).max(120),
+  icon: emoji.optional(),
   /** null = up for grabs */
   personId: id.nullable(),
   rotationPersonIds: z.array(id).max(10).optional(),
@@ -319,6 +332,7 @@ export const choreCreateSchema = z.object({
 export const choreUpdateSchema = z.object({
   id,
   title: z.string().trim().min(1).max(120).optional(),
+  icon: emoji.optional(),
   personId: id.nullable().optional(),
   rotationPersonIds: z.array(id).max(10).optional(),
   starsValue: z.number().int().min(0).max(99).optional(),
@@ -343,12 +357,14 @@ export const choreCheckSchema = z.object({
 
 export const rewardCreateSchema = z.object({
   title: z.string().trim().min(1).max(120),
+  icon: emoji.optional(),
   costStars: z.number().int().min(1).max(9999)
 })
 
 export const rewardUpdateSchema = z.object({
   id,
   title: z.string().trim().min(1).max(120).optional(),
+  icon: emoji.optional(),
   costStars: z.number().int().min(1).max(9999).optional(),
   active: z.boolean().optional()
 })

@@ -4,7 +4,8 @@ import type { AppDb } from '../db/client'
 import { rewardRedemptions, rewards, starLedger } from '../db/schema'
 import { uuidv7 } from '@shared/uuid'
 import { isoUtc } from '@shared/dates'
-import type { RedemptionDto, RewardDto } from '@shared/types'
+import { sanitizeEmoji } from '@shared/emoji'
+import type { RedemptionDto, RewardCreateInput, RewardDto, RewardUpdateInput } from '@shared/types'
 import type { ChoresService } from './choresService'
 import { invalid, notFound } from './errors'
 
@@ -25,16 +26,25 @@ export function createRewardsService(db: AppDb, choresService: ChoresService) {
       .map(toDto)
   }
 
-  function create(input: { title: string; costStars: number }): RewardDto {
+  function create(input: RewardCreateInput): RewardDto {
     const id = uuidv7()
-    db.insert(rewards).values({ id, title: input.title, costStars: input.costStars, active: true }).run()
+    db.insert(rewards)
+      .values({
+        id,
+        title: input.title,
+        icon: sanitizeEmoji(input.icon),
+        costStars: input.costStars,
+        active: true
+      })
+      .run()
     const [row] = db.select().from(rewards).where(eq(rewards.id, id)).all()
     return toDto(row)
   }
 
-  function update(input: { id: string; title?: string; costStars?: number; active?: boolean }): RewardDto {
+  function update(input: RewardUpdateInput): RewardDto {
     const patch: Partial<typeof rewards.$inferInsert> = {}
     if (input.title !== undefined) patch.title = input.title
+    if (input.icon !== undefined) patch.icon = sanitizeEmoji(input.icon)
     if (input.costStars !== undefined) patch.costStars = input.costStars
     if (input.active !== undefined) patch.active = input.active
     const result = db

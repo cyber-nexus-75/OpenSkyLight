@@ -56,6 +56,11 @@ export function ChoresPage() {
                 <span
                   className={`min-w-0 flex-1 truncate py-2 text-base font-semibold ${chore.completed ? 'text-ink-faint line-through' : ''}`}
                 >
+                  {chore.icon && (
+                    <span aria-hidden className="mr-1.5 text-lg">
+                      {chore.icon}
+                    </span>
+                  )}
                   {chore.title}
                 </span>
                 {chore.claimerId && (
@@ -136,6 +141,11 @@ export function ChoresPage() {
                   <span
                     className={`min-w-0 flex-1 truncate py-2 text-base font-semibold ${chore.completed ? 'text-ink-faint line-through' : ''}`}
                   >
+                    {chore.icon && (
+                      <span aria-hidden className="mr-1.5 text-lg">
+                        {chore.icon}
+                      </span>
+                    )}
                     {chore.title}
                   </span>
                   {chore.starsValue > 0 && (

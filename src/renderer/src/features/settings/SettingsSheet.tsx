@@ -50,6 +50,8 @@ import { useToasts } from '../../stores/toastStore'
 import { BigButton, Dialog, FieldLabel, SegmentedControl, Sheet, Toggle } from '../../components/ui'
 import { OskInput } from '../../components/Osk'
 import { CameraIcon, PlusIcon } from '../../components/icons'
+import { EmojiField } from '../../components/EmojiField'
+import { CHORE_EMOJI, REWARD_EMOJI } from '@shared/emoji'
 import { Avatar } from '../../components/Avatar'
 import { textOn } from '../../lib/format'
 import QRCode from 'qrcode'
@@ -919,6 +921,7 @@ function ChoresTab() {
 
   const [editingChore, setEditingChore] = useState<ChoreDto | 'new' | null>(null)
   const [choreTitle, setChoreTitle] = useState('')
+  const [choreIcon, setChoreIcon] = useState<string | null>(null)
   const [chorePerson, setChorePerson] = useState<string | null>(null)
   const [choreGrabs, setChoreGrabs] = useState(false)
   const [choreRepeat, setChoreRepeat] = useState(false)
@@ -933,12 +936,14 @@ function ChoresTab() {
 
   const [editingReward, setEditingReward] = useState<RewardDto | 'new' | null>(null)
   const [rewardTitle, setRewardTitle] = useState('')
+  const [rewardIcon, setRewardIcon] = useState<string | null>(null)
   const [rewardCost, setRewardCost] = useState(10)
 
   const openChoreEditor = (c: ChoreDto | 'new'): void => {
     setEditingChore(c)
     if (c === 'new') {
       setChoreTitle('')
+      setChoreIcon(null)
       setChorePerson(people[0]?.id ?? null)
       setChoreGrabs(false)
       setChoreRepeat(false)
@@ -952,6 +957,7 @@ function ChoresTab() {
       setChoreRotation([])
     } else {
       setChoreTitle(c.title)
+      setChoreIcon(c.icon)
       setChorePerson(c.personId)
       setChoreGrabs(c.upForGrabs)
       setChoreRepeat(c.repeatAfter)
@@ -976,6 +982,7 @@ function ChoresTab() {
           : { freq: 'weekly', byWeekdays: weekdays.length > 0 ? weekdays : [0] }
     const common = {
       title: choreTitle.trim(),
+      icon: choreIcon,
       personId: choreGrabs ? null : chorePerson,
       rotationPersonIds: choreRotation.length >= 2 ? choreRotation : [],
       starsValue: choreStars,
@@ -994,8 +1001,9 @@ function ChoresTab() {
 
   const saveReward = (): void => {
     if (!rewardTitle.trim()) return
-    if (editingReward === 'new') rewardMutations.create.mutate({ title: rewardTitle.trim(), costStars: rewardCost })
-    else if (editingReward) rewardMutations.update.mutate({ id: editingReward.id, title: rewardTitle.trim(), costStars: rewardCost })
+    const common = { title: rewardTitle.trim(), icon: rewardIcon, costStars: rewardCost }
+    if (editingReward === 'new') rewardMutations.create.mutate(common)
+    else if (editingReward) rewardMutations.update.mutate({ id: editingReward.id, ...common })
     setEditingReward(null)
   }
 
@@ -1033,7 +1041,14 @@ function ChoresTab() {
               >
                 <span className="h-6 w-6 shrink-0 rounded-full" style={{ backgroundColor: person?.color ?? '#8E4EC6' }} />
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-lg font-bold">{c.title}</span>
+                  <span className="block truncate text-lg font-bold">
+                    {c.icon && (
+                      <span aria-hidden className="mr-1.5 text-xl">
+                        {c.icon}
+                      </span>
+                    )}
+                    {c.title}
+                  </span>
                   <span className="block text-sm font-bold text-ink-faint">
                     {c.upForGrabs ? 'Up for grabs' : (person?.name ?? '—')} ·{' '}
                     {c.recurFrom === 'completed'
@@ -1072,10 +1087,16 @@ function ChoresTab() {
               onClick={() => {
                 setEditingReward(r)
                 setRewardTitle(r.title)
+                setRewardIcon(r.icon)
                 setRewardCost(r.costStars)
               }}
               className="pressable flex items-center gap-3 rounded-2xl bg-paper-deep/50 p-3 text-left"
             >
+              {r.icon && (
+                <span aria-hidden className="shrink-0 text-2xl">
+                  {r.icon}
+                </span>
+              )}
               <span className="min-w-0 flex-1 truncate text-lg font-bold">{r.title}</span>
               <span className="text-base font-extrabold text-ember-deep">★ {r.costStars}</span>
             </button>
@@ -1085,6 +1106,7 @@ function ChoresTab() {
             onClick={() => {
               setEditingReward('new')
               setRewardTitle('')
+              setRewardIcon(null)
               setRewardCost(10)
             }}
           >
@@ -1105,6 +1127,12 @@ function ChoresTab() {
             <FieldLabel>Chore</FieldLabel>
             <OskInput value={choreTitle} onChange={setChoreTitle} placeholder="e.g. Make your bed" autoFocus={editingChore === 'new'} />
           </div>
+          <EmojiField
+            label="Picture — for the ones who read with their eyes"
+            value={choreIcon}
+            onChange={setChoreIcon}
+            choices={CHORE_EMOJI}
+          />
           <div>
             <FieldLabel>Who</FieldLabel>
             <div className="mb-2">
@@ -1307,6 +1335,12 @@ function ChoresTab() {
             <FieldLabel>Reward</FieldLabel>
             <OskInput value={rewardTitle} onChange={setRewardTitle} placeholder="e.g. Movie night pick" autoFocus={editingReward === 'new'} />
           </div>
+          <EmojiField
+            label="Picture — for the ones who read with their eyes"
+            value={rewardIcon}
+            onChange={setRewardIcon}
+            choices={REWARD_EMOJI}
+          />
           <div>
             <FieldLabel>Cost in stars</FieldLabel>
             <Stepper value={rewardCost} onChange={setRewardCost} min={1} max={999} />
