@@ -1,5 +1,7 @@
 import type {
   AiEventDraft,
+  AssistantAskInput,
+  AssistantReply,
   AppSettings,
   AvatarSetInput,
   CalendarCreateInput,
@@ -9,6 +11,7 @@ import type {
   ChoreDto,
   ChoreUpdateInput,
   DayChoreDto,
+  DueReminderDto,
   EventCreateInput,
   EventDeleteInput,
   EventDto,
@@ -30,6 +33,10 @@ import type {
   ReceiptScanDto,
   ReceiptScanResultDto,
   RedemptionDto,
+  ReminderAckInput,
+  ReminderCreateInput,
+  ReminderDto,
+  ReminderUpdateInput,
   RewardDto,
   ShoppingItemDto,
   StarBalanceDto,
@@ -216,13 +223,29 @@ export type IpcContract = {
   /** build the order export (text or CSV) from unchecked shopping items and put it on the clipboard */
   'groceries:copyList': { req: { format: 'text' | 'csv' }; res: { text: string } }
 
-  'rewards:list': { req: void; res: RewardDto[] }
+  /** `includeInactive` is the parent's catalogue: a paused reward still lists. */
+  'rewards:list': { req: { includeInactive?: boolean }; res: RewardDto[] }
   'rewards:create': { req: { title: string; costStars: number }; res: RewardDto }
   'rewards:update': { req: { id: string; title?: string; costStars?: number; active?: boolean }; res: RewardDto }
   'rewards:delete': { req: { id: string }; res: void }
   'rewards:redeem': { req: { rewardId: string; personId: string }; res: RedemptionDto }
   'rewards:redemptions': { req: void; res: RedemptionDto[] }
   'rewards:grant': { req: { redemptionId: string }; res: void }
+  /** Every redemption, newest first — the page's history, not just the queue. */
+  'rewards:history': { req: { limit?: number }; res: RedemptionDto[] }
+
+  'reminders:list': { req: void; res: ReminderDto[] }
+  'reminders:create': { req: ReminderCreateInput; res: ReminderDto }
+  'reminders:update': { req: ReminderUpdateInput; res: ReminderDto }
+  'reminders:delete': { req: { id: string }; res: void }
+  /** Occurrences that have come due and nobody has answered yet. */
+  'reminders:due': { req: { lookbackMinutes?: number }; res: DueReminderDto[] }
+  /** The next occurrences in the week ahead, soonest first. */
+  'reminders:upcoming': { req: { days?: number }; res: DueReminderDto[] }
+  'reminders:ack': { req: ReminderAckInput; res: void }
+
+  /** Ask the family assistant. It answers and proposes actions; it writes nothing. */
+  'assistant:ask': { req: AssistantAskInput; res: AssistantReply }
 
   'camera:list': { req: void; res: { id: string; name: string }[] }
   'camera:add': { req: { name: string; url: string }; res: { id: string; name: string } }
@@ -310,7 +333,12 @@ export type IpcContract = {
     req: void
     res: { webhookToken: string | null; webhookUrl: string | null; cameraId: string | null }
   }
-  'doorbell:setCamera': { req: { cameraId: string | null }; res: { webhookToken: string; webhookUrl: string } }
+  /** The URL is only knowable when a token is minted: after a restart the
+   * stored artifact is a hash, so both fields come back null until Rotate. */
+  'doorbell:setCamera': {
+    req: { cameraId: string | null }
+    res: { webhookToken: string | null; webhookUrl: string | null }
+  }
   'doorbell:rotateToken': { req: void; res: { webhookToken: string; webhookUrl: string } }
   'aiScan:getPending': {
     req: void
@@ -395,7 +423,9 @@ export const ALLOWED_CHANNEL_PREFIXES = [
   'backup:',
   'wallnote:',
   'companion:',
-  'birdnet:'
+  'birdnet:',
+  'reminders:',
+  'assistant:'
 ] as const
 
 /** Envelope used for every invoke result so errors cross the bridge cleanly. */

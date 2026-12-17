@@ -8,7 +8,6 @@ import { isToday, textOn } from '../../lib/format'
 import { Avatar } from '../../components/Avatar'
 import { CheckIcon, CloudSunIcon, MoonIcon, SunIcon } from '../../components/icons'
 import { BigButton, SegmentedControl } from '../../components/ui'
-import { RewardsDialog } from './RewardsDialog'
 
 function StarBadge({ count }: { count: number }) {
   return (
@@ -185,10 +184,10 @@ export function ChoresView() {
   const focusedDate = useUi((s) => s.focusedDate)
   const hiddenPeople = useUi((s) => s.hiddenPeople)
   const setSettingsOpen = useUi((s) => s.setSettingsOpen)
+  const setView = useUi((s) => s.setView)
   const { data: people = [] } = usePeople()
   const { data: settings } = useSettings()
   const { data: chores = [] } = useChoresDay(focusedDate)
-  const [rewardsOpen, setRewardsOpen] = useState(false)
   const [chooserFor, setChooserFor] = useState<string | null>(null)
   const [mode, setMode] = useState<'all' | 'current'>(settings?.routinesDisplay ?? 'all')
   const day = DateTime.fromISO(focusedDate, { zone: ZONE })
@@ -225,7 +224,7 @@ export function ChoresView() {
             { value: 'current', label: 'Now' }
           ]}
         />
-        <BigButton variant="ghost" onClick={() => setRewardsOpen(true)}>
+        <BigButton variant="ghost" onClick={() => setView('rewards')}>
           ★ Rewards
         </BigButton>
       </div>
@@ -273,7 +272,6 @@ export function ChoresView() {
         </div>
       )}
 
-      <RewardsDialog open={rewardsOpen} onClose={() => setRewardsOpen(false)} />
     </div>
   )
 }

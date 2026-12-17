@@ -41,7 +41,7 @@ which seeds demo data through the app's real IPC layer — so they stay honest.
   mode with snap-to-grid ghosts. Eleven tile types: today's events, this-week
   agenda, weather, chores progress, star balances, any list, today's meals,
   clock, cycling photos, news headlines, live cameras, BirdNET-Go bird
-  detections (clock and weather
+  detections, birthdays, a shared note, and reminders (clock and weather
   tiles are off by default — the header already shows both). Tapping a tile
   jumps to its tab.
 - **Bird detections (BirdNET-Go)**: point a tile at your
@@ -55,6 +55,27 @@ which seeds demo data through the app's real IPC layer — so they stay honest.
   WebSocket; camera URLs (which contain credentials) are DPAPI-encrypted and
   never leave the main process. Cameras must provide an H.264 stream (set the
   camera substream to H.264 if tiles show "unavailable").
+- **UniFi Protect cameras in one tap**: point the app at your UniFi OS console
+  (an API key from Control Plane → Integrations) and every camera it knows
+  about shows up in Add Tile → Camera; importing one resolves that camera's
+  RTSPS stream on the console and stores it encrypted, exactly like a
+  hand-added camera. Works from Settings → General too, so a revoked key shows
+  its error with a retry instead of an empty list.
+- **Reminders** (new tab + home tile): a timed nudge — once, daily, or on
+  chosen weekdays — for one person or the whole family. When it comes due the
+  display wakes from the screensaver, chimes, and shows a full-screen card with
+  Done / Snooze; it never auto-dismisses, and an unanswered reminder is still
+  waiting when the house comes back.
+- **Rewards page** (new tab): pick a person and spend their stars in the store,
+  see what is waiting to be handed over, and read the history of everything
+  already given. A parent's Manage mode is the same catalogue including paused
+  rewards, so pausing is reversible rather than a one-way door.
+- **Family assistant** (new tab, BYO endpoint): ask about your own data —
+  "what is on this week?", "who has the most stars?" — and it answers from the
+  calendar, chores, meals, lists, rewards and reminders. It can also propose
+  changes ("add swimming every Tuesday at 4pm"); every proposal is a card you
+  confirm, and nothing is written until the parent PIN is entered, after which
+  the change goes through the same IPC pipeline a person tapping a form uses.
 
 - Week / Day / Month / Agenda (List) views, touch-first with ≥48px targets
 - Family member profiles with per-person colors and filter chips
@@ -75,8 +96,8 @@ which seeds demo data through the app's real IPC layer — so they stay honest.
   morning/evening routines on a per-person chore board with big tap-to-check
   circles; parents manage definitions behind the PIN
 - **Star rewards**: completed chores earn stars (append-only ledger, balance is
-  always the sum); kids redeem rewards from the board, parents approve pending
-  redemptions in settings
+  always the sum); kids redeem rewards in the Rewards tab, and the page shows
+  what is waiting to be handed over plus the full redemption history
 - **Custom lists** (groceries, to-dos, anything): color-coded cards with
   tap-to-check items, clear-done, shared by the whole family
 - **Groceries & pantry** (new "Groceries" tab + companion tab): a weekly order

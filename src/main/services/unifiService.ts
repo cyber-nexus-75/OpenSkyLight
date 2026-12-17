@@ -8,6 +8,10 @@ const KEY_HOST = 'unifi.host'
 const KEY_API_KEY_ENC = 'unifi.apiKeyEnc'
 const KEY_IMPORTS = 'unifi.imports.v1' // unifi camera id -> local camera id
 
+const CAMERAS_PATH = '/proxy/protect/integration/v1/cameras'
+const streamPath = (id: string): string =>
+  `${CAMERAS_PATH}/${encodeURIComponent(id)}/rtsps-stream`
+
 export interface UnifiDiscoveredCamera {
   id: string
   name: string
@@ -19,16 +23,32 @@ export interface UnifiDiscoveredCamera {
 
 export type UnifiFetchJson = (host: string, apiKey: string, path: string) => Promise<unknown>
 
+/**
+ * Split a stored console address into the pair `https.request` actually wants.
+ * The address may carry a port and may be a bracketed IPv6 literal, so it can
+ * never be passed as `hostname` whole — `192.168.1.1:8443` fails DNS and
+ * `[fd00::1]` is not a hostname.
+ */
+export function parseConsoleHost(host: string): { hostname: string; port: number } {
+  const trimmed = host.trim()
+  const bracket = /^\[([0-9A-Fa-f:]+)\](?::(\d+))?$/.exec(trimmed)
+  if (bracket) return { hostname: bracket[1], port: bracket[2] ? Number(bracket[2]) : 443 }
+  const parts = trimmed.split(':')
+  if (parts.length === 2) return { hostname: parts[0], port: Number(parts[1]) }
+  return { hostname: trimmed, port: 443 }
+}
+
 /** UniFi OS consoles ship self-signed certificates; pin nothing, trust nothing, but connect. */
 export function httpsGetJson(
   host: string,
   apiKey: string,
   path: string
 ): Promise<unknown> {
+  const { hostname, port } = parseConsoleHost(host)
   return new Promise((resolve, reject) => {
     const opts: RequestOptions = {
-      hostname: host,
-      port: 443,
+      hostname,
+      port,
       path,
       method: 'GET',
       headers: { Accept: 'application/json', 'X-API-Key': apiKey },
@@ -82,7 +102,12 @@ export function decryptSecret(b64: string): string {
   const buf = Buffer.from(b64, 'base64')
   const asString = buf.toString('utf8')
   if (asString.startsWith('plain:')) return asString.slice(6)
-  return safeStorage.decryptString(buf)
+  try {
+    return safeStorage.decryptString(buf)
+  } catch {
+    // written by another machine's key ring (or by server mode)
+    throw new AppError('UNIFI_AUTH', 'The saved UniFi key cannot be read here — reconnect the console')
+  }
 }
 
 interface RawProtectCamera {
@@ -91,8 +116,46 @@ interface RawProtectCamera {
   modelKey?: string
   type?: string
   isOnline?: boolean
+  /** integration API reports connectivity as a state, not a boolean */
+  state?: string
   rtspUrl?: string
   rtspsUrl?: string
+}
+
+/**
+ * The integration API hands back `{ high, medium, low }` (or an alias of it)
+ * rather than a `rtspsUrl` on the camera itself, and older consoles answer with
+ * a bare string. Take the best stream offered.
+ */
+export function streamUrlFrom(payload: unknown): string | null {
+  if (typeof payload === 'string') {
+    const url = payload.trim()
+    return /^rtsps?:\/\//i.test(url) ? url : null
+  }
+  if (Array.isArray(payload)) {
+    for (const entry of payload) {
+      const url = streamUrlFrom(entry)
+      if (url) return url
+    }
+    return null
+  }
+  if (payload && typeof payload === 'object') {
+    const obj = payload as Record<string, unknown>
+    for (const quality of ['high', 'medium', 'low']) {
+      const url = streamUrlFrom(obj[quality])
+      if (url) return url
+    }
+    for (const value of Object.values(obj)) {
+      const url = streamUrlFrom(value)
+      if (url) return url
+    }
+  }
+  return null
+}
+
+function isOnline(camera: RawProtectCamera): boolean {
+  if (typeof camera.state === 'string') return camera.state.toUpperCase() === 'CONNECTED'
+  return camera.isOnline ?? true
 }
 
 /** Fetch the camera's current snapshot as JPEG bytes (integration API). */
@@ -101,12 +164,13 @@ export async function fetchSnapshot(
   apiKey: string,
   unifiCameraId: string
 ): Promise<Buffer> {
+  const { hostname, port } = parseConsoleHost(host)
   return new Promise((resolve, reject) => {
     const req = request(
       {
-        hostname: host.split(':')[0],
-        port: host.includes(':') ? Number(host.split(':')[1]) : 443,
-        path: `/proxy/protect/integration/v1/cameras/${encodeURIComponent(unifiCameraId)}/snapshot`,
+        hostname,
+        port,
+        path: `${CAMERAS_PATH}/${encodeURIComponent(unifiCameraId)}/snapshot`,
         method: 'GET',
         headers: { Accept: 'image/jpeg', 'X-API-Key': apiKey },
         rejectUnauthorized: false,
@@ -134,10 +198,12 @@ export function createUnifiService(deps: {
   settings: SettingsService
   /** add a camera to the shared store; returns the local camera id */
   addCamera: (name: string, rtspUrl: string) => string
+  /** is this local camera id still in the store? Imports outlive deletions otherwise. */
+  hasCamera?: (cameraId: string) => boolean
   /** transport override for tests; defaults to the console HTTPS client */
   fetchJson?: UnifiFetchJson
 }) {
-  const { settings, addCamera } = deps
+  const { settings, addCamera, hasCamera } = deps
   const fetchJson = deps.fetchJson ?? httpsGetJson
 
   function getStatus(): { configured: boolean; host: string | null } {
@@ -153,8 +219,7 @@ export function createUnifiService(deps: {
     if (!/^([A-Za-z0-9.-]+|\[[0-9A-Fa-f:]+\])(:\d+)?$/.test(host)) {
       throw invalid('Enter the console host (e.g. 192.168.1.1 or [fd00::1])')
     }
-    const raw = await fetchJson(host, input.apiKey.trim(), '/proxy/protect/integration/v1/cameras')
-    const list = Array.isArray(raw) ? raw : ((raw as { cameras?: RawProtectCamera[] }).cameras ?? [])
+    const list = await listCamerasOn(host, input.apiKey.trim())
     if (!Array.isArray(list)) throw invalid('Unexpected response from the UniFi console')
     settings.setRaw(KEY_HOST, host)
     settings.setRaw(KEY_API_KEY_ENC, encryptSecret(input.apiKey.trim()))
@@ -167,12 +232,18 @@ export function createUnifiService(deps: {
     settings.deleteRaw(KEY_IMPORTS)
   }
 
+  /**
+   * Every camera on the console. Stream URLs are NOT required here: the
+   * integration API only exposes them per camera, from `/rtsps-stream`, so
+   * filtering on a `rtspsUrl` field the list does not carry would report an
+   * empty console to a household full of working cameras.
+   */
   async function listCamerasOn(host: string, apiKey: string): Promise<RawProtectCamera[]> {
-    const data = (await fetchJson(host, apiKey, '/proxy/protect/integration/v1/cameras')) as
+    const data = (await fetchJson(host, apiKey, CAMERAS_PATH)) as
       | RawProtectCamera[]
       | { cameras?: RawProtectCamera[] }
     const list = Array.isArray(data) ? data : (data.cameras ?? [])
-    return list.filter((c) => typeof c.id === 'string' && (c.rtspsUrl || c.rtspUrl))
+    return list.filter((c) => typeof c.id === 'string')
   }
 
   /** Discover cameras; imported flag reflects the local import map. */
@@ -186,9 +257,16 @@ export function createUnifiService(deps: {
       id: c.id!,
       name: c.name || 'Unnamed camera',
       model: c.modelKey || c.type || 'camera',
-      online: c.isOnline ?? true,
-      imported: imports.has(c.id!)
+      online: isOnline(c),
+      imported: isImported(imports, c.id!)
     }))
+  }
+
+  /** An import only counts while the local camera it points at still exists. */
+  function isImported(imports: Map<string, string>, unifiCameraId: string): boolean {
+    const localId = imports.get(unifiCameraId)
+    if (!localId) return false
+    return hasCamera ? hasCamera(localId) : true
   }
 
   function loadImports(): Map<string, string> {
@@ -205,22 +283,44 @@ export function createUnifiService(deps: {
     settings.setRaw(KEY_IMPORTS, JSON.stringify(Object.fromEntries(imports)))
   }
 
+  /** The stream URL the console offers for this camera, whatever shape it answers in. */
+  async function resolveStreamUrl(
+    host: string,
+    apiKey: string,
+    camera: RawProtectCamera
+  ): Promise<string> {
+    const direct = (camera.rtspsUrl || camera.rtspUrl || '').trim()
+    if (direct) return direct
+    const payload = await fetchJson(host, apiKey, streamPath(camera.id!))
+    const url = streamUrlFrom(payload)
+    if (!url) {
+      throw invalid(
+        `No RTSP stream for "${camera.name || 'this camera'}" — turn on RTSP under the camera's settings in Protect`
+      )
+    }
+    return url
+  }
+
   /**
-   * Import one discovered camera: resolves its RTSPS URL in main and stores it
+   * Import one discovered camera: resolves its stream URL in main and stores it
    * through the normal encrypted camera store. Returns the local camera id.
    */
   async function importCamera(unifiCameraId: string): Promise<{ cameraId: string }> {
     const host = settings.getRaw(KEY_HOST)
     const key = settings.getRaw(KEY_API_KEY_ENC)
     if (!host || !key) throw notFound('UniFi Protect account')
-    const raw = await listCamerasOn(host, decryptSecret(key))
-    const cam = raw.find((c) => c.id === unifiCameraId)
-    if (!cam) throw notFound('UniFi camera')
-    const url = (cam.rtspsUrl || cam.rtspUrl)!.trim()
+    const apiKey = decryptSecret(key)
+    const raw = await listCamerasOn(host, apiKey)
+    const camera = raw.find((c) => c.id === unifiCameraId)
+    if (!camera) throw notFound('UniFi camera')
+
     const imports = loadImports()
     const existing = imports.get(unifiCameraId)
-    if (existing) return { cameraId: existing }
-    const cameraId = addCamera(cam.name || 'UniFi camera', url)
+    // the map is only a cache of an earlier import — verify before trusting it
+    if (existing && (!hasCamera || hasCamera(existing))) return { cameraId: existing }
+
+    const url = await resolveStreamUrl(host, apiKey, camera)
+    const cameraId = addCamera(camera.name || 'UniFi camera', url)
     imports.set(unifiCameraId, cameraId)
     saveImports(imports)
     return { cameraId }

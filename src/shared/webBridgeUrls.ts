@@ -6,11 +6,20 @@
  * WebSocket on the page's own host. Pure so it is unit-testable in Node.
  */
 
-const OSL_SCHEME = /^osl-(photo|avatar|bird):\/\//
+/**
+ * The custom schemes this app serves from the main process. One list, because
+ * two things depend on it and they must never drift: the browser rewrite below,
+ * and `protocol.registerSchemesAsPrivileged` in main, without which Electron
+ * refuses to load the scheme in a renderer at all (the <img> fails, the avatar
+ * silently falls back to initials).
+ */
+export const OSL_SCHEMES = ['osl-photo', 'osl-avatar', 'osl-bird'] as const
+
+const OSL_SCHEME = new RegExp(`^(${OSL_SCHEMES.join('|')}):\\/\\/`)
 const LOOPBACK_WS = /^ws:\/\/127\.0\.0\.1:\d+/
 
 export function rewriteBridgeUrl(value: string, wsBase: string): string {
-  if (OSL_SCHEME.test(value)) return value.replace(OSL_SCHEME, '/media/osl-$1/')
+  if (OSL_SCHEME.test(value)) return value.replace(OSL_SCHEME, '/media/$1/')
   if (LOOPBACK_WS.test(value)) return value.replace(LOOPBACK_WS, wsBase)
   return value
 }

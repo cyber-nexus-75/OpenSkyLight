@@ -1,4 +1,4 @@
-import { app, BrowserWindow } from 'electron'
+import { app, BrowserWindow, protocol } from 'electron'
 import { join } from 'path'
 import { DateTime } from 'luxon'
 import { openDatabase } from './db/client'
@@ -10,6 +10,7 @@ import { createEventService } from './services/eventService'
 import { buildChannelTable, dispatch, type ChannelTable, type Services } from './ipc/router'
 import { registerIpcHandlers } from './ipc/electronIpc'
 import { addBroadcastSink, broadcast } from './ipc/bus'
+import { OSL_SCHEMES } from '@shared/webBridgeUrls'
 import { createCompanionTokens } from './companion/companionTokens'
 import { createCompanionServer } from './companion/companionServer'
 import { createMainWindow } from './window'
@@ -18,6 +19,8 @@ import { AppError } from './services/errors'
 import { createAuthService } from './services/authService'
 import { createChoresService } from './services/choresService'
 import { createRewardsService } from './services/rewardsService'
+import { createRemindersService } from './services/remindersService'
+import { createAssistantService } from './services/assistantService'
 import { createListsService } from './services/listsService'
 import { createMealsService } from './services/mealsService'
 import { createRecipeService } from './services/recipeService'
@@ -59,7 +62,18 @@ if (!gotLock) {
     }
   })
 
-  app.whenReady().then(() => {
+  // A custom scheme must be declared privileged BEFORE app ready, or the renderer
+// refuses to load it: the photo, bird and avatar <img> tags fail and the avatar
+// silently falls back to initials. The list lives in shared/webBridgeUrls so the
+// browser rewrite and this registration cannot drift.
+protocol.registerSchemesAsPrivileged(
+  OSL_SCHEMES.map((scheme) => ({
+    scheme,
+    privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true }
+  }))
+)
+
+app.whenReady().then(() => {
     addBroadcastSink((channel, payload) => {
       for (const win of BrowserWindow.getAllWindows()) win.webContents.send(channel, payload)
     })
@@ -110,7 +124,8 @@ if (!gotLock) {
     const cameraService = createCameraService(settings)
     const unifiService = createUnifiService({
       settings,
-      addCamera: (name, url) => cameraService.add(name, url).id
+      addCamera: (name, url) => cameraService.add(name, url).id,
+      hasCamera: (cameraId) => cameraService.list().some((c) => c.id === cameraId)
     })
     app.on('will-quit', () => cameraService.shutdown())
     const choresService = createChoresService(db, deviceTz)
@@ -145,6 +160,26 @@ if (!gotLock) {
 
     const groceriesService = createGroceriesService(db)
     const receiptService = createReceiptService({ rootDir: app.getPath('userData'), db })
+    const peopleService = createPeopleService(db)
+    const eventService = createEventService(db)
+    const mealsService = createMealsService(db, listsService)
+    const rewardsService = createRewardsService(db, choresService)
+    const remindersService = createRemindersService(db, deviceTz)
+    const assistantService = createAssistantService({
+      ai: aiService,
+      readers: {
+        deviceTz,
+        today: () => DateTime.now().setZone(deviceTz()).toISODate()!,
+        people: () => peopleService.list(),
+        occurrences: (start, end) => eventService.getOccurrences({ start, end }),
+        choresToday: (date) => choresService.getDay(date),
+        balances: () => choresService.balances(),
+        meals: (start, end) => mealsService.getRange(start, end),
+        lists: () => listsService.getAll(),
+        rewards: () => rewardsService.list(),
+        reminders: () => remindersService.upcoming(7)
+      }
+    })
 
     // companion dispatches through the same channel table built below; the
     // closure resolves after boot, before any HTTP request can arrive
@@ -196,10 +231,10 @@ if (!gotLock) {
 
     const services: Services = {
       settings,
-      people: createPeopleService(db),
+      people: peopleService,
       avatars,
       calendars: createCalendarService(db),
-      events: createEventService(db),
+      events: eventService,
       googleAuth,
       googleSync,
       caldavAuth,
@@ -209,9 +244,11 @@ if (!gotLock) {
       weather: createWeatherService(settings),
       auth: createAuthService(settings),
       chores: choresService,
-      rewards: createRewardsService(db, choresService),
+      rewards: rewardsService,
+      reminders: remindersService,
+      assistant: assistantService,
       lists: listsService,
-      meals: createMealsService(db, listsService),
+      meals: mealsService,
       recipeLibrary: createRecipeService(db),
       kiosk,
       updater,

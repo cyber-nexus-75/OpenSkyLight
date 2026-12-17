@@ -179,7 +179,19 @@ export interface EventDeleteInput {
   occurrenceStart?: string
 }
 
-export type CalendarViewKind = 'home' | 'day' | 'week' | 'month' | 'agenda' | 'chores' | 'tasks' | 'lists' | 'groceries'
+export type CalendarViewKind =
+  | 'home'
+  | 'day'
+  | 'week'
+  | 'month'
+  | 'agenda'
+  | 'chores'
+  | 'tasks'
+  | 'lists'
+  | 'groceries'
+  | 'reminders'
+  | 'rewards'
+  | 'assistant'
 
 export type HomeTileType =
   | 'todayEvents'
@@ -197,6 +209,7 @@ export type HomeTileType =
   | 'timer'
   | 'birthdays'
   | 'wallnote'
+  | 'reminders'
 
 export interface HomeTileConfig {
   /** 'list' tiles: which list to show */
@@ -396,6 +409,99 @@ export interface RedemptionDto {
   starsSpent: number
   redeemedAt: string
   status: 'pending' | 'granted'
+}
+
+export interface ReminderDto {
+  id: string
+  title: string
+  /** null = a reminder for the whole family */
+  personId: string | null
+  /** YYYY-MM-DD: first day it applies, and the only day for a one-off */
+  anchorDate: string
+  /** HH:MM wall-clock time in the device zone */
+  atTime: string
+  /** null = one-off on anchorDate */
+  recurrence: RecurrenceInput | null
+  active: boolean
+}
+
+export interface ReminderCreateInput {
+  title: string
+  personId?: string | null
+  /** defaults to today in the device zone */
+  anchorDate?: string
+  atTime: string
+  recurrence?: RecurrenceInput | null
+}
+
+export interface ReminderUpdateInput {
+  id: string
+  title?: string
+  personId?: string | null
+  anchorDate?: string
+  atTime?: string
+  recurrence?: RecurrenceInput | null
+  active?: boolean
+}
+
+/** One occurrence of a reminder, resolved to the instant it should alert. */
+export interface DueReminderDto {
+  reminderId: string
+  title: string
+  personId: string | null
+  /** UTC ISO instant the occurrence was scheduled for */
+  occurrenceStart: string
+  /** UTC ISO instant it is alerting now — equals occurrenceStart unless snoozed */
+  dueAt: string
+  snoozed: boolean
+}
+
+/**
+ * Something the assistant proposes but never does on its own. The renderer
+ * applies an action through the same IPC channel a person tapping a form would
+ * use, so every write is still validated and PIN-gated by the normal pipeline.
+ */
+export type AssistantAction =
+  | {
+      kind: 'event'
+      title: string
+      /** YYYY-MM-DD in the device zone */
+      date: string
+      /** HH:MM, or null for an all-day event */
+      startTime: string | null
+      endTime: string | null
+      personIds: string[]
+    }
+  | { kind: 'chore'; title: string; personId: string | null; starsValue: number }
+  | { kind: 'reward'; title: string; costStars: number }
+  | { kind: 'reminder'; title: string; anchorDate: string; atTime: string }
+  | { kind: 'listItem'; listId: string; text: string }
+
+export interface AssistantReply {
+  /** what the assistant says, in plain prose */
+  reply: string
+  actions: AssistantAction[]
+}
+
+export interface AssistantTurn {
+  role: 'user' | 'assistant'
+  text: string
+}
+
+export interface AssistantAskInput {
+  question: string
+  /** earlier turns, oldest first — the display keeps them */
+  history?: AssistantTurn[]
+}
+
+export type ReminderAckStatus = 'done' | 'dismissed' | 'snoozed'
+
+export interface ReminderAckInput {
+  reminderId: string
+  occurrenceStart: string
+  status: ReminderAckStatus
+  /** only for status 'snoozed' */
+  snoozeMinutes?: number
 }
 
 export type PantrySource = 'manual' | 'receipt' | 'voice'

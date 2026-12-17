@@ -292,12 +292,23 @@ export function useChoreMutations() {
   }
 }
 
-export function useRewards() {
-  return useQuery({ queryKey: ['rewards'], queryFn: () => ipcInvoke('rewards:list', undefined) })
+export function useRewards(includeInactive = false) {
+  return useQuery({
+    queryKey: ['rewards', includeInactive],
+    queryFn: () => ipcInvoke('rewards:list', { includeInactive })
+  })
 }
 
 export function useRedemptions() {
   return useQuery({ queryKey: ['redemptions'], queryFn: () => ipcInvoke('rewards:redemptions', undefined) })
+}
+
+/** Every redemption, newest first — the rewards page's history. */
+export function useRedemptionHistory(limit = 50) {
+  return useQuery({
+    queryKey: ['redemptionHistory', limit],
+    queryFn: () => ipcInvoke('rewards:history', { limit })
+  })
 }
 
 export function useRewardMutations() {
@@ -314,11 +325,56 @@ export function useRewardMutations() {
     remove: useInvalidatingMutation((input: { id: string }) => ipcInvoke('rewards:delete', input), [['rewards']]),
     redeem: useInvalidatingMutation(
       (input: { rewardId: string; personId: string }) => ipcInvoke('rewards:redeem', input),
-      [['balances'], ['redemptions']]
+      [['balances'], ['redemptions'], ['redemptionHistory']]
     ),
     grant: useInvalidatingMutation(
       (input: { redemptionId: string }) => ipcInvoke('rewards:grant', input),
-      [['redemptions']]
+      [['redemptions'], ['redemptionHistory']]
+    )
+  }
+}
+
+export function useReminders() {
+  return useQuery({ queryKey: ['reminders'], queryFn: () => ipcInvoke('reminders:list', undefined) })
+}
+
+/** Next occurrence of every reminder in the week ahead — the tile and the page header. */
+export function useUpcomingReminders(days = 7) {
+  return useQuery({
+    queryKey: ['reminderUpcoming', days],
+    queryFn: () => ipcInvoke('reminders:upcoming', { days }),
+    refetchInterval: 60_000
+  })
+}
+
+/**
+ * Occurrences that have come due. Polled, because a reminder has to reach the
+ * kiosk whether or not anyone has touched it this hour.
+ */
+export function useDueReminders(enabled = true) {
+  return useQuery({
+    queryKey: ['reminderDue'],
+    queryFn: () => ipcInvoke('reminders:due', {}),
+    enabled,
+    refetchInterval: 15_000
+  })
+}
+
+export function useReminderMutations() {
+  const defKeys = [['reminders'], ['reminderUpcoming'], ['reminderDue']]
+  return {
+    create: useInvalidatingMutation(
+      (input: Parameters<typeof ipcInvoke<'reminders:create'>>[1]) => ipcInvoke('reminders:create', input),
+      defKeys
+    ),
+    update: useInvalidatingMutation(
+      (input: Parameters<typeof ipcInvoke<'reminders:update'>>[1]) => ipcInvoke('reminders:update', input),
+      defKeys
+    ),
+    remove: useInvalidatingMutation((input: { id: string }) => ipcInvoke('reminders:delete', input), defKeys),
+    ack: useInvalidatingMutation(
+      (input: Parameters<typeof ipcInvoke<'reminders:ack'>>[1]) => ipcInvoke('reminders:ack', input),
+      [['reminderDue'], ['reminderUpcoming']]
     )
   }
 }
@@ -464,6 +520,20 @@ export function useCitySearch() {
   })
 }
 
+/**
+ * Ask the assistant. Not an invalidating mutation: it writes nothing, it only
+ * answers and proposes actions, which the caller applies through their own
+ * channels once a person confirms.
+ */
+export function useAssistant() {
+  const pushToast = useToasts((s) => s.push)
+  return useMutation({
+    mutationFn: (input: Parameters<typeof ipcInvoke<'assistant:ask'>>[1]) =>
+      ipcInvoke('assistant:ask', input),
+    onError: (err: Error) => pushToast(err.message)
+  })
+}
+
 export function useAuthStatus() {
   return useQuery({ queryKey: ['authStatus'], queryFn: () => ipcInvoke('auth:getStatus', undefined) })
 }
@@ -503,6 +573,10 @@ export function usePushInvalidation(): void {
       if (domain === 'events') void queryClient.invalidateQueries({ queryKey: ['occurrences'] })
       else if (domain) void queryClient.invalidateQueries({ queryKey: [domain] })
       if (domain === 'calendars') void queryClient.invalidateQueries({ queryKey: ['occurrences'] })
+      if (domain === 'reminders') {
+        void queryClient.invalidateQueries({ queryKey: ['reminderUpcoming'] })
+        void queryClient.invalidateQueries({ queryKey: ['reminderDue'] })
+      }
       if (domain === 'chores') {
         // chore day views and star balances key off their own roots
         void queryClient.invalidateQueries({ queryKey: ['choresDay'] })

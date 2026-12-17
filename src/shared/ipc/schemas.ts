@@ -108,7 +108,10 @@ const homeTileSchema = z.object({
     'news',
     'camera',
     'birdnet',
-    'timer'
+    'timer',
+    'birthdays',
+    'wallnote',
+    'reminders'
   ]),
   x: z.number().int().min(0).max(11),
   y: z.number().int().min(0).max(5),
@@ -152,7 +155,9 @@ export const settingsPatchSchema = z.object({
   patch: z
     .object({
       weekStartsOn: z.union([z.literal(0), z.literal(1)]).optional(),
-      defaultView: z.enum(['home', 'day', 'week', 'month', 'agenda', 'chores', 'tasks', 'lists', 'groceries']).optional(),
+      defaultView: z
+        .enum(['home', 'day', 'week', 'month', 'agenda', 'chores', 'tasks', 'lists', 'groceries', 'reminders', 'rewards', 'assistant'])
+        .optional(),
       homeLayout: z.array(homeTileSchema).max(24).optional(),
       timeFormat: z.enum(['12h', '24h']).optional(),
       temperatureUnit: z.enum(['f', 'c']).optional(),
@@ -297,8 +302,55 @@ export const rewardUpdateSchema = z.object({
   active: z.boolean().optional()
 })
 
+export const rewardListSchema = z.object({ includeInactive: z.boolean().optional() })
+export const rewardHistorySchema = z.object({ limit: z.number().int().min(1).max(500).optional() })
 export const redeemSchema = z.object({ rewardId: id, personId: id })
 export const grantSchema = z.object({ redemptionId: id })
+
+/** HH:MM wall-clock time in the device zone. */
+const clockTime = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'invalid time of day')
+
+export const reminderCreateSchema = z.object({
+  title: z.string().trim().min(1).max(120),
+  personId: id.nullable().optional(),
+  anchorDate: isoDate.optional(),
+  atTime: clockTime,
+  recurrence: recurrenceSchema.nullish()
+})
+
+export const reminderUpdateSchema = z.object({
+  id,
+  title: z.string().trim().min(1).max(120).optional(),
+  personId: id.nullable().optional(),
+  anchorDate: isoDate.optional(),
+  atTime: clockTime.optional(),
+  recurrence: recurrenceSchema.nullish(),
+  active: z.boolean().optional()
+})
+
+export const reminderAckSchema = z.object({
+  reminderId: id,
+  occurrenceStart: isoInstant,
+  status: z.enum(['done', 'dismissed', 'snoozed']),
+  snoozeMinutes: z.number().int().min(1).max(1440).optional()
+})
+
+export const reminderDueSchema = z.object({
+  /** how far back to catch up on occurrences that fired while nobody looked */
+  lookbackMinutes: z.number().int().min(0).max(1440).optional()
+})
+
+export const assistantAskSchema = z.object({
+  question: z.string().trim().min(1).max(500),
+  history: z
+    .array(z.object({ role: z.enum(['user', 'assistant']), text: z.string().max(2000) }))
+    .max(12)
+    .optional()
+})
+
+export const reminderUpcomingSchema = z.object({
+  days: z.number().int().min(1).max(30).optional()
+})
 
 export const listCreateSchema = z.object({
   name: z.string().trim().min(1).max(80),

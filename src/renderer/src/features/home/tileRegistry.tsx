@@ -16,6 +16,7 @@ import {
   WeekAgendaTile,
   BirthdaysTile,
   WallNoteTile,
+  RemindersTile,
   type TileProps
 } from './tiles'
 
@@ -108,5 +109,11 @@ export const TILE_REGISTRY: Record<HomeTileType, TileMeta> = {
     label: 'Note',
     description: 'A shared family whiteboard — editable here and from the phone',
     component: WallNoteTile
+  },
+  reminders: {
+    label: 'Reminders',
+    description: 'What is coming up — and a nudge when it is time',
+    component: RemindersTile,
+    navTarget: 'reminders'
   }
 }

@@ -28,6 +28,8 @@ describe('backup validation', () => {
         star_ledger: [],
         rewards: [],
         reward_redemptions: [],
+        reminders: [],
+        reminder_acks: [],
         lists: [],
         list_items: [],
         recipes: [],
@@ -36,6 +38,39 @@ describe('backup validation', () => {
       settings: { weekStartsOn: 0 }
     }
     expect(() => validateBackupShape(backup)).not.toThrow()
+  })
+
+  it('restores an older backup that predates a table, with that table empty', () => {
+    const older = {
+      version: 1,
+      exportedAt: '2026-01-01T00:00:00.000Z',
+      tables: {
+        people: [{ id: 'kid1' }],
+        calendars: [],
+        events: [],
+        event_people: [],
+        chores: [],
+        chore_completions: [],
+        star_ledger: [],
+        rewards: [],
+        reward_redemptions: [],
+        lists: [],
+        list_items: [],
+        recipes: [],
+        meal_slots: []
+      },
+      settings: {}
+    }
+    const restored = validateBackupShape(older)
+    expect(restored.tables.reminders).toEqual([])
+    expect(restored.tables.reminder_acks).toEqual([])
+    expect(restored.tables.people).toEqual([{ id: 'kid1' }])
+  })
+
+  it('refuses a backup from a newer build rather than dropping what it cannot read', () => {
+    expect(() =>
+      validateBackupShape({ version: BACKUP_VERSION + 1, exportedAt: 'x', tables: {}, settings: {} })
+    ).toThrow(/version/i)
   })
 
   it('rejects wrong versions, non-objects, and missing tables', () => {

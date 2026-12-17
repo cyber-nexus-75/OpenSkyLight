@@ -1,4 +1,4 @@
-import { sqliteTable, text, integer, real, blob, index, primaryKey } from 'drizzle-orm/sqlite-core'
+import { sqliteTable, text, integer, real, blob, index, uniqueIndex, primaryKey } from 'drizzle-orm/sqlite-core'
 
 /** All timestamps are UTC ISO-8601 strings; calendar dates are YYYY-MM-DD; booleans are 0/1 ints. */
 
@@ -189,6 +189,46 @@ export const rewardRedemptions = sqliteTable('reward_redemptions', {
   redeemedAt: text('redeemed_at').notNull(),
   status: text('status', { enum: ['pending', 'granted'] }).notNull().default('pending')
 })
+
+export const reminders = sqliteTable(
+  'reminders',
+  {
+    id: text('id').primaryKey(),
+    title: text('title').notNull(),
+    /** null = a reminder for the whole family */
+    personId: text('person_id').references(() => people.id),
+    /** YYYY-MM-DD: first day it applies, and the only day for a one-off */
+    anchorDate: text('anchor_date').notNull(),
+    /** HH:MM wall-clock time in the device zone */
+    atTime: text('at_time').notNull(),
+    /** null = one-off on anchorDate */
+    scheduleRrule: text('schedule_rrule'),
+    active: integer('active', { mode: 'boolean' }).notNull().default(true),
+    sortOrder: integer('sort_order').notNull().default(0),
+    createdAt: text('created_at').notNull(),
+    deletedAt: text('deleted_at')
+  },
+  (t) => [index('idx_reminders_active_anchor').on(t.active, t.anchorDate)]
+)
+
+/** What happened to one due occurrence; the unique pair is what stops a
+ * repeating reminder from firing twice for the same instant. */
+export const reminderAcks = sqliteTable(
+  'reminder_acks',
+  {
+    id: text('id').primaryKey(),
+    reminderId: text('reminder_id')
+      .notNull()
+      .references(() => reminders.id, { onDelete: 'cascade' }),
+    /** UTC ISO instant of the occurrence this answers */
+    occurrenceStart: text('occurrence_start').notNull(),
+    status: text('status', { enum: ['done', 'dismissed', 'snoozed'] }).notNull(),
+    /** UTC ISO; only for status = snoozed */
+    snoozeUntil: text('snooze_until'),
+    createdAt: text('created_at').notNull()
+  },
+  (t) => [uniqueIndex('idx_reminder_acks_occurrence').on(t.reminderId, t.occurrenceStart)]
+)
 
 export const lists = sqliteTable('lists', {
   id: text('id').primaryKey(),
