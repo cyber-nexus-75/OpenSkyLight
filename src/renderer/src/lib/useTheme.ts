@@ -23,6 +23,10 @@ function applyTheme(settings: AppSettings | undefined): void {
   for (const [name, value] of Object.entries(vars)) root.style.setProperty(name, value)
   root.dataset.palette = palette.id
 
+  // text size: the whole UI is rem-based, so one number scales every view
+  const scale = settings.display?.textScale ?? 'medium'
+  root.style.fontSize = scale === 'small' ? '15px' : scale === 'large' ? '19px' : ''
+
   // night dimming: brightness filter during the configured window, independent
   // of theme — a hallway display shouldn't blaze at 3am
   const nd = settings.nightDimming

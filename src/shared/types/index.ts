@@ -682,6 +682,8 @@ export interface AppSettings {
   countdowns: { leadDays: number | null }
   /** messages: read them out loud when they arrive, or leave that to a tap */
   messages: { speakOnArrival: boolean }
+  /** how big everything is, and whether the seasons may dress the screens */
+  display: { textScale: 'small' | 'medium' | 'large'; decorations: boolean }
   weather: { lat: number; lon: number; label: string } | null
   sleep: { enabled: boolean; start: string; end: string }
   /** dim the screen during these hours (independent of sleep) */
@@ -719,6 +721,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   eventReminders: { enabled: false, minutesBefore: 30, chime: true },
   countdowns: { leadDays: 90 },
   messages: { speakOnArrival: false },
+  display: { textScale: 'medium', decorations: true },
   weather: null,
   sleep: { enabled: false, start: '21:30', end: '06:30' },
   nightDimming: { enabled: false, start: '21:00', end: '06:30', level: 40 },

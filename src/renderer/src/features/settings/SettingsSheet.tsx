@@ -2376,6 +2376,70 @@ function PaletteOption({
 /** Lead times offered for event nudges, in minutes (0 = as it starts). */
 const LEAD_OPTIONS = [0, 5, 10, 15, 30, 60, 120]
 
+/** Text size, seasonal trimmings, and the built-in holiday calendar. */
+function DisplaySection() {
+  const { data: settings } = useSettings()
+  const mutation = useSettingsMutation()
+  const queryClient = useQueryClient()
+  const pushToast = useToasts((st) => st.push)
+  const [busy, setBusy] = useState(false)
+  if (!settings) return null
+  const display = settings.display
+
+  const addHolidays = (): void => {
+    setBusy(true)
+    void ipcInvoke('calendars:addUsHolidays', undefined)
+      .then((res) => {
+        pushToast(
+          res.created > 0
+            ? `Added ${res.created} US holidays to your calendar`
+            : 'US holidays are already up to date'
+        )
+        void queryClient.invalidateQueries({ queryKey: ['occurrences'] })
+        void queryClient.invalidateQueries({ queryKey: ['calendars'] })
+      })
+      .finally(() => setBusy(false))
+  }
+
+  return (
+    <div>
+      <FieldLabel>Display</FieldLabel>
+      <div className="flex flex-col gap-3 rounded-2xl bg-paper-deep/50 p-4">
+        <div>
+          <FieldLabel>Text size</FieldLabel>
+          <SegmentedControl
+            value={display.textScale}
+            onChange={(textScale) => mutation.mutate({ display: { ...display, textScale } })}
+            options={[
+              { value: 'small', label: 'Small' },
+              { value: 'medium', label: 'Medium' },
+              { value: 'large', label: 'Large' }
+            ]}
+          />
+        </div>
+        <div className="flex items-center gap-3">
+          <span className="flex-1 text-base font-semibold text-ink-soft">
+            Seasonal hats on faces and a garland on the home screen.
+          </span>
+          <Toggle
+            checked={display.decorations}
+            onChange={(decorations) => mutation.mutate({ display: { ...display, decorations } })}
+            label="Decorations"
+          />
+        </div>
+        <div className="flex items-center gap-3">
+          <span className="flex-1 text-base font-semibold text-ink-soft">
+            A US holidays calendar you can hide like any other — no download, no account.
+          </span>
+          <BigButton variant="ghost" onClick={addHolidays} disabled={busy}>
+            {busy ? 'Adding…' : 'Add US holidays'}
+          </BigButton>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 /** How far ahead a countdown starts showing; null = immediately. */
 const COUNTDOWN_LEADS: Array<{ value: number | null; label: string }> = [
   { value: 90, label: '3 months' },
@@ -2616,6 +2680,7 @@ function GeneralTab() {
       <EventReminderSection />
       <CountdownSection />
       <MessagesSection />
+      <DisplaySection />
       <WeatherSection />
       <ScreensaverSection />
       <WebdavPhotosSection />
