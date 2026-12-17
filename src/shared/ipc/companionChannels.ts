@@ -2,12 +2,24 @@ import type { IpcChannel } from './contract'
 
 /**
  * The ONLY channels the companion HTTP API will dispatch. Everything else
- * (settings, auth, google, camera, screensaver, unifi, updater…) returns 404
- * even with a valid bearer token — a paired phone edits family data, it does
- * not administer the kiosk. Full calendar CRUD is included per the trust
- * decision: pairing (PIN-gated on the display) IS the credential.
+ * (google, camera, unifi, updater…) returns 404 even with a valid bearer token.
+ *
+ * Settings and the parental PIN are included on purpose: pairing is minted from
+ * a QR that only appears behind the kiosk's PIN, so the phone is already the
+ * credential, and the house asked to administer the display from the sofa
+ * rather than stand in front of it. What stays out is what the phone cannot do
+ * anything useful with — a screensaver folder on the kiosk's disk, an updater
+ * install — or what would let a paired phone reach a third-party account
+ * (google, caldav).
  */
 export const COMPANION_CHANNELS: ReadonlySet<IpcChannel> = new Set<IpcChannel>([
+  // the display's own settings: the phone edits them wholesale, by decision
+  'settings:getAll',
+  'settings:set',
+  'auth:getStatus',
+  'auth:setPin',
+  'auth:verifyPin',
+  'auth:lock',
   'lists:getAll',
   'lists:create',
   'lists:update',

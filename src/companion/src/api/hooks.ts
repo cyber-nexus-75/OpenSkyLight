@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type {
+  AppSettings,
   ChoreCreateInput,
   ChoreUpdateInput,
   EventCreateInput,
@@ -235,4 +236,21 @@ export function useGroceriesMutations() {
     ),
     receiptDetail: useMutation({ mutationFn: (scanId: string) => rpc('groceries:receiptDetail', { scanId }) })
   }
+}
+
+/** The display's settings, and the one way to change them from the phone. */
+export function useSettings() {
+  return useQuery({ queryKey: ['settings'], queryFn: () => rpc('settings:getAll', undefined), ...LIVE })
+}
+
+export function useSettingsPatch() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (patch: Partial<AppSettings>) => rpc('settings:set', { patch }),
+    onSuccess: (settings) => {
+      queryClient.setQueryData(['settings'], settings)
+      // the palette and the frame change what every other page looks like
+      void queryClient.invalidateQueries()
+    }
+  })
 }

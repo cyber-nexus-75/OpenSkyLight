@@ -189,14 +189,21 @@ describe('companionServer', () => {
     expect(Buffer.from(await ok.arrayBuffer()).equals(png)).toBe(true)
   })
 
-  it('allows full calendar CRUD for a paired phone, and nothing administrative', async () => {
+  it('allows full calendar CRUD and the display settings, and nothing device-bound', async () => {
     const { base, token } = await boot()
     const headers = { Authorization: `Bearer ${token}` }
     for (const channel of ['events:get', 'events:create', 'events:update', 'events:delete', 'calendars:list', 'ai:importEvents']) {
       const res = await fetch(`${base}/api/rpc/${channel}`, { method: 'POST', headers })
       expect(res.status).toBe(200)
     }
-    for (const channel of ['settings:set', 'auth:setPin', 'camera:add', 'unifi:connect', 'caldav:connect', 'ai:setConfig', 'webdav:connect', 'app:installUpdate']) {
+    // the house asked to run the display from a phone: settings and the PIN
+    // travel, because the pairing QR only appears behind that PIN
+    for (const channel of ['settings:getAll', 'settings:set', 'auth:setPin', 'auth:verifyPin']) {
+      const res = await fetch(`${base}/api/rpc/${channel}`, { method: 'POST', headers })
+      expect(res.status).toBe(200)
+    }
+    // what a phone cannot act on, or what reaches a third-party account, stays out
+    for (const channel of ['camera:add', 'unifi:connect', 'caldav:connect', 'ai:setConfig', 'webdav:connect', 'app:installUpdate', 'screensaver:pickFolder']) {
       const res = await fetch(`${base}/api/rpc/${channel}`, { method: 'POST', headers })
       expect(res.status).toBe(404)
     }
@@ -384,7 +391,7 @@ describe('companionServer', () => {
 
   it('rejects channels outside the allowlist even with a valid token', async () => {
     const { base, token } = await boot()
-    for (const channel of ['settings:set', 'auth:setPin', 'camera:add', 'app:installUpdate']) {
+    for (const channel of ['camera:add', 'unifi:connect', 'google:connect', 'app:installUpdate', 'screensaver:pickFolder']) {
       const res = await fetch(`${base}/api/rpc/${channel}`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}` },

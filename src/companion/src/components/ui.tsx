@@ -169,3 +169,86 @@ export function TextInput({
 export function EmptyNote({ children }: { children: ReactNode }) {
   return <p className="py-6 text-center text-base font-semibold text-ink-faint">{children}</p>
 }
+
+/** A row of choices; one is active. Wraps, because a phone is narrow. */
+export function ChipRow<T extends string | number | null>({
+  options,
+  value,
+  onChange
+}: {
+  options: { value: T; label: string }[]
+  value: T
+  onChange: (value: T) => void
+}) {
+  return (
+    <div className="flex flex-wrap gap-2">
+      {options.map((option) => {
+        const on = option.value === value
+        return (
+          <button
+            key={String(option.value)}
+            type="button"
+            aria-pressed={on}
+            onClick={() => onChange(option.value)}
+            className={`pressable min-h-10 rounded-full px-3 text-sm font-extrabold ${
+              on ? 'bg-ember text-white' : 'bg-paper-deep text-ink-soft'
+            }`}
+          >
+            {option.label}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+/** A switch with its label and an explanation, sized for a thumb. */
+export function Toggle({
+  checked,
+  onChange,
+  label,
+  hint
+}: {
+  checked: boolean
+  onChange: (checked: boolean) => void
+  label: string
+  hint?: string
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      onClick={() => onChange(!checked)}
+      className="pressable flex w-full items-center gap-3 py-1 text-left"
+    >
+      <span className="min-w-0 flex-1">
+        <span className="block text-base font-bold">{label}</span>
+        {hint && <span className="block text-xs font-semibold text-ink-faint">{hint}</span>}
+      </span>
+      <span
+        className={`relative h-8 w-14 shrink-0 rounded-full transition-colors ${
+          checked ? 'bg-ember' : 'bg-line'
+        }`}
+      >
+        <span
+          className={`absolute top-1 h-6 w-6 rounded-full bg-card shadow-card transition-all ${
+            checked ? 'left-7' : 'left-1'
+          }`}
+        />
+      </span>
+    </button>
+  )
+}
+
+/** HH:MM in a native picker, which every phone already knows how to show. */
+export function TimeInput({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  return (
+    <input
+      type="time"
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      className="min-h-10 rounded-xl border border-line bg-paper px-3 text-base font-semibold outline-none focus:border-ember"
+    />
+  )
+}
