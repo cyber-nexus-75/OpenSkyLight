@@ -282,6 +282,7 @@ export function buildChannelTable(services: Services, version: string): ChannelT
     zone: DateTime.local().zoneName ?? 'UTC'
   }))
   handle('app:installUpdate', null, () => services.updater.quitAndInstall())
+  handle('app:checkForUpdates', null, () => services.updater.checkNow())
 
   handle('settings:getAll', null, () => services.settings.getAll())
   handle('settings:set', s.settingsPatchSchema, (req) => {

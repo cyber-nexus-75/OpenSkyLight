@@ -124,7 +124,7 @@ app.whenReady().then(() => {
       avatars,
       webdavCacheDir: join(app.getPath('userData'), 'screensaver-cache')
     })
-    const updater = createUpdater({ broadcast })
+    const updater = createUpdater({ broadcast, settings })
     const cameraService = createCameraService(settings)
     const unifiService = createUnifiService({
       settings,

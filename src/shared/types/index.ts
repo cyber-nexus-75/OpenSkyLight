@@ -513,6 +513,14 @@ export interface ScreensaverItemDto {
   caption: string | null
 }
 
+/** The answer to "is there a newer version?", for the button that asks. */
+export interface UpdateCheckDto {
+  status: 'current' | 'available' | 'downloading' | 'error' | 'unsupported'
+  /** the version found, or the running one when already current */
+  version: string | null
+  message?: string
+}
+
 /** A note one person leaves for the whole house, shown full screen. */
 export interface MessageDto {
   id: string
@@ -684,6 +692,8 @@ export interface AppSettings {
   messages: { speakOnArrival: boolean }
   /** how big everything is, and whether the seasons may dress the screens */
   display: { textScale: 'small' | 'medium' | 'large'; decorations: boolean }
+  /** install updates automatically (checks every 6h, installs at 03:30) */
+  updates: { auto: boolean }
   weather: { lat: number; lon: number; label: string } | null
   sleep: { enabled: boolean; start: string; end: string }
   /** dim the screen during these hours (independent of sleep) */
@@ -722,6 +732,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   countdowns: { leadDays: 90 },
   messages: { speakOnArrival: false },
   display: { textScale: 'medium', decorations: true },
+  updates: { auto: true },
   weather: null,
   sleep: { enabled: false, start: '21:30', end: '06:30' },
   nightDimming: { enabled: false, start: '21:00', end: '06:30', level: 40 },

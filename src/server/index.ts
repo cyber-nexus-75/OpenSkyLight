@@ -126,7 +126,7 @@ const kiosk = createKiosk({
   avatars,
   webdavCacheDir: join(dataDir, 'screensaver-cache')
 })
-const updater = createUpdater({ broadcast })
+const updater = createUpdater({ broadcast, settings })
 const cameraService = createCameraService(settings, { noServer: true, pathPrefix: '/camera-ws' })
 const unifiService = createUnifiService({
   settings,
