@@ -2032,6 +2032,93 @@ function WebdavPhotosSection() {
   )
 }
 
+/** Albums (subfolders) to include, and a caption for each file — sidecar-written. */
+function ScreensaverMediaSection({ folder }: { folder: string | null }) {
+  const { data: settings } = useSettings()
+  const mutation = useSettingsMutation()
+  const queryClient = useQueryClient()
+  const { data: albums = [] } = useQuery({
+    queryKey: ['screensaverAlbums'],
+    queryFn: () => ipcInvoke('screensaver:listAlbums', undefined),
+    enabled: folder !== null
+  })
+  const { data: media = [] } = useQuery({
+    queryKey: ['screensaverPhotos'],
+    queryFn: () => ipcInvoke('screensaver:listMedia', undefined),
+    enabled: folder !== null
+  })
+  if (!settings || folder === null) return null
+  const enabled = settings.screensaver.albums
+
+  const saveCaption = (name: string, caption: string): void => {
+    void ipcInvoke('screensaver:setCaption', { name, caption }).then(() => {
+      void queryClient.invalidateQueries({ queryKey: ['screensaverPhotos'] })
+    })
+  }
+
+  if (media.length === 0) {
+    return (
+      <p className="text-sm font-semibold text-ink-faint">
+        No photos or videos in that folder yet. Subfolders become albums; a caption is saved in a
+        text file beside the photo.
+      </p>
+    )
+  }
+
+  return (
+    <div className="flex flex-col gap-3">
+      {albums.length > 0 && (
+        <div>
+          <FieldLabel>Albums</FieldLabel>
+          <div className="flex flex-wrap gap-2">
+            {albums.map((album) => {
+              const on = enabled.length === 0 || enabled.includes(album)
+              return (
+                <button
+                  key={album}
+                  type="button"
+                  onClick={() => {
+                    const next = on
+                      ? // switching one off from "all" means listing the others
+                        albums.filter((a) => a !== album && (enabled.length === 0 || enabled.includes(a)))
+                      : [...enabled, album]
+                    mutation.mutate({ screensaver: { ...settings.screensaver, albums: next } })
+                  }}
+                  className={`pressable min-h-11 rounded-full px-4 text-sm font-extrabold ${
+                    on ? 'bg-ink text-paper' : 'bg-paper-deep text-ink-soft'
+                  }`}
+                >
+                  {album}
+                </button>
+              )
+            })}
+          </div>
+        </div>
+      )}
+      <div>
+        <FieldLabel>Captions</FieldLabel>
+        <div className="flex max-h-64 flex-col gap-2 overflow-y-auto">
+          {media.slice(0, 12).map((item) => (
+            <div key={item.url} className="flex items-center gap-3 rounded-2xl bg-paper-deep/40 p-2">
+              <span className="w-40 shrink-0 truncate text-xs font-bold text-ink-faint">
+                {item.album ? `${item.album}/` : ''}
+                {item.name}
+                {item.kind === 'video' ? ' · video' : ''}
+              </span>
+              <input
+                defaultValue={item.caption ?? ''}
+                placeholder="Add a caption"
+                onBlur={(event) => saveCaption(item.album ? `${item.album}/${item.name}` : item.name, event.target.value)}
+                className="min-h-10 min-w-0 flex-1 rounded-xl bg-card px-3 text-sm font-semibold text-ink ring-1 ring-line"
+              />
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  )
+}
+
 function ScreensaverSection() {
   const { data: settings } = useSettings()
   const mutation = useSettingsMutation()
@@ -2079,6 +2166,7 @@ function ScreensaverSection() {
             Preview
           </BigButton>
         </div>
+        <ScreensaverMediaSection folder={ss.folder} />
       </div>
     </div>
   )

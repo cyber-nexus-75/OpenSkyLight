@@ -125,6 +125,7 @@ const PARENT_GATED: Set<IpcChannel> = new Set([
   'reminders:update',
   'reminders:delete',
   'screensaver:pickFolder',
+  'screensaver:setCaption',
   'camera:add',
   'camera:remove',
   'unifi:connect',
@@ -610,7 +611,9 @@ export function buildChannelTable(services: Services, version: string): ChannelT
   handle('weather:searchCity', s.citySearchSchema, (req) => services.weather.searchCity(req.query))
 
   handle('screensaver:pickFolder', null, () => services.kiosk.pickFolder())
-  handle('screensaver:listPhotos', null, () => services.kiosk.listPhotos())
+  handle('screensaver:listMedia', null, () => services.kiosk.listMedia())
+  handle('screensaver:listAlbums', null, () => services.kiosk.listAlbums())
+  handle('screensaver:setCaption', s.screensaverCaptionSchema, (req) => services.kiosk.setCaption(req))
   handle('kiosk:previewScreensaver', null, () => services.kiosk.previewScreensaver())
   handle('kiosk:reportIdle', s.idleReportSchema, (req) => services.kiosk.reportIdle(req.seconds))
 

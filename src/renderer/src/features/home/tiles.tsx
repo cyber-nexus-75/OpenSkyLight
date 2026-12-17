@@ -654,7 +654,7 @@ export function CameraTile({ tile }: TileProps) {
 export function PhotoTile({ tile }: TileProps) {
   const { data: photos = [] } = useQuery({
     queryKey: ['screensaverPhotos'],
-    queryFn: () => ipcInvoke('screensaver:listPhotos', undefined),
+    queryFn: () => ipcInvoke('screensaver:listMedia', undefined),
     staleTime: 60_000
   })
   const [index, setIndex] = useState(0)
@@ -663,11 +663,20 @@ export function PhotoTile({ tile }: TileProps) {
     const t = setInterval(() => setIndex((i) => (i + 1) % photos.length), 30_000)
     return () => clearInterval(t)
   }, [photos.length])
-  if (photos.length === 0) return <Placeholder>Pick a photo folder in Settings → General</Placeholder>
-  const src = photos[(index + tile.id.length) % photos.length]
+  // a home tile is a still: videos belong in the screensaver, where nobody is
+  // trying to read a calendar next to them
+  const stills = photos.filter((p) => p.kind === 'photo')
+  if (stills.length === 0) return <Placeholder>Pick a photo folder in Settings → General</Placeholder>
+  const current = stills[(index + tile.id.length) % stills.length]
   return (
     <div className="-m-4 h-[calc(100%+2rem)] overflow-hidden">
-      <img key={src} src={src} alt="" className="h-full w-full object-cover" style={{ animation: 'fade-in 1s ease backwards' }} />
+      <img
+        key={current.url}
+        src={current.url}
+        alt={current.caption ?? ''}
+        className="h-full w-full object-cover"
+        style={{ animation: 'fade-in 1s ease backwards' }}
+      />
     </div>
   )
 }
