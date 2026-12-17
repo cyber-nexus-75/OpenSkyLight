@@ -11,10 +11,12 @@ import type {
   ChoreDto,
   ChoreUpdateInput,
   DayChoreDto,
+  DueEventReminderDto,
   DueReminderDto,
   EventCreateInput,
   EventDeleteInput,
   EventDto,
+  EventReminderAckInput,
   EventUpdateInput,
   GroceriesStateDto,
   ListDto,
@@ -73,6 +75,8 @@ export type IpcContract = {
   'events:create': { req: EventCreateInput; res: EventDto }
   'events:update': { req: EventUpdateInput; res: void }
   'events:delete': { req: EventDeleteInput; res: void }
+  'events:dueReminders': { req: void; res: DueEventReminderDto[] }
+  'events:ackReminder': { req: EventReminderAckInput; res: void }
 
   'google:getStatus': {
     req: void

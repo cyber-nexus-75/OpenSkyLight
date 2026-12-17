@@ -85,7 +85,9 @@ export const events = sqliteTable(
     deletedAt: text('deleted_at'),
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),
-    remoteUpdatedAt: text('remote_updated_at')
+    remoteUpdatedAt: text('remote_updated_at'),
+    /** minutes before start; null = family default, -1 = reminders off */
+    reminderMinutes: integer('reminder_minutes')
   },
   (t) => [
     index('idx_events_calendar_start').on(t.calendarId, t.startAt),
@@ -101,6 +103,24 @@ export const eventPeople = sqliteTable(
     personId: text('person_id').notNull().references(() => people.id, { onDelete: 'cascade' })
   },
   (t) => [primaryKey({ columns: [t.eventId, t.personId] })]
+)
+
+/**
+ * One answer per occurrence of an event reminder. `event_id` is deliberately
+ * not a foreign key: the answer must outlive the event row when a synced
+ * calendar deletes and re-creates it, so a catch-up tick cannot re-alert.
+ */
+export const eventReminderAcks = sqliteTable(
+  'event_reminder_acks',
+  {
+    id: text('id').primaryKey(),
+    eventId: text('event_id').notNull(),
+    occurrenceStart: text('occurrence_start').notNull(),
+    status: text('status', { enum: ['dismissed', 'snoozed'] }).notNull(),
+    snoozeUntil: text('snooze_until'),
+    createdAt: text('created_at').notNull()
+  },
+  (t) => [uniqueIndex('idx_event_reminder_acks').on(t.eventId, t.occurrenceStart)]
 )
 
 export const syncOutbox = sqliteTable('sync_outbox', {

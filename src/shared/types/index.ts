@@ -97,6 +97,8 @@ export interface EventDto {
   status: EventStatus
   readOnly: boolean
   personIds: string[]
+  /** minutes before start; null = use the family default, -1 = no reminder */
+  reminderMinutes: number | null
 }
 
 export interface OccurrenceDto {
@@ -115,6 +117,8 @@ export interface OccurrenceDto {
   allDay: boolean
   isRecurring: boolean
   readOnly: boolean
+  /** minutes before start; null = family default, -1 = no reminder */
+  reminderMinutes: number | null
   /** Original (pre-override) start; the key used for `this`/`following` edits */
   occurrenceStart: string
   personIds: string[]
@@ -129,6 +133,8 @@ export interface EventPatch {
   tz?: string
   allDay?: boolean
   personIds?: string[]
+  /** minutes before start; null = family default, -1 = off */
+  reminderMinutes?: number | null
   /** undefined = leave unchanged; null = remove recurrence */
   recurrence?: RecurrenceInput | null
 }
@@ -143,6 +149,8 @@ export interface EventCreateInput {
   tz: string
   allDay: boolean
   personIds: string[]
+  /** minutes before start; null/omitted = family default, -1 = off */
+  reminderMinutes?: number | null
   recurrence?: RecurrenceInput | null
 }
 
@@ -456,6 +464,31 @@ export interface DueReminderDto {
   snoozed: boolean
 }
 
+/** An event whose lead-time reminder has come round and not been answered. */
+export interface DueEventReminderDto {
+  /** `${eventId}|${occurrenceStart}` — the occurrence identity */
+  key: string
+  eventId: string
+  occurrenceStart: string
+  title: string
+  location: string | null
+  /** UTC ISO instant the event starts */
+  start: string
+  /** minutes before the start that this reminder used */
+  minutesBefore: number
+  /** UTC ISO instant it is alerting now — the fire time unless snoozed */
+  dueAt: string
+  snoozed: boolean
+}
+
+export interface EventReminderAckInput {
+  eventId: string
+  occurrenceStart: string
+  status: 'dismissed' | 'snoozed'
+  /** minutes to wait before it comes back; only for 'snoozed' */
+  snoozeMinutes?: number
+}
+
 /**
  * Something the assistant proposes but never does on its own. The renderer
  * applies an action through the same IPC channel a person tapping a form would
@@ -561,6 +594,8 @@ export interface AppSettings {
   theme: 'light' | 'dark' | 'auto'
   /** colours under the light/dark mode; 'auto' follows the seasonal windows */
   palette: PaletteSetting
+  /** event reminders: how long before a timed event the display speaks up */
+  eventReminders: { enabled: boolean; minutesBefore: number; chime: boolean }
   weather: { lat: number; lon: number; label: string } | null
   sleep: { enabled: boolean; start: string; end: string }
   /** dim the screen during these hours (independent of sleep) */
@@ -590,6 +625,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   temperatureUnit: 'f',
   theme: 'auto',
   palette: DEFAULT_PALETTE,
+  eventReminders: { enabled: false, minutesBefore: 30, chime: true },
   weather: null,
   sleep: { enabled: false, start: '21:30', end: '06:30' },
   nightDimming: { enabled: false, start: '21:00', end: '06:30', level: 40 },

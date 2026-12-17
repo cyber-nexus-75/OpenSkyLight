@@ -10,10 +10,12 @@ import {
   useChoresDay,
   useWeather,
   useDueReminders,
-  useReminderMutations
+  useReminderMutations,
+  useDueEventReminders,
+  useEventReminderAck
 } from '../../api/hooks'
-import { startAlarm, stopAlarm } from '../../lib/alarm'
-import type { DueReminderDto } from '@shared/types'
+import { chimeOnce, startAlarm, stopAlarm } from '../../lib/alarm'
+import type { DueEventReminderDto, DueReminderDto } from '@shared/types'
 import { ZONE } from '../../stores/uiStore'
 import { useKioskState } from '../../stores/kioskStore'
 
@@ -175,6 +177,7 @@ export function KioskOverlays() {
   const overrideTimer = useRef<number | null>(null)
   const setCovered = useKioskState((s) => s.setCovered)
   const { data: dueReminders = [] } = useDueReminders()
+  const { data: dueEventReminders = [] } = useDueEventReminders()
 
   // a due reminder wakes the screensaver: it is the whole point of a nudge
   useEffect(() => {
@@ -228,6 +231,9 @@ export function KioskOverlays() {
   }
   if (ringAt) return <DoorbellOverlay ringAt={ringAt} onDismiss={() => setRingAt(null)} />
   if (dueReminders.length > 0) return <ReminderOverlay items={dueReminders} />
+  // below a reminder: an event nudge announces, it does not demand an answer,
+  // so it draws over the screensaver without taking the whole display hostage
+  if (dueEventReminders.length > 0) return <EventReminderOverlay items={dueEventReminders} />
   if (briefing) return <BriefingOverlay onDismiss={() => setBriefing(false)} />
   if (screensaver) return <ScreensaverOverlay onDismiss={() => setScreensaver(false)} />
   return null
@@ -401,6 +407,69 @@ function ReminderOverlay({ items }: { items: DueReminderDto[] }) {
           </div>
         )
       })}
+    </div>
+  )
+}
+
+/**
+ * "Swimming starts in 30 minutes." A card stack at the bottom of the screen
+ * rather than a takeover: the family may well be looking at the calendar when
+ * it appears, and hiding the thing it is telling them about would be rude.
+ */
+function EventReminderOverlay({ items }: { items: DueEventReminderDto[] }) {
+  const { data: settings } = useSettings()
+  const ack = useEventReminderAck()
+  const timeFormat = settings?.timeFormat ?? '12h'
+
+  useEffect(() => {
+    if (settings?.eventReminders.chime !== false) chimeOnce()
+    // one ding per arrival, not per re-render
+  }, [items.length, settings?.eventReminders.chime])
+
+  const answer = (item: DueEventReminderDto, status: 'dismissed' | 'snoozed'): void => {
+    ack.mutate({
+      eventId: item.eventId,
+      occurrenceStart: item.occurrenceStart,
+      status,
+      snoozeMinutes: 5
+    })
+  }
+
+  return (
+    <div className="pointer-events-none fixed inset-x-0 bottom-0 z-[62] flex flex-col items-center gap-3 p-6">
+      {items.map((item) => (
+        <div
+          key={item.key}
+          className="animate-rise pointer-events-auto flex w-full max-w-3xl items-center gap-4 rounded-card bg-card p-5 shadow-float ring-2 ring-line"
+        >
+          <span className="text-3xl">🔔</span>
+          <div className="min-w-0 flex-1">
+            <div className="text-sm font-extrabold tracking-wide text-ember uppercase">
+              {item.minutesBefore === 0 ? 'Starting now' : `In ${item.minutesBefore} minutes`}
+              {item.snoozed ? ' · snoozed' : ''}
+            </div>
+            <div className="truncate font-display text-2xl font-bold text-ink">{item.title}</div>
+            <div className="truncate text-base font-bold text-ink-soft">
+              {formatClockFor(item.start, timeFormat)}
+              {item.location ? ` · ${item.location}` : ''}
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => answer(item, 'snoozed')}
+            className="pressable min-h-14 rounded-2xl bg-paper-deep px-5 text-base font-extrabold text-ink-soft"
+          >
+            Later
+          </button>
+          <button
+            type="button"
+            onClick={() => answer(item, 'dismissed')}
+            className="pressable min-h-14 rounded-2xl bg-ember px-6 text-base font-extrabold text-white"
+          >
+            Got it
+          </button>
+        </div>
+      ))}
     </div>
   )
 }

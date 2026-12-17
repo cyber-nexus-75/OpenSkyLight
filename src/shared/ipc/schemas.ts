@@ -61,6 +61,8 @@ export const eventCreateSchema = z.object({
   tz: z.string().min(1),
   allDay: z.boolean(),
   personIds: z.array(id).max(20),
+  /** minutes before start; null = family default, -1 = off */
+  reminderMinutes: z.number().int().min(-1).max(120).nullish(),
   recurrence: recurrenceSchema.nullish()
 })
 
@@ -73,6 +75,7 @@ export const eventPatchSchema = z.object({
   tz: z.string().min(1).optional(),
   allDay: z.boolean().optional(),
   personIds: z.array(id).max(20).optional(),
+  reminderMinutes: z.number().int().min(-1).max(120).nullable().optional(),
   recurrence: recurrenceSchema.nullable().optional()
 })
 
@@ -87,6 +90,13 @@ export const eventDeleteSchema = z.object({
   id,
   scope: z.enum(['this', 'following', 'all']),
   occurrenceStart: isoInstant.optional()
+})
+
+export const eventReminderAckSchema = z.object({
+  eventId: id,
+  occurrenceStart: isoInstant,
+  status: z.enum(['dismissed', 'snoozed']),
+  snoozeMinutes: z.number().int().min(1).max(120).optional()
 })
 
 export const occurrenceQuerySchema = z.object({
@@ -164,6 +174,13 @@ export const settingsPatchSchema = z.object({
       temperatureUnit: z.enum(['f', 'c']).optional(),
       theme: z.enum(['light', 'dark', 'auto']).optional(),
       palette: z.enum([...PALETTE_SETTINGS] as [PaletteSetting, ...PaletteSetting[]]).optional(),
+      eventReminders: z
+        .object({
+          enabled: z.boolean(),
+          minutesBefore: z.number().int().min(0).max(120),
+          chime: z.boolean()
+        })
+        .optional(),
       weather: z.object({ lat: z.number(), lon: z.number(), label: z.string() }).nullable().optional(),
       sleep: z.object({ enabled: z.boolean(), start: z.string(), end: z.string() }).optional(),
       nightDimming: z.object({ enabled: z.boolean(), start: z.string(), end: z.string(), level: z.number().int().min(10).max(90) }).optional(),
