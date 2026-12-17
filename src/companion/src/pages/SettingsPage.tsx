@@ -6,6 +6,16 @@ import { HOLIDAYS } from '@shared/decorations'
 import { useSettings, useSettingsPatch } from '../api/hooks'
 import { rpc } from '../api/client'
 import { Card, ChipRow, GhostButton, PrimaryButton, SectionLabel, TextInput, TimeInput, Toggle } from '../components/ui'
+import {
+  AiCard,
+  BackupCard,
+  CaldavCard,
+  CamerasCard,
+  GoogleCard,
+  IcsCard,
+  UnifiCard,
+  WebdavCard
+} from './settings/Integrations'
 
 /**
  * The kiosk's settings, from the sofa.
@@ -278,6 +288,37 @@ export function SettingsPage() {
           />
         </div>
       </Card>
+
+      <Card>
+        <SectionLabel>Screensaver</SectionLabel>
+        <p className="text-sm font-semibold text-ink-faint">
+          {settings.screensaver.folder ?? 'No folder chosen yet — pick one on the wall, then it starts here.'}
+        </p>
+        <div className="mt-3">
+          <SectionLabel>Start after</SectionLabel>
+          <ChipRow
+            value={settings.screensaver.idleMinutes}
+            onChange={(idleMinutes) => set({ screensaver: { ...settings.screensaver, idleMinutes } })}
+            options={[1, 5, 10, 20, 30, 60].map((m) => ({ value: m, label: `${m} min` }))}
+          />
+        </div>
+        <div className="mt-3">
+          <Toggle
+            checked={settings.messages.speakOnArrival}
+            onChange={(speakOnArrival) => set({ messages: { speakOnArrival } })}
+            label="Read new messages out loud"
+          />
+        </div>
+      </Card>
+
+      <GoogleCard />
+      <CaldavCard />
+      <IcsCard />
+      <CamerasCard />
+      <UnifiCard />
+      <AiCard />
+      <WebdavCard />
+      <BackupCard />
 
       <Card>
         <SectionLabel>Parental lock</SectionLabel>

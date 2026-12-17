@@ -189,23 +189,36 @@ describe('companionServer', () => {
     expect(Buffer.from(await ok.arrayBuffer()).equals(png)).toBe(true)
   })
 
-  it('allows full calendar CRUD and the display settings, and nothing device-bound', async () => {
+  it('allows the wall to be run from a phone, minus what needs a hand at the wall', async () => {
     const { base, token } = await boot()
     const headers = { Authorization: `Bearer ${token}` }
     for (const channel of ['events:get', 'events:create', 'events:update', 'events:delete', 'calendars:list', 'ai:importEvents']) {
       const res = await fetch(`${base}/api/rpc/${channel}`, { method: 'POST', headers })
       expect(res.status).toBe(200)
     }
-    // the house asked to run the display from a phone: settings and the PIN
-    // travel, because the pairing QR only appears behind that PIN
-    for (const channel of ['settings:getAll', 'settings:set', 'auth:setPin', 'auth:verifyPin']) {
+    // the house runs the wall from a phone, so settings, the PIN and the
+    // account setups all travel — pairing behind the PIN is the credential
+    for (const channel of [
+      'settings:getAll',
+      'settings:set',
+      'auth:setPin',
+      'auth:verifyPin',
+      'camera:add',
+      'unifi:connect',
+      'caldav:connect',
+      'google:setCredentials',
+      'ai:setConfig',
+      'webdav:connect',
+      'backup:uploadNow'
+    ]) {
       const res = await fetch(`${base}/api/rpc/${channel}`, { method: 'POST', headers })
-      expect(res.status).toBe(200)
+      expect(res.status, channel).toBe(200)
     }
-    // what a phone cannot act on, or what reaches a third-party account, stays out
-    for (const channel of ['camera:add', 'unifi:connect', 'caldav:connect', 'ai:setConfig', 'webdav:connect', 'app:installUpdate', 'screensaver:pickFolder']) {
+    // only what needs a hand at the wall stays out: native file dialogs, and the
+    // install that replaces the wall's own AppImage
+    for (const channel of ['screensaver:pickFolder', 'backup:exportToFile', 'backup:restoreFromFile', 'app:installUpdate']) {
       const res = await fetch(`${base}/api/rpc/${channel}`, { method: 'POST', headers })
-      expect(res.status).toBe(404)
+      expect(res.status, channel).toBe(404)
     }
   })
 
@@ -389,9 +402,9 @@ describe('companionServer', () => {
     expect(rings.length).toBe(1)
   })
 
-  it('rejects channels outside the allowlist even with a valid token', async () => {
+  it('rejects the channels that need a hand at the wall, even with a valid token', async () => {
     const { base, token } = await boot()
-    for (const channel of ['camera:add', 'unifi:connect', 'google:connect', 'app:installUpdate', 'screensaver:pickFolder']) {
+    for (const channel of ['app:installUpdate', 'screensaver:pickFolder', 'backup:exportToFile']) {
       const res = await fetch(`${base}/api/rpc/${channel}`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}` },
