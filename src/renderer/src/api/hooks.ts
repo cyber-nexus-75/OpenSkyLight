@@ -257,6 +257,14 @@ export function useChoresDay(date: string) {
   })
 }
 
+export function useStreaks(date: string) {
+  return useQuery({
+    queryKey: ['streaks', date],
+    queryFn: () => ipcInvoke('chores:streaks', { date }),
+    placeholderData: (prev) => prev
+  })
+}
+
 export function useChoresTasks(date: string) {
   return useQuery({
     queryKey: ['choresTasks', date],
@@ -615,6 +623,7 @@ export function usePushInvalidation(): void {
         void queryClient.invalidateQueries({ queryKey: ['choresDay'] })
         void queryClient.invalidateQueries({ queryKey: ['choresTasks'] })
         void queryClient.invalidateQueries({ queryKey: ['balances'] })
+        void queryClient.invalidateQueries({ queryKey: ['streaks'] })
       }
     })
     const offStatus = window.osl.on('push:syncStatus', () => {

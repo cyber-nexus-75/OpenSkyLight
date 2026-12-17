@@ -23,6 +23,7 @@ import type {
   ListDto,
   ListItemDto,
   ListKind,
+  StreakDto,
   MealSlotDto,
   MealSlotKind,
   OccurrenceDto,
@@ -153,6 +154,7 @@ export type IpcContract = {
   'chores:delete': { req: { id: string }; res: void }
   'chores:getDay': { req: { date: string }; res: DayChoreDto[] }
   'chores:getTasks': { req: { date: string }; res: TaskItemDto[] }
+  'chores:streaks': { req: { date: string }; res: StreakDto[] }
   'chores:complete': {
     req: { choreId: string; date: string; /** claimer for up-for-grabs chores */ personId?: string }
     res: { balance: number }
