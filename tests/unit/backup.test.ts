@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest'
 import {
   createBackupService,
   validateBackupShape,
+  BACKUP_TABLES,
   BACKUP_VERSION
 } from '../../src/main/services/backupService'
+import { openDatabase } from '../../src/main/db/client'
 import type Database from 'better-sqlite3'
 
 /**
@@ -35,7 +37,11 @@ describe('backup validation', () => {
         lists: [],
         list_items: [],
         recipes: [],
-        meal_slots: []
+        meal_slots: [],
+        meal_slot_people: [],
+        chore_links: [],
+        pantry_items: [],
+        shopping_items: []
       },
       settings: { weekStartsOn: 0 }
     }
@@ -163,5 +169,33 @@ describe('autoBackup cadence', () => {
     const st = svc.autoStatus()
     expect(st.lastAutoBackupAt).toBeTruthy()
     expect(st.lastAutoBackupError).toBeNull() // clean run → null, not ''
+  })
+})
+
+/**
+ * The failure this guards against has happened twice: a table is added to the
+ * schema, the backup list is not updated, and every backup silently loses it.
+ * Machine-local tables are the only ones allowed to be absent.
+ */
+describe('backup table coverage', () => {
+  const MACHINE_LOCAL = new Set([
+    'settings',
+    'google_accounts',
+    'caldav_accounts',
+    'sync_outbox',
+    'receipt_scans'
+  ])
+
+  it('backs up every domain table in the schema', () => {
+    const handle = openDatabase(':memory:')
+    const tables = (
+      handle.sqlite
+        .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")
+        .all() as Array<{ name: string }>
+    )
+      .map((row) => row.name)
+      .filter((name) => !MACHINE_LOCAL.has(name))
+      .sort()
+    expect(tables).toEqual([...BACKUP_TABLES].sort())
   })
 })
