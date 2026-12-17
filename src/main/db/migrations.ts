@@ -322,6 +322,12 @@ const MIGRATIONS: string[] = [
     created_at TEXT NOT NULL,
     UNIQUE (event_id, occurrence_start)
   );
+  `,
+  // 010 — countdowns: an event that renders as "9 days until Grandma visits".
+  // The emoji is stored so a parent can override the guess.
+  `
+  ALTER TABLE events ADD COLUMN countdown INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE events ADD COLUMN countdown_emoji TEXT;
   `
 ]
 

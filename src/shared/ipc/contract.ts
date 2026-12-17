@@ -7,6 +7,7 @@ import type {
   CalendarCreateInput,
   CalendarDto,
   CalendarUpdateInput,
+  CountdownDto,
   ChoreCreateInput,
   ChoreDto,
   ChoreUpdateInput,
@@ -76,6 +77,7 @@ export type IpcContract = {
   'events:update': { req: EventUpdateInput; res: void }
   'events:delete': { req: EventDeleteInput; res: void }
   'events:dueReminders': { req: void; res: DueEventReminderDto[] }
+  'events:countdowns': { req: void; res: CountdownDto[] }
   'events:ackReminder': { req: EventReminderAckInput; res: void }
 
   'google:getStatus': {

@@ -18,6 +18,7 @@ import { RemindersView } from './features/reminders/RemindersView'
 import { RewardsView } from './features/rewards/RewardsView'
 import { AssistantView } from './features/assistant/AssistantView'
 import { EventEditor } from './features/calendar/EventEditor'
+import { CountdownBar } from './features/calendar/CountdownBar'
 import { SettingsSheet } from './features/settings/SettingsSheet'
 import { KioskOverlays } from './features/kiosk/KioskOverlays'
 import { OskTray } from './components/Osk'
@@ -43,6 +44,7 @@ export default function App() {
   return (
     <div className="flex h-full flex-col">
       <Header />
+      <CountdownBar />
       <main className="min-h-0 flex-1">
         {view === 'home' && <HomeView />}
         {view === 'week' && <WeekView />}

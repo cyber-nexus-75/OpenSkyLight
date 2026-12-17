@@ -12,7 +12,8 @@ import {
   useDueReminders,
   useReminderMutations,
   useDueEventReminders,
-  useEventReminderAck
+  useEventReminderAck,
+  useCountdowns
 } from '../../api/hooks'
 import { chimeOnce, startAlarm, stopAlarm } from '../../lib/alarm'
 import type { DueEventReminderDto, DueReminderDto } from '@shared/types'
@@ -45,6 +46,7 @@ function ScreensaverOverlay({ onDismiss }: { onDismiss: () => void }) {
     })
   }, [queryClient])
   const { data: settings } = useSettings()
+  const { data: countdowns = [] } = useCountdowns()
   const [index, setIndex] = useState(0)
   const now = useClock()
   const timeFormat = settings?.timeFormat ?? '12h'
@@ -77,6 +79,18 @@ function ScreensaverOverlay({ onDismiss }: { onDismiss: () => void }) {
         </div>
         <div className="mt-1 text-2xl font-bold text-white/70 drop-shadow-lg">{now.toFormat('cccc, LLLL d')}</div>
       </div>
+      {/* the nearest few countdowns, readable from the sofa */}
+      {countdowns.length > 0 && (
+        <div className="absolute right-12 bottom-10 flex max-w-[45%] flex-col items-end gap-2 text-right select-none">
+          {countdowns.slice(0, 3).map((c) => (
+            <div key={c.masterId} className="flex items-baseline gap-3">
+              <span className="text-2xl" aria-hidden>{c.emoji}</span>
+              <span className="text-xl font-extrabold text-white/70 drop-shadow-lg">{c.label}</span>
+              <span className="max-w-[26ch] truncate text-2xl font-bold text-white/90 drop-shadow-lg">{c.title}</span>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   )
 }

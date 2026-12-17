@@ -374,6 +374,15 @@ export function useDueEventReminders(enabled = true) {
   })
 }
 
+/** Events being counted down to, nearest first. Cheap: one row per event. */
+export function useCountdowns() {
+  return useQuery({
+    queryKey: ['countdowns'],
+    queryFn: () => ipcInvoke('events:countdowns', undefined),
+    refetchInterval: 60_000
+  })
+}
+
 export function useEventReminderAck() {
   return useInvalidatingMutation(
     (input: EventReminderAckInput) => ipcInvoke('events:ackReminder', input),
@@ -591,7 +600,10 @@ export function usePushInvalidation(): void {
   useEffect(() => {
     const offData = window.osl.on('push:dataChanged', (data) => {
       const domain = (data as { domain?: string })?.domain
-      if (domain === 'events') void queryClient.invalidateQueries({ queryKey: ['occurrences'] })
+      if (domain === 'events') {
+        void queryClient.invalidateQueries({ queryKey: ['occurrences'] })
+        void queryClient.invalidateQueries({ queryKey: ['countdowns'] })
+      }
       else if (domain) void queryClient.invalidateQueries({ queryKey: [domain] })
       if (domain === 'calendars') void queryClient.invalidateQueries({ queryKey: ['occurrences'] })
       if (domain === 'reminders') {

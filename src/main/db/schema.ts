@@ -87,7 +87,11 @@ export const events = sqliteTable(
     updatedAt: text('updated_at').notNull(),
     remoteUpdatedAt: text('remote_updated_at'),
     /** minutes before start; null = family default, -1 = reminders off */
-    reminderMinutes: integer('reminder_minutes')
+    reminderMinutes: integer('reminder_minutes'),
+    /** render this event as a countdown ("9 days until ...") */
+    countdown: integer('countdown', { mode: 'boolean' }).notNull().default(false),
+    /** overrides the guessed emoji */
+    countdownEmoji: text('countdown_emoji')
   },
   (t) => [
     index('idx_events_calendar_start').on(t.calendarId, t.startAt),

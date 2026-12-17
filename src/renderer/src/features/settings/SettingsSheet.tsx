@@ -2250,6 +2250,42 @@ function PaletteOption({
 /** Lead times offered for event nudges, in minutes (0 = as it starts). */
 const LEAD_OPTIONS = [0, 5, 10, 15, 30, 60, 120]
 
+/** How far ahead a countdown starts showing; null = immediately. */
+const COUNTDOWN_LEADS: Array<{ value: number | null; label: string }> = [
+  { value: 90, label: '3 months' },
+  { value: 30, label: '1 month' },
+  { value: null, label: 'Always' }
+]
+
+function CountdownSection() {
+  const { data: settings } = useSettings()
+  const mutation = useSettingsMutation()
+  if (!settings) return null
+  const lead = settings.countdowns.leadDays
+  return (
+    <div>
+      <FieldLabel>Countdowns</FieldLabel>
+      <div className="flex flex-wrap gap-2">
+        {COUNTDOWN_LEADS.map((opt) => (
+          <button
+            key={String(opt.value)}
+            type="button"
+            onClick={() => mutation.mutate({ countdowns: { leadDays: opt.value } })}
+            className={`pressable min-h-11 rounded-full px-4 text-sm font-extrabold ${
+              lead === opt.value ? 'bg-ember text-white' : 'bg-paper-deep text-ink-soft'
+            }`}
+          >
+            {opt.label}
+          </button>
+        ))}
+      </div>
+      <p className="mt-2 text-sm font-semibold text-ink-faint">
+        Tap the countdown strip under the header for the full list. An event becomes a countdown in its editor.
+      </p>
+    </div>
+  )
+}
+
 function EventReminderSection() {
   const { data: settings } = useSettings()
   const mutation = useSettingsMutation()
@@ -2360,6 +2396,7 @@ function GeneralTab() {
       </div>
       <PaletteSection />
       <EventReminderSection />
+      <CountdownSection />
       <WeatherSection />
       <ScreensaverSection />
       <WebdavPhotosSection />

@@ -63,6 +63,8 @@ export const eventCreateSchema = z.object({
   personIds: z.array(id).max(20),
   /** minutes before start; null = family default, -1 = off */
   reminderMinutes: z.number().int().min(-1).max(120).nullish(),
+  countdown: z.boolean().optional(),
+  countdownEmoji: z.string().trim().max(8).nullish(),
   recurrence: recurrenceSchema.nullish()
 })
 
@@ -76,6 +78,8 @@ export const eventPatchSchema = z.object({
   allDay: z.boolean().optional(),
   personIds: z.array(id).max(20).optional(),
   reminderMinutes: z.number().int().min(-1).max(120).nullable().optional(),
+  countdown: z.boolean().optional(),
+  countdownEmoji: z.string().trim().max(8).nullable().optional(),
   recurrence: recurrenceSchema.nullable().optional()
 })
 
@@ -174,6 +178,7 @@ export const settingsPatchSchema = z.object({
       temperatureUnit: z.enum(['f', 'c']).optional(),
       theme: z.enum(['light', 'dark', 'auto']).optional(),
       palette: z.enum([...PALETTE_SETTINGS] as [PaletteSetting, ...PaletteSetting[]]).optional(),
+      countdowns: z.object({ leadDays: z.number().int().min(0).max(365).nullable() }).optional(),
       eventReminders: z
         .object({
           enabled: z.boolean(),
