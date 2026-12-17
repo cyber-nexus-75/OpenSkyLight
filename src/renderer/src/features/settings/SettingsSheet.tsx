@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { AiEventDraft, CalendarDto, ChoreDto, PersonDto, PersonRole, RecurrenceInput, RecipeDto, RewardDto } from '@shared/types'
 import { PERSON_COLORS } from '@shared/types'
 import { describeRecurrence } from '@shared/recurrence/build'
+import { UnifiSection } from './UnifiSection'
 import { normalizeStoreBaseUrl } from '@shared/groceries/frys'
 import {
   useAuthMutations,
@@ -1651,14 +1652,13 @@ function DoorbellSection() {
         </div>
       ) : (
         <p className="text-sm font-semibold text-ink-faint">
-          Pick a camera to generate the webhook URL.
+          Only a token minted in this session can be shown again — a URL you pasted into Protect earlier keeps
+          working. Create a new one to see it here; the old URL stops working when you do.
         </p>
       )}
-      {st?.webhookUrl && (
-        <BigButton variant="ghost" onClick={() => rotate.mutate(undefined)} disabled={rotate.isPending}>
-          Rotate webhook URL (invalidates the old one)
-        </BigButton>
-      )}
+      <BigButton variant="ghost" onClick={() => rotate.mutate(undefined)} disabled={rotate.isPending}>
+        {st?.webhookUrl ? 'Rotate webhook URL (invalidates the old one)' : 'Create webhook URL'}
+      </BigButton>
     </div>
   )
 }
@@ -2198,6 +2198,7 @@ function GeneralTab() {
       <WeatherSection />
       <ScreensaverSection />
       <WebdavPhotosSection />
+      <UnifiSection />
       <AiImportSection />
       <DoorbellSection />
       <BackupSection />

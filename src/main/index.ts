@@ -111,7 +111,8 @@ if (!gotLock) {
     const cameraService = createCameraService(settings)
     const unifiService = createUnifiService({
       settings,
-      addCamera: (name, url) => cameraService.add(name, url).id
+      addCamera: (name, url) => cameraService.add(name, url).id,
+      hasCamera: (cameraId) => cameraService.list().some((c) => c.id === cameraId)
     })
     app.on('will-quit', () => cameraService.shutdown())
     const choresService = createChoresService(db, deviceTz)

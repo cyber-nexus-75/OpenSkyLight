@@ -1,56 +1,88 @@
 import { describe, expect, it } from 'vitest'
-import { createUnifiService, type UnifiFetchJson } from '../../src/main/services/unifiService'
+import {
+  createUnifiService,
+  parseConsoleHost,
+  streamUrlFrom,
+  type UnifiFetchJson
+} from '../../src/main/services/unifiService'
 import type { SettingsService } from '../../src/main/services/settingsService'
 import { AppError } from '../../src/main/services/errors'
 
-/**
- * Stub the console transport (the real one is HTTPS against the UniFi OS
- * console with a self-signed cert; the service accepts an injectable
- * transport so tests never need a live console or TLS machinery).
- */
+const CAMERAS = '/proxy/protect/integration/v1/cameras'
 
-const cameras = [
-  {
-    id: 'cam-front',
-    name: 'Front Door',
-    modelKey: 'G4Doorbell',
-    isOnline: true,
-    rtspsUrl: 'rtsps://192.168.1.2:7441/abc123?camera=front'
-  },
-  {
-    id: 'cam-yard',
-    name: 'Backyard',
-    modelKey: 'G5Bullet',
-    isOnline: false,
-    rtspUrl: 'rtsp://192.168.1.3:554/xyz789'
-  },
-  {
-    // no stream URLs → filtered out of discovery
-    id: 'cam-nope',
-    name: 'Broken',
-    modelKey: 'G3Flex',
-    isOnline: false
-  }
+/**
+ * The shapes below are what a real console answers, which is the point: the
+ * camera list carries no stream URL (the integration API exposes it per camera
+ * from /rtsps-stream), so a service that filters on `rtspsUrl` finds nothing on
+ * a household full of working cameras.
+ */
+const cameraList = [
+  { id: 'cam-front', name: 'Front Door', modelKey: 'G4Doorbell', state: 'CONNECTED' },
+  { id: 'cam-yard', name: 'Backyard', modelKey: 'G5Bullet', state: 'DISCONNECTED' },
+  { id: 'cam-rtsp-off', name: 'Garage', modelKey: 'G3Flex', state: 'CONNECTED' },
+  { id: 'cam-direct', name: 'Shed', modelKey: 'G3Flex', state: 'CONNECTED', rtspsUrl: 'rtsps://10.0.0.9:7441/direct' }
 ]
 
-function stubTransport(log: string[] = []): UnifiFetchJson {
-  return async (host, apiKey) => {
-    log.push(`${host}|${apiKey}`)
+const streams: Record<string, unknown> = {
+  'cam-front': {
+    high: 'rtsps://192.168.1.2:7441/front-high?enableSrtp',
+    medium: 'rtsps://192.168.1.2:7441/front-medium?enableSrtp',
+    low: 'rtsps://192.168.1.2:7441/front-low?enableSrtp'
+  },
+  // RTSP not switched on for this camera in Protect
+  'cam-rtsp-off': {},
+  'cam-yard': 'rtsps://192.168.1.3:7441/yard?enableSrtp'
+}
+
+function stubTransport(calls: string[] = []): UnifiFetchJson {
+  return async (_host, apiKey, path) => {
+    calls.push(path)
     if (apiKey !== 'test-api-key-123') throw new AppError('UNIFI_AUTH', 'Invalid UniFi API key')
-    return cameras
+    if (path === CAMERAS) return cameraList
+    const id = /\/cameras\/([^/]+)\/rtsps-stream$/.exec(path)?.[1]
+    if (id) return streams[decodeURIComponent(id)] ?? {}
+    throw new AppError('UNIFI_ERROR', `unexpected path ${path}`)
   }
 }
 
-function settingsStub(): SettingsService {
+function settingsStub(): SettingsService & { store: Map<string, string> } {
   const store = new Map<string, string>()
   return {
+    store,
     getRaw: (key: string) => store.get(key) ?? null,
     setRaw: (key: string, value: string) => void store.set(key, value),
     deleteRaw: (key: string) => void store.delete(key),
     getAll: () => ({}) as never,
     set: () => ({}) as never
-  } as SettingsService
+  } as SettingsService & { store: Map<string, string> }
 }
+
+describe('parseConsoleHost', () => {
+  it('splits a plain address, a port, and a bracketed IPv6 literal', () => {
+    expect(parseConsoleHost('192.168.1.1')).toEqual({ hostname: '192.168.1.1', port: 443 })
+    expect(parseConsoleHost('192.168.1.1:8443')).toEqual({ hostname: '192.168.1.1', port: 8443 })
+    expect(parseConsoleHost('[fd00::1]')).toEqual({ hostname: 'fd00::1', port: 443 })
+    expect(parseConsoleHost('[fd00::1]:8443')).toEqual({ hostname: 'fd00::1', port: 8443 })
+    expect(parseConsoleHost('unifi.local')).toEqual({ hostname: 'unifi.local', port: 443 })
+  })
+})
+
+describe('streamUrlFrom', () => {
+  it('prefers the highest quality stream the console offers', () => {
+    expect(streamUrlFrom({ high: 'rtsps://h', medium: 'rtsps://m', low: 'rtsps://l' })).toBe('rtsps://h')
+  })
+
+  it('accepts a bare URL and digs through nesting', () => {
+    expect(streamUrlFrom('rtsps://only')).toBe('rtsps://only')
+    expect(streamUrlFrom({ streams: [{ low: 'rtsps://nested' }] })).toBe('rtsps://nested')
+  })
+
+  it('reports nothing when the console has no stream to give', () => {
+    expect(streamUrlFrom({})).toBeNull()
+    expect(streamUrlFrom(null)).toBeNull()
+    expect(streamUrlFrom({ high: 'not-a-url' })).toBeNull()
+  })
+})
 
 describe('unifiService', () => {
   it('rejects an invalid API key and stores nothing', async () => {
@@ -63,7 +95,23 @@ describe('unifiService', () => {
     expect(settings.getRaw('unifi.host')).toBeNull()
   })
 
-  it('connects, discovers cameras (streamless ones filtered), and imports one', async () => {
+  it('discovers every camera on the console, not only the ones already carrying a stream URL', async () => {
+    const unifi = createUnifiService({ settings: settingsStub(), addCamera: () => 'x', fetchJson: stubTransport() })
+    await unifi.connect({ host: '192.168.1.1', apiKey: 'test-api-key-123' })
+    const list = await unifi.listCameras()
+    expect(list.map((c) => c.id)).toEqual(['cam-front', 'cam-yard', 'cam-rtsp-off', 'cam-direct'])
+  })
+
+  it('reads connectivity from the state field rather than assuming online', async () => {
+    const unifi = createUnifiService({ settings: settingsStub(), addCamera: () => 'x', fetchJson: stubTransport() })
+    await unifi.connect({ host: '192.168.1.1', apiKey: 'test-api-key-123' })
+    const list = await unifi.listCameras()
+    expect(list.find((c) => c.id === 'cam-front')?.online).toBe(true)
+    expect(list.find((c) => c.id === 'cam-yard')?.online).toBe(false)
+    expect(list[0]).toMatchObject({ name: 'Front Door', model: 'G4Doorbell', imported: false })
+  })
+
+  it('resolves an imported camera stream from the console and stores it encrypted', async () => {
     const settings = settingsStub()
     const added: { name: string; url: string }[] = []
     const unifi = createUnifiService({
@@ -74,38 +122,78 @@ describe('unifiService', () => {
       },
       fetchJson: stubTransport()
     })
-
-    expect(await unifi.connect({ host: '192.168.1.1', apiKey: 'test-api-key-123' })).toEqual({
-      host: '192.168.1.1'
-    })
-    expect(unifi.getStatus()).toEqual({ configured: true, host: '192.168.1.1' })
-
-    const list = await unifi.listCameras()
-    expect(list.map((c) => c.id)).toEqual(['cam-front', 'cam-yard']) // cam-nope filtered
-    expect(list[0]).toMatchObject({ name: 'Front Door', model: 'G4Doorbell', online: true, imported: false })
+    await unifi.connect({ host: '192.168.1.1', apiKey: 'test-api-key-123' })
 
     const { cameraId } = await unifi.importCamera('cam-front')
     expect(cameraId).toBe('local-1')
-    expect(added).toEqual([{ name: 'Front Door', url: 'rtsps://192.168.1.2:7441/abc123?camera=front' }])
-
-    // re-import is idempotent — no duplicate camera
-    expect((await unifi.importCamera('cam-front')).cameraId).toBe('local-1')
-    expect(added.length).toBe(1)
-    expect((await unifi.listCameras())[0].imported).toBe(true)
-
-    // unknown camera id
-    await expect(unifi.importCamera('cam-ghost')).rejects.toThrow()
-
-    // disconnect wipes credentials and the import map
-    unifi.disconnect()
-    expect(unifi.getStatus().configured).toBe(false)
-    await expect(unifi.listCameras()).rejects.toThrow()
+    expect(added).toEqual([
+      { name: 'Front Door', url: 'rtsps://192.168.1.2:7441/front-high?enableSrtp' }
+    ])
+    expect((await unifi.listCameras()).find((c) => c.id === 'cam-front')?.imported).toBe(true)
   })
 
-  it('normalizes host input: strips scheme, port paths, and rejects garbage', async () => {
+  it('uses a stream URL the camera already carries, without a second request', async () => {
+    const calls: string[] = []
+    const added: { name: string; url: string }[] = []
+    const unifi = createUnifiService({
+      settings: settingsStub(),
+      addCamera: (name, url) => {
+        added.push({ name, url })
+        return 'local-1'
+      },
+      fetchJson: stubTransport(calls)
+    })
+    await unifi.connect({ host: '192.168.1.1', apiKey: 'test-api-key-123' })
+    calls.length = 0
+    await unifi.importCamera('cam-direct')
+    expect(added[0].url).toBe('rtsps://10.0.0.9:7441/direct')
+    expect(calls).toEqual([CAMERAS]) // the list only — no stream lookup
+  })
+
+  it('refuses a camera with RTSP switched off, naming the fix', async () => {
     const unifi = createUnifiService({ settings: settingsStub(), addCamera: () => 'x', fetchJson: stubTransport() })
-    const result = await unifi.connect({ host: 'https://192.168.1.1:8443/', apiKey: 'test-api-key-123' })
-    expect(result.host).toBe('192.168.1.1:8443')
+    await unifi.connect({ host: '192.168.1.1', apiKey: 'test-api-key-123' })
+    await expect(unifi.importCamera('cam-rtsp-off')).rejects.toThrow(/turn on RTSP/i)
+  })
+
+  it('re-imports a camera whose local copy was deleted instead of returning the dead id', async () => {
+    const added: string[] = []
+    // the camera store: addCamera creates a row, the user can delete it later
+    const stored = new Set<string>()
+    const unifi = createUnifiService({
+      settings: settingsStub(),
+      addCamera: (name) => {
+        added.push(name)
+        const id = `local-${added.length}`
+        stored.add(id)
+        return id
+      },
+      hasCamera: (id) => stored.has(id),
+      fetchJson: stubTransport()
+    })
+    await unifi.connect({ host: '192.168.1.1', apiKey: 'test-api-key-123' })
+
+    const first = await unifi.importCamera('cam-front')
+    expect(first.cameraId).toBe('local-1')
+    // a second tap is idempotent while the camera is still there
+    expect((await unifi.importCamera('cam-front')).cameraId).toBe('local-1')
+    expect(added).toHaveLength(1)
+
+    // the user deleted the camera in the picker: the map must not hand back a ghost
+    stored.delete('local-1')
+    expect((await unifi.listCameras()).find((c) => c.id === 'cam-front')?.imported).toBe(false)
+    const again = await unifi.importCamera('cam-front')
+    expect(again.cameraId).toBe('local-2')
+    expect(added).toHaveLength(2)
+    expect((await unifi.importCamera('cam-front')).cameraId).toBe('local-2')
+  })
+
+  it('normalizes host input: strips scheme and path, keeps the port, rejects garbage', async () => {
+    const unifi = createUnifiService({ settings: settingsStub(), addCamera: () => 'x', fetchJson: stubTransport() })
+    expect((await unifi.connect({ host: 'https://192.168.1.1:8443/', apiKey: 'test-api-key-123' })).host).toBe(
+      '192.168.1.1:8443'
+    )
+    expect((await unifi.connect({ host: '[fd00::1]:8443', apiKey: 'test-api-key-123' })).host).toBe('[fd00::1]:8443')
     await expect(unifi.connect({ host: 'not a host', apiKey: 'test-api-key-123' })).rejects.toThrow(/host/)
   })
 
@@ -113,10 +201,28 @@ describe('unifiService', () => {
     const unifi = createUnifiService({
       settings: settingsStub(),
       addCamera: () => 'x',
-      fetchJson: async () => ({ cameras })
+      fetchJson: async () => ({ cameras: cameraList })
     })
-    const { host } = await unifi.connect({ host: '192.168.1.1', apiKey: 'test-api-key-123' })
-    expect(host).toBe('192.168.1.1')
-    expect((await unifi.listCameras()).length).toBe(2)
+    expect((await unifi.connect({ host: '192.168.1.1', apiKey: 'test-api-key-123' })).host).toBe('192.168.1.1')
+    expect((await unifi.listCameras()).length).toBe(4)
+  })
+
+  it('disconnect wipes credentials and the import map', async () => {
+    const settings = settingsStub()
+    const unifi = createUnifiService({ settings, addCamera: () => 'local-1', fetchJson: stubTransport() })
+    await unifi.connect({ host: '192.168.1.1', apiKey: 'test-api-key-123' })
+    await unifi.importCamera('cam-front')
+    expect(settings.getRaw('unifi.imports.v1')).not.toBeNull()
+
+    unifi.disconnect()
+    expect(unifi.getStatus().configured).toBe(false)
+    expect(settings.getRaw('unifi.imports.v1')).toBeNull()
+    await expect(unifi.listCameras()).rejects.toThrow(/not found/i)
+  })
+
+  it('reports an unknown camera rather than silently doing nothing', async () => {
+    const unifi = createUnifiService({ settings: settingsStub(), addCamera: () => 'x', fetchJson: stubTransport() })
+    await unifi.connect({ host: '192.168.1.1', apiKey: 'test-api-key-123' })
+    await expect(unifi.importCamera('cam-ghost')).rejects.toThrow(/not found/i)
   })
 })

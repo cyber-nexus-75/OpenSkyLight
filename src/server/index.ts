@@ -125,7 +125,8 @@ const updater = createUpdater({ broadcast })
 const cameraService = createCameraService(settings, { noServer: true, pathPrefix: '/camera-ws' })
 const unifiService = createUnifiService({
   settings,
-  addCamera: (name, url) => cameraService.add(name, url).id
+  addCamera: (name, url) => cameraService.add(name, url).id,
+  hasCamera: (cameraId) => cameraService.list().some((c) => c.id === cameraId)
 })
 const choresService = createChoresService(db, deviceTz)
 const listsService = createListsService(db)

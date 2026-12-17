@@ -325,7 +325,12 @@ export type IpcContract = {
     req: void
     res: { webhookToken: string | null; webhookUrl: string | null; cameraId: string | null }
   }
-  'doorbell:setCamera': { req: { cameraId: string | null }; res: { webhookToken: string; webhookUrl: string } }
+  /** The URL is only knowable when a token is minted: after a restart the
+   * stored artifact is a hash, so both fields come back null until Rotate. */
+  'doorbell:setCamera': {
+    req: { cameraId: string | null }
+    res: { webhookToken: string | null; webhookUrl: string | null }
+  }
   'doorbell:rotateToken': { req: void; res: { webhookToken: string; webhookUrl: string } }
   'aiScan:getPending': {
     req: void

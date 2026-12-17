@@ -60,12 +60,20 @@ export function createDoorbellService(deps: {
 
   let latestToken: string | null = null
 
-  function setCamera(cameraId: string | null, unifiCameraId?: string | null): { webhookToken: string; webhookUrl: string } {
+  /**
+   * Remember which camera the doorbell shows. This deliberately does NOT mint a
+   * token: the previous process may already have had its URL pasted into
+   * Protect's Alarm Manager, and rotating behind the user's back would break
+   * the alarm they set up. Rotate is an explicit action.
+   */
+  function setCamera(
+    cameraId: string | null,
+    unifiCameraId?: string | null
+  ): { webhookToken: string | null; webhookUrl: string | null } {
     settings.setRaw(KEY_CAMERA, cameraId ?? '')
     if (unifiCameraId !== undefined) settings.setRaw(KEY_UNIFI_ID, unifiCameraId ?? '')
-    const token = latestToken ?? mintToken()
-    latestToken = token
-    return { webhookToken: token, webhookUrl: webhookUrl(token) }
+    if (latestToken === null) return { webhookToken: null, webhookUrl: null }
+    return { webhookToken: latestToken, webhookUrl: webhookUrl(latestToken) }
   }
 
   function rotateToken(): { webhookToken: string; webhookUrl: string } {

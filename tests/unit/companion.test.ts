@@ -359,7 +359,9 @@ describe('companionServer', () => {
     for (let i = 0; i < 100 && !server.getStatus().running; i++) await new Promise((r) => setTimeout(r, 10))
     const port = Number(new URL(server.issueToken().url).port)
     const base = `http://127.0.0.1:${port}`
-    const { webhookToken } = doorbell.setCamera('cam-1')
+    // the URL only exists once it is minted; setting the camera never mints
+    doorbell.setCamera('cam-1')
+    const webhookToken = doorbell.rotateToken().webhookToken!
 
     // wrong token looks like a nonexistent path
     const wrong = await fetch(`${base}/api/doorbell/nope`, { method: 'POST' })
