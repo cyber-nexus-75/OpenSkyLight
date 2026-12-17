@@ -195,6 +195,7 @@ export const settingsPatchSchema = z.object({
       display: z
         .object({ textScale: z.enum(['small', 'medium', 'large']), decorations: z.boolean() })
         .optional(),
+      updates: z.object({ auto: z.boolean() }).optional(),
       eventReminders: z
         .object({
           enabled: z.boolean(),

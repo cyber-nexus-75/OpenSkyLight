@@ -39,7 +39,8 @@ import {
   useSyncNow,
   useSyncStatus,
   useAiImport,
-  useWebdavMutations
+  useWebdavMutations,
+  useAppInfo
 } from '../../api/hooks'
 import { PinDialog } from '../../components/PinDialog'
 import { TimeField } from '../../components/DateTimePickers'
@@ -1669,6 +1670,79 @@ function BackupSection() {
   )
 }
 
+/**
+ * Updates: the switch that decides whether a release may land on its own, and a
+ * button for the person who would rather ask. A kiosk on a public wall is not
+ * always somewhere a 3:30am install belongs, so the timer skips its checks when
+ * the switch is off and the record keeps what it was asked.
+ */
+function UpdatesSection() {
+  const { data: settings } = useSettings()
+  const mutation = useSettingsMutation()
+  const { data: info } = useAppInfo()
+  const pushToast = useToasts((s) => s.push)
+  const [busy, setBusy] = useState(false)
+  if (!settings) return null
+  const updates = settings.updates
+
+  const report = (res: Awaited<ReturnType<typeof ipcInvoke<'app:checkForUpdates'>>>): void => {
+    switch (res.status) {
+      case 'current':
+        pushToast(`You are on the latest version (v${res.version ?? info?.version ?? '?'})`)
+        break
+      case 'available':
+        pushToast(`v${res.version} is out. Turn on automatic updates to install it.`)
+        break
+      case 'downloading':
+        pushToast(`v${res.version} is downloading; it installs overnight unless you restart now`)
+        break
+      case 'unsupported':
+        pushToast('Updates arrive through the installed build, not a dev run')
+        break
+      default:
+        pushToast(res.message ?? 'Could not reach GitHub')
+    }
+  }
+
+  const checkNow = (): void => {
+    setBusy(true)
+    void ipcInvoke('app:checkForUpdates', undefined)
+      .then(report)
+      .catch((err: Error) => pushToast(err.message))
+      .finally(() => setBusy(false))
+  }
+
+  return (
+    <div>
+      <FieldLabel>Updates</FieldLabel>
+      <div className="flex flex-col gap-3 rounded-2xl bg-paper-deep/50 p-4">
+        <div className="flex items-center gap-3">
+          <span className="flex-1 text-base font-semibold text-ink-soft">
+            Check every six hours and install overnight at 3:30am. Off means nothing is
+            downloaded or installed unless you press the button.
+          </span>
+          <Toggle
+            checked={updates.auto}
+            onChange={(auto) => {
+              mutation.mutate({ updates: { ...updates, auto } })
+              if (auto) checkNow()
+            }}
+            label="Automatic updates"
+          />
+        </div>
+        <div className="flex items-center gap-3">
+          <span className="flex-1 text-sm font-bold text-ink-faint">
+            {info ? `Running v${info.version}` : 'Version unknown'}
+          </span>
+          <BigButton variant="ghost" onClick={checkNow} disabled={busy}>
+            {busy ? 'Checking…' : 'Check for updates'}
+          </BigButton>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 function DoorbellSection() {
   const queryClient = useQueryClient()
   const { data: cameras = [] } = useQuery({ queryKey: ['cameras'], queryFn: () => ipcInvoke('camera:list', undefined) })
@@ -2688,6 +2762,7 @@ function GeneralTab() {
       <AiImportSection />
       <DoorbellSection />
       <BackupSection />
+      <UpdatesSection />
       <SleepSection />
       <NightDimmingSection />
       <ParentalLockSection />

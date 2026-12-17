@@ -26,6 +26,7 @@ import type {
   MessageCreateInput,
   MessageDto,
   StreakDto,
+  UpdateCheckDto,
   MealSlotDto,
   MealSlotKind,
   OccurrenceDto,
@@ -59,6 +60,7 @@ import type { ParsedReceipt } from '../groceries/receiptParse'
 export type IpcContract = {
   'app:getInfo': { req: void; res: { version: string; platform: string; zone: string } }
   'app:installUpdate': { req: void; res: void }
+  'app:checkForUpdates': { req: void; res: UpdateCheckDto }
 
   'settings:getAll': { req: void; res: AppSettings }
   'settings:set': { req: { patch: Partial<AppSettings> }; res: AppSettings }
