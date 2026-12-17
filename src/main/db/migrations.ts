@@ -343,6 +343,12 @@ const MIGRATIONS: string[] = [
     deleted_at TEXT
   );
   CREATE INDEX idx_messages_pending ON messages(dismissed_at, scheduled_for);
+  `,
+  // 012 — chores that come back from when they were *done* rather than when they
+  // were scheduled: "water the plants, three days after you last did".
+  `
+  ALTER TABLE chores ADD COLUMN recur_from TEXT;
+  ALTER TABLE chores ADD COLUMN recur_delay_days INTEGER NOT NULL DEFAULT 1;
   `
 ]
 

@@ -307,6 +307,8 @@ export const choreCreateSchema = z.object({
   routine: routine.optional(),
   upForGrabs: z.boolean().optional(),
   repeatAfter: z.boolean().optional(),
+  recurFrom: z.enum(['scheduled', 'completed']).optional(),
+  recurDelayDays: z.number().int().min(0).max(30).optional(),
   linkedChoreIds: z.array(id).max(20).optional()
 })
 
@@ -321,6 +323,8 @@ export const choreUpdateSchema = z.object({
   routine: routine.optional(),
   upForGrabs: z.boolean().optional(),
   repeatAfter: z.boolean().optional(),
+  recurFrom: z.enum(['scheduled', 'completed']).optional(),
+  recurDelayDays: z.number().int().min(0).max(30).optional(),
   linkedChoreIds: z.array(id).max(20).optional(),
   active: z.boolean().optional()
 })

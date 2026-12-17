@@ -319,6 +319,9 @@ export interface MealSlotDto {
 
 export type ChoreRoutine = 'morning' | 'afternoon' | 'evening' | null
 
+/** Where the next due date comes from: the schedule, or the last time it was done. */
+export type ChoreRecurFrom = 'scheduled' | 'completed'
+
 export interface ChoreDto {
   id: string
   title: string
@@ -337,6 +340,9 @@ export interface ChoreDto {
   upForGrabs: boolean
   /** one-time chore that is due again every day after its anchor */
   repeatAfter: boolean
+  recurFrom: ChoreRecurFrom
+  /** days after completion before it comes back; ignored for 'scheduled' */
+  recurDelayDays: number
   /** chores that auto-complete together with this one */
   linkedChoreIds: string[]
   active: boolean
@@ -355,6 +361,8 @@ export interface ChoreCreateInput {
   routine?: ChoreRoutine
   upForGrabs?: boolean
   repeatAfter?: boolean
+  recurFrom?: ChoreRecurFrom
+  recurDelayDays?: number
   linkedChoreIds?: string[]
 }
 
@@ -370,6 +378,8 @@ export interface ChoreUpdateInput {
   routine?: ChoreRoutine
   upForGrabs?: boolean
   repeatAfter?: boolean
+  recurFrom?: ChoreRecurFrom
+  recurDelayDays?: number
   linkedChoreIds?: string[]
   active?: boolean
 }
