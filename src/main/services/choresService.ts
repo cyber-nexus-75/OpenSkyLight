@@ -67,6 +67,8 @@ export function createChoresService(db: AppDb, deviceTz: () => string) {
       routine: row.routine,
       upForGrabs: row.upForGrabs,
       repeatAfter: row.repeatAfter,
+      recurFrom: row.recurFrom ?? 'scheduled',
+      recurDelayDays: row.recurDelayDays,
       linkedChoreIds: linksFor(row.id, linkRows),
       active: row.active,
       sortOrder: row.sortOrder
@@ -117,6 +119,8 @@ export function createChoresService(db: AppDb, deviceTz: () => string) {
           routine: input.routine ?? null,
           upForGrabs,
           repeatAfter: input.repeatAfter ?? false,
+          recurFrom: input.recurFrom ?? 'scheduled',
+          recurDelayDays: input.recurDelayDays ?? 1,
           active: true,
           createdAt: isoUtc(DateTime.utc())
         })
@@ -147,6 +151,8 @@ export function createChoresService(db: AppDb, deviceTz: () => string) {
       if (input.upForGrabs) patch.personId = null
     }
     if (input.repeatAfter !== undefined) patch.repeatAfter = input.repeatAfter
+    if (input.recurFrom !== undefined) patch.recurFrom = input.recurFrom
+    if (input.recurDelayDays !== undefined) patch.recurDelayDays = input.recurDelayDays
     if (input.active !== undefined) patch.active = input.active
     if (Object.keys(patch).length > 0) {
       const result = db
@@ -188,6 +194,27 @@ export function createChoresService(db: AppDb, deviceTz: () => string) {
     const from = DateTime.fromISO(fromIso, { zone }).startOf('day')
     const to = DateTime.fromISO(toIso, { zone }).startOf('day')
     if (from >= to) return []
+
+    // "three days after you last did it": the completion is the schedule, so a
+    // chore nobody has done yet is due on its anchor and after that it drifts.
+    if (row.recurFrom === 'completed') {
+      const completions = db
+        .select()
+        .from(choreCompletions)
+        .where(eq(choreCompletions.choreId, row.id))
+        .all()
+      const delay = Math.max(0, row.recurDelayDays)
+      const dates: string[] = []
+      if (completions.length === 0) {
+        const anchorDay = DateTime.fromISO(anchor, { zone }).startOf('day')
+        return anchorDay >= from && anchorDay < to ? [anchorDay.toISODate()!] : []
+      }
+      for (const completion of completions) {
+        const next = DateTime.fromISO(completion.dueDate, { zone }).startOf('day').plus({ days: delay })
+        if (next >= from && next < to) dates.push(next.toISODate()!)
+      }
+      return [...new Set(dates)].sort()
+    }
 
     if (!row.scheduleRrule) {
       const anchorDay = DateTime.fromISO(anchor, { zone }).startOf('day')

@@ -925,6 +925,8 @@ function ChoresTab() {
   const [choreRotation, setChoreRotation] = useState<string[]>([])
   const [choreStars, setChoreStars] = useState(1)
   const [schedule, setSchedule] = useState<ScheduleKind>('daily')
+  const [recurFrom, setRecurFrom] = useState<'scheduled' | 'completed'>('scheduled')
+  const [recurDelay, setRecurDelay] = useState(3)
   const [weekdays, setWeekdays] = useState<number[]>([])
   const [routine, setRoutine] = useState<'any' | 'morning' | 'afternoon' | 'evening'>('any')
 
@@ -942,6 +944,8 @@ function ChoresTab() {
       setChoreLinks([])
       setChoreStars(1)
       setSchedule('daily')
+      setRecurFrom('scheduled')
+      setRecurDelay(3)
       setWeekdays([])
       setRoutine('any')
       setChoreRotation([])
@@ -954,6 +958,8 @@ function ChoresTab() {
       setChoreRotation(c.rotationPersonIds ?? [])
       setChoreStars(c.starsValue)
       setSchedule(scheduleOf(c.recurrence))
+      setRecurFrom(c.recurFrom)
+      setRecurDelay(c.recurDelayDays)
       setWeekdays(c.recurrence?.byWeekdays ?? [])
       setRoutine(c.routine ?? 'any')
     }
@@ -976,6 +982,8 @@ function ChoresTab() {
       routine: routine === 'any' ? null : routine,
       upForGrabs: choreGrabs,
       repeatAfter: schedule === 'once' ? choreRepeat : false,
+      recurFrom,
+      recurDelayDays: recurDelay,
       linkedChoreIds: choreLinks
     }
     if (editingChore === 'new') choreMutations.create.mutate(common)
@@ -1027,7 +1035,13 @@ function ChoresTab() {
                   <span className="block truncate text-lg font-bold">{c.title}</span>
                   <span className="block text-sm font-bold text-ink-faint">
                     {c.upForGrabs ? 'Up for grabs' : (person?.name ?? '—')} ·{' '}
-                    {c.recurrence ? describeRecurrence(c.recurrence) : c.repeatAfter ? 'Every day (after done)' : 'One time'}
+                    {c.recurFrom === 'completed'
+                      ? `Every ${c.recurDelayDays}d after done`
+                      : c.recurrence
+                        ? describeRecurrence(c.recurrence)
+                        : c.repeatAfter
+                          ? 'Every day (after done)'
+                          : 'One time'}
                     {c.routine ? ` · ${c.routine}` : ''}
                     {c.linkedChoreIds.length > 0 ? ` · linked ×${c.linkedChoreIds.length}` : ''}
                   </span>
@@ -1201,6 +1215,28 @@ function ChoresTab() {
                 })}
               </div>
             )}
+            <div className="mt-4">
+              <FieldLabel>Next one due</FieldLabel>
+              <SegmentedControl
+                value={recurFrom}
+                onChange={(v) => setRecurFrom(v)}
+                options={[
+                  { value: 'scheduled', label: 'On schedule' },
+                  { value: 'completed', label: 'After it is done' }
+                ]}
+              />
+              {recurFrom === 'completed' && (
+                <div className="mt-3 flex items-end gap-3">
+                  <div>
+                    <FieldLabel>Days after finishing</FieldLabel>
+                    <Stepper value={recurDelay} min={0} max={30} onChange={setRecurDelay} />
+                  </div>
+                  <p className="mb-1 flex-1 text-sm font-semibold text-ink-faint">
+                    Skip a week and it waits instead of piling up missed days.
+                  </p>
+                </div>
+              )}
+            </div>
             {schedule === 'once' && (
               <div className="mt-3">
                 <Toggle

@@ -156,6 +156,10 @@ export const chores = sqliteTable('chores', {
   upForGrabs: integer('up_for_grabs', { mode: 'boolean' }).notNull().default(false),
   /** one-time chore that comes back every day after completion */
   repeatAfter: integer('repeat_after', { mode: 'boolean' }).notNull().default(false),
+  /** 'completed' = the next one is due from the day it was finished */
+  recurFrom: text('recur_from', { enum: ['scheduled', 'completed'] }),
+  /** days after completion before it is due again */
+  recurDelayDays: integer('recur_delay_days').notNull().default(1),
   active: integer('active', { mode: 'boolean' }).notNull().default(true),
   sortOrder: integer('sort_order').notNull().default(0),
   createdAt: text('created_at').notNull(),
