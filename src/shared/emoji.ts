@@ -15,9 +15,9 @@ export interface EmojiChoice {
 }
 
 /**
- * Kept short on purpose: a wall display shows these at a glance, so the list is
- * the things that actually happen in a house rather than a full keyboard. The
- * picker is a grid of eight per row on a 1280-wide screen.
+ * Still a list rather than a keyboard: eight per row on a 1280-wide screen, and
+ * the things that actually happen in a house — including the toys a reward is
+ * usually spent on.
  */
 export const CHORE_EMOJI: readonly EmojiChoice[] = [
   { emoji: '🧹', label: 'Sweep' },
@@ -35,7 +35,12 @@ export const CHORE_EMOJI: readonly EmojiChoice[] = [
   { emoji: '📚', label: 'Homework' },
   { emoji: '🎒', label: 'Pack the bag' },
   { emoji: '🚲', label: 'Bike away' },
-  { emoji: '🧼', label: 'Wash up' }
+  { emoji: '🧼', label: 'Wash up' },
+  { emoji: '🚗', label: 'Wash the car' },
+  { emoji: '🍳', label: 'Cook dinner' },
+  { emoji: '🍴', label: 'Lay the table' },
+  { emoji: '🧴', label: 'Tidy the bathroom' },
+  { emoji: '🧦', label: 'Put the washing away' }
 ]
 
 export const REWARD_EMOJI: readonly EmojiChoice[] = [
@@ -54,7 +59,23 @@ export const REWARD_EMOJI: readonly EmojiChoice[] = [
   { emoji: '🧁', label: 'Bake something' },
   { emoji: '🛌', label: 'Sleepover' },
   { emoji: '🎧', label: 'Music time' },
-  { emoji: '🚗', label: 'Car trip' }
+  { emoji: '🚗', label: 'Car trip' },
+  { emoji: '🎁', label: 'A present' },
+  { emoji: '🧸', label: 'A new toy' },
+  { emoji: '🏎️', label: 'A toy car' },
+  { emoji: '🚙', label: 'A toy truck' },
+  { emoji: '🚂', label: 'Train set' },
+  { emoji: '🧱', label: 'Building blocks' },
+  { emoji: '🤖', label: 'A robot' },
+  { emoji: '🦕', label: 'A dinosaur' },
+  { emoji: '🪁', label: 'A kite' },
+  { emoji: '🛹', label: 'Skateboard' },
+  { emoji: '🛴', label: 'Scooter' },
+  { emoji: '🎠', label: 'Fair ride' },
+  { emoji: '🎡', label: 'Funfair' },
+  { emoji: '🎢', label: 'Rollercoaster' },
+  { emoji: '🍫', label: 'Chocolate' },
+  { emoji: '🍪', label: 'Biscuits' }
 ]
 
 /** How wide a stored emoji may get, in UTF-16 units, before it is not one. */

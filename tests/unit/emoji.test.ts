@@ -52,8 +52,10 @@ describe('the emoji a chore or a reward wears', () => {
 
   it('offers a short picker of things a house actually does, without duplicates', () => {
     for (const list of [CHORE_EMOJI, REWARD_EMOJI]) {
-      expect(list.length).toBeGreaterThanOrEqual(12)
-      expect(list.length).toBeLessThanOrEqual(20)
+      expect(list.length).toBeGreaterThanOrEqual(16)
+      // four rows of eight is as much as a picker on a wall display can offer
+      // without becoming a keyboard, so the list stays bounded as it grows
+      expect(list.length).toBeLessThanOrEqual(32)
       const emoji = list.map((c) => c.emoji)
       expect(new Set(emoji).size).toBe(emoji.length)
       // every suggestion is one the store would accept, so a pick can never be dropped
