@@ -19,6 +19,10 @@ import {
 import { useCalendarData } from '../calendar/useCalendarData'
 import { useKioskState } from '../../stores/kioskStore'
 import { useTimers } from '../../stores/timerStore'
+import { useWhiteboard } from '../../stores/whiteboardStore'
+import { PEN_COLORS, PEN_SIZES } from '@shared/whiteboard'
+import { WhiteboardCanvas } from '../whiteboard/WhiteboardCanvas'
+import { WhiteboardSheet } from '../whiteboard/WhiteboardSheet'
 import { formatDuration } from '@shared/timer'
 import { startAlarm, stopAlarm } from '../../lib/alarm'
 import { weatherIcon } from '../weather/WeatherHeader'
@@ -718,6 +722,26 @@ export function BirthdaysTile({ compact }: TileProps) {
   )
 }
 
+
+export function WhiteboardTile({ compact }: TileProps) {
+  const [open, setOpen] = useState(false)
+  const strokes = useWhiteboard((st) => st.strokes)
+  return (
+    <div className="flex h-full flex-col overflow-hidden">
+      <TileTitle>Whiteboard</TileTitle>
+      <button type="button" onClick={() => setOpen(true)} className="relative min-h-0 flex-1 text-left">
+        <WhiteboardCanvas interactive={false} pen={{ tool: 'pen', color: PEN_COLORS[0], size: PEN_SIZES[1] }} />
+        {strokes.length === 0 && (
+          <span className="absolute inset-0 flex items-center justify-center gap-2 text-base font-bold text-ink-faint">
+            <span aria-hidden className="text-2xl">🖍️</span>
+            {compact ? '' : 'Tap to draw'}
+          </span>
+        )}
+      </button>
+      <WhiteboardSheet open={open} onClose={() => setOpen(false)} />
+    </div>
+  )
+}
 
 export function WallNoteTile({ compact }: TileProps) {
   const queryClient = useQueryClient()
