@@ -473,6 +473,23 @@ export interface DueReminderDto {
   snoozed: boolean
 }
 
+/**
+ * A habit streak: consecutive days a person finished a whole routine.
+ *
+ * A day with nothing due is neither counted nor breaking — a Tuesday-only
+ * routine does not lose six days a week.
+ */
+export interface StreakDto {
+  personId: string
+  routine: 'morning' | 'afternoon' | 'evening'
+  /** consecutive completed days, walking back from the most recent one */
+  days: number
+  /** today's share of the routine is already finished */
+  todayDone: boolean
+  /** set when today's completion lands on a milestone worth celebrating */
+  milestone: number | null
+}
+
 /** One event shown as a countdown: emoji, arrival day and distance. */
 export interface CountdownDto {
   eventId: string
