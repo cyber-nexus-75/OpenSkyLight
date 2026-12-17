@@ -74,6 +74,7 @@ export type IpcContract = {
   'calendars:create': { req: CalendarCreateInput; res: CalendarDto }
   'calendars:update': { req: CalendarUpdateInput; res: CalendarDto }
   'calendars:delete': { req: { id: string }; res: void }
+  'calendars:addUsHolidays': { req: void; res: { calendarId: string; created: number; skipped: number } }
 
   'events:getOccurrences': { req: { start: string; end: string }; res: OccurrenceDto[] }
   'events:get': { req: { id: string }; res: EventDto | null }

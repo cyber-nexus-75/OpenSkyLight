@@ -28,6 +28,7 @@ import type { RemindersService } from '../services/remindersService'
 import type { EventRemindersService } from '../services/eventRemindersService'
 import type { CountdownService } from '../services/countdownService'
 import type { MessagesService } from '../services/messagesService'
+import type { HolidayService } from '../services/holidayService'
 import type { AssistantService } from '../services/assistantService'
 import type { ListsService } from '../services/listsService'
 import type { MealsService } from '../services/mealsService'
@@ -68,6 +69,7 @@ export interface Services {
   eventReminders: EventRemindersService
   countdowns: CountdownService
   messages: MessagesService
+  holidays: HolidayService
   assistant: AssistantService
   lists: ListsService
   meals: MealsService
@@ -104,6 +106,7 @@ const PARENT_GATED: Set<IpcChannel> = new Set([
   'caldav:setCalendarPerson',
   'ics:add',
   'calendars:create',
+  'calendars:addUsHolidays',
   'calendars:update',
   'calendars:delete',
   'people:create',
@@ -167,6 +170,7 @@ const MUTATION_DOMAINS: Partial<Record<IpcChannel, MutationDomain>> = {
   'calendars:create': 'calendars',
   'calendars:update': 'calendars',
   'calendars:delete': 'calendars',
+  'calendars:addUsHolidays': 'calendars',
   'events:create': 'events',
   'events:update': 'events',
   'events:delete': 'events',
@@ -395,6 +399,7 @@ export function buildChannelTable(services: Services, version: string): ChannelT
 
   handle('events:dueReminders', null, () => services.eventReminders.due())
   handle('events:countdowns', null, () => services.countdowns.list())
+  handle('calendars:addUsHolidays', null, () => services.holidays.subscribe())
   handle('events:ackReminder', s.eventReminderAckSchema, (req) => services.eventReminders.ack(req))
 
   handle('messages:list', null, () => services.messages.list())
