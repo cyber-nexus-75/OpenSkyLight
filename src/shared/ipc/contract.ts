@@ -45,7 +45,9 @@ import type {
   ReminderCreateInput,
   ReminderDto,
   ReminderUpdateInput,
+  RewardCreateInput,
   RewardDto,
+  RewardUpdateInput,
   ShoppingItemDto,
   StarBalanceDto,
   TaskItemDto
@@ -239,8 +241,8 @@ export type IpcContract = {
 
   /** `includeInactive` is the parent's catalogue: a paused reward still lists. */
   'rewards:list': { req: { includeInactive?: boolean }; res: RewardDto[] }
-  'rewards:create': { req: { title: string; costStars: number }; res: RewardDto }
-  'rewards:update': { req: { id: string; title?: string; costStars?: number; active?: boolean }; res: RewardDto }
+  'rewards:create': { req: RewardCreateInput; res: RewardDto }
+  'rewards:update': { req: RewardUpdateInput; res: RewardDto }
   'rewards:delete': { req: { id: string }; res: void }
   'rewards:redeem': { req: { rewardId: string; personId: string }; res: RedemptionDto }
   'rewards:redemptions': { req: void; res: RedemptionDto[] }

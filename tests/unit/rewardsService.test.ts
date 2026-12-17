@@ -104,6 +104,18 @@ describe('rewards service', () => {
       expect(rewards.history(1).map((h) => h.id)).toEqual(['x-new'])
     })
 
+    it('keeps the picture a child recognises it by, and drops a word in that column', () => {
+      const movie = rewards.create({ title: 'Movie night', costStars: 5, icon: '🍿' })
+      expect(movie.icon).toBe('🍿')
+      expect(rewards.list()[0].icon).toBe('🍿')
+
+      // undefined leaves it alone, null clears it, and text is not a picture
+      expect(rewards.update({ id: movie.id, costStars: 6 }).icon).toBe('🍿')
+      expect(rewards.update({ id: movie.id, icon: 'Dishes' }).icon).toBeNull()
+      expect(rewards.update({ id: movie.id, icon: '🎮' }).icon).toBe('🎮')
+      expect(rewards.update({ id: movie.id, icon: null }).icon).toBeNull()
+    })
+
     it('cannot hand the same reward over twice', () => {
       const r = rewards.create({ title: 'Movie night', costStars: 5 })
       const redemption = rewards.redeem(r.id, 'kid1')

@@ -351,6 +351,8 @@ export interface ChoreDto {
 
 export interface ChoreCreateInput {
   title: string
+  /** one emoji a child can recognise the chore by; null = no picture */
+  icon?: string | null
   /** null = up for grabs */
   personId: string | null
   /** 2+ ids = rotate weekly between these people; omit/empty = fixed personId */
@@ -369,6 +371,8 @@ export interface ChoreCreateInput {
 export interface ChoreUpdateInput {
   id: string
   title?: string
+  /** one emoji; null clears it, undefined leaves it alone */
+  icon?: string | null
   personId?: string | null
   /** empty array clears the rotation; undefined = leave unchanged */
   rotationPersonIds?: string[]
@@ -419,6 +423,22 @@ export interface TaskItemDto {
 export interface StarBalanceDto {
   personId: string
   balance: number
+}
+
+export interface RewardCreateInput {
+  title: string
+  /** one emoji a child can recognise the reward by; null = no picture */
+  icon?: string | null
+  costStars: number
+}
+
+export interface RewardUpdateInput {
+  id: string
+  title?: string
+  /** one emoji; null clears it, undefined leaves it alone */
+  icon?: string | null
+  costStars?: number
+  active?: boolean
 }
 
 export interface RewardDto {

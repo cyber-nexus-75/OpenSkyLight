@@ -55,6 +55,11 @@ function TaskRow({
         >
           {task.completedToday && <CheckIcon size={24} className="animate-pop" style={{ color: textOn(color) }} />}
         </span>
+        {task.icon && (
+          <span aria-hidden className="shrink-0 text-2xl leading-none">
+            {task.icon}
+          </span>
+        )}
         <span
           className={`min-w-0 flex-1 truncate text-lg font-bold ${task.completedToday ? 'text-ink-faint line-through' : ''}`}
         >

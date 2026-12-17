@@ -21,6 +21,28 @@ describe('chores + rewards', () => {
       .run()
   })
 
+  it('carries the picture a child recognises a chore by, all the way to the day', () => {
+    const chore = chores.create({
+      title: 'Make bed',
+      icon: '🛏️',
+      personId: 'kid1',
+      starsValue: 2,
+      recurrence: { freq: 'daily' },
+      anchorDate: '2026-06-08'
+    })
+    expect(chore.icon).toBe('🛏️')
+    // the day the wall draws is where the picture has to survive to
+    const [today] = chores.getDay('2026-06-08')
+    expect(today.icon).toBe('🛏️')
+    expect(chores.getTasks('2026-06-08')[0].icon).toBe('🛏️')
+
+    // a word in that column is dropped, and null clears a picture without touching the title
+    expect(chores.update({ id: chore.id, icon: 'Make bed' }).icon).toBeNull()
+    expect(chores.update({ id: chore.id, icon: '🧹' }).icon).toBe('🧹')
+    expect(chores.update({ id: chore.id, title: 'Tidy bed' }).icon).toBe('🧹')
+    expect(chores.update({ id: chore.id, icon: null }).icon).toBeNull()
+  })
+
   it('daily chores are due every day from their anchor', () => {
     chores.create({ title: 'Make bed', personId: 'kid1', starsValue: 2, recurrence: { freq: 'daily' }, anchorDate: '2026-06-08' })
     expect(chores.getDay('2026-06-07')).toHaveLength(0) // before anchor

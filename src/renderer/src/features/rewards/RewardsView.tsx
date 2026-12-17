@@ -14,8 +14,24 @@ import { OskInput } from '../../components/Osk'
 import { BigButton, Dialog, FieldLabel, SegmentedControl } from '../../components/ui'
 import { CheckIcon, MinusIcon, PencilIcon, PlusIcon, TrashIcon } from '../../components/icons'
 import { local } from '../../lib/format'
+import { EmojiField } from '../../components/EmojiField'
+import { REWARD_EMOJI } from '@shared/emoji'
 
 const COST_PRESETS = [5, 10, 20, 50]
+
+/** The picture a child knows the reward by, then its name. */
+function RewardName({ icon, title }: { icon: string | null; title: string }) {
+  return (
+    <>
+      {icon && (
+        <span aria-hidden className="mr-1.5">
+          {icon}
+        </span>
+      )}
+      {title}
+    </>
+  )
+}
 
 function statusLabel(status: RedemptionDto['status']): string {
   return status === 'pending' ? 'waiting for a parent' : 'given'
@@ -34,6 +50,7 @@ export function RewardsView() {
   const [personId, setPersonId] = useState<string | null>(null)
   const [editing, setEditing] = useState<RewardDto | 'new' | null>(null)
   const [title, setTitle] = useState('')
+  const [icon, setIcon] = useState<string | null>(null)
   const [cost, setCost] = useState(10)
 
   // children first — they are the ones earning stars — but never hide a parent
@@ -41,22 +58,27 @@ export function RewardsView() {
   const candidates = kids.length > 0 ? [...kids, ...people.filter((p) => p.role !== 'child')] : people
   const selected: PersonDto | undefined = candidates.find((p) => p.id === personId) ?? candidates[0]
   const balanceOf = (id: string): number => balances.find((b) => b.personId === id)?.balance ?? 0
+  // a redemption carries the title, not the picture; a paused reward is not in
+  // the store list, so this falls back to no picture rather than inventing one
+  const iconOf = (rewardId: string): string | null => rewards.find((r) => r.id === rewardId)?.icon ?? null
   const nameOf = (id: string): string => people.find((p) => p.id === id)?.name ?? 'Someone'
 
   const openEditor = (reward: RewardDto | 'new'): void => {
     setEditing(reward)
     if (reward === 'new') {
       setTitle('')
+      setIcon(null)
       setCost(10)
       return
     }
     setTitle(reward.title)
+    setIcon(reward.icon)
     setCost(reward.costStars)
   }
 
   const save = (): void => {
     if (!title.trim() || cost < 1) return
-    const input = { title: title.trim(), costStars: cost }
+    const input = { title: title.trim(), icon, costStars: cost }
     if (editing === 'new') mutations.create.mutate(input, { onSuccess: () => setEditing(null) })
     else if (editing) mutations.update.mutate({ id: editing.id, ...input }, { onSuccess: () => setEditing(null) })
   }
@@ -135,7 +157,12 @@ export function RewardsView() {
                     reward.active ? '' : 'opacity-50'
                   }`}
                 >
-                  <div className="flex items-start gap-2">
+                  <div className="flex items-start gap-3">
+                    {reward.icon && (
+                      <span aria-hidden className="shrink-0 text-4xl leading-none">
+                        {reward.icon}
+                      </span>
+                    )}
                     <span className="min-w-0 flex-1 text-lg font-bold">{reward.title}</span>
                     <span className="shrink-0 font-display text-xl text-ember-deep">★ {reward.costStars}</span>
                   </div>
@@ -182,7 +209,7 @@ export function RewardsView() {
                     className="flex items-center gap-3 rounded-2xl border-2 border-ember-soft bg-ember-soft/20 p-3"
                   >
                     <span className="min-w-0 flex-1 truncate text-lg font-bold">
-                      {redemption.rewardTitle}
+                      <RewardName icon={iconOf(redemption.rewardId)} title={redemption.rewardTitle} />
                       <span className="ml-2 text-sm font-bold text-ink-soft">
                         {nameOf(redemption.personId)} · ★ {redemption.starsSpent}
                       </span>
@@ -209,7 +236,9 @@ export function RewardsView() {
                     <span className="w-16 shrink-0 text-sm font-bold text-ink-faint">
                       {local(redemption.redeemedAt).toFormat('LLL d')}
                     </span>
-                    <span className="min-w-0 flex-1 truncate text-base font-bold">{redemption.rewardTitle}</span>
+                    <span className="min-w-0 flex-1 truncate text-base font-bold">
+                      <RewardName icon={iconOf(redemption.rewardId)} title={redemption.rewardTitle} />
+                    </span>
                     <span className="shrink-0 text-sm font-bold text-ink-soft">{nameOf(redemption.personId)}</span>
                     <span className="shrink-0 text-sm font-extrabold text-ember-deep">★ {redemption.starsSpent}</span>
                     <span
@@ -233,6 +262,12 @@ export function RewardsView() {
             <FieldLabel>What</FieldLabel>
             <OskInput value={title} onChange={setTitle} placeholder="Movie night" autoFocus />
           </div>
+          <EmojiField
+            label="Picture — for the ones who read with their eyes"
+            value={icon}
+            onChange={setIcon}
+            choices={REWARD_EMOJI}
+          />
           <div>
             <FieldLabel>Cost in stars</FieldLabel>
             <div className="flex items-center gap-3">
