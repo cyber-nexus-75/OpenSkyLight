@@ -25,6 +25,10 @@ import type { AuthService } from '../services/authService'
 import type { ChoresService } from '../services/choresService'
 import type { RewardsService } from '../services/rewardsService'
 import type { RemindersService } from '../services/remindersService'
+import type { EventRemindersService } from '../services/eventRemindersService'
+import type { CountdownService } from '../services/countdownService'
+import type { MessagesService } from '../services/messagesService'
+import type { HolidayService } from '../services/holidayService'
 import type { AssistantService } from '../services/assistantService'
 import type { ListsService } from '../services/listsService'
 import type { MealsService } from '../services/mealsService'
@@ -62,6 +66,10 @@ export interface Services {
   chores: ChoresService
   rewards: RewardsService
   reminders: RemindersService
+  eventReminders: EventRemindersService
+  countdowns: CountdownService
+  messages: MessagesService
+  holidays: HolidayService
   assistant: AssistantService
   lists: ListsService
   meals: MealsService
@@ -98,6 +106,7 @@ const PARENT_GATED: Set<IpcChannel> = new Set([
   'caldav:setCalendarPerson',
   'ics:add',
   'calendars:create',
+  'calendars:addUsHolidays',
   'calendars:update',
   'calendars:delete',
   'people:create',
@@ -119,6 +128,7 @@ const PARENT_GATED: Set<IpcChannel> = new Set([
   'reminders:update',
   'reminders:delete',
   'screensaver:pickFolder',
+  'screensaver:setCaption',
   'camera:add',
   'camera:remove',
   'unifi:connect',
@@ -149,6 +159,7 @@ type MutationDomain =
   | 'chores'
   | 'groceries'
   | 'reminders'
+  | 'messages'
 const MUTATION_DOMAINS: Partial<Record<IpcChannel, MutationDomain>> = {
   'settings:set': 'settings',
   'people:create': 'people',
@@ -159,9 +170,11 @@ const MUTATION_DOMAINS: Partial<Record<IpcChannel, MutationDomain>> = {
   'calendars:create': 'calendars',
   'calendars:update': 'calendars',
   'calendars:delete': 'calendars',
+  'calendars:addUsHolidays': 'calendars',
   'events:create': 'events',
   'events:update': 'events',
   'events:delete': 'events',
+  'events:ackReminder': 'events',
   'google:connect': 'calendars',
   'google:disconnect': 'calendars',
   'google:setCalendarSelected': 'calendars',
@@ -195,6 +208,9 @@ const MUTATION_DOMAINS: Partial<Record<IpcChannel, MutationDomain>> = {
   'reminders:update': 'reminders',
   'reminders:delete': 'reminders',
   'reminders:ack': 'reminders',
+  'messages:create': 'messages',
+  'messages:dismiss': 'messages',
+  'messages:delete': 'messages',
   'pantry:add': 'groceries',
   'pantry:update': 'groceries',
   'pantry:adjust': 'groceries',
@@ -365,6 +381,7 @@ export function buildChannelTable(services: Services, version: string): ChannelT
   handle('chores:update', s.choreUpdateSchema, (req) => services.chores.update(req))
   handle('chores:delete', s.idSchema, (req) => services.chores.remove(req.id))
   handle('chores:getDay', s.choreDaySchema, (req) => services.chores.getDay(req.date))
+  handle('chores:streaks', s.choreDaySchema, (req) => services.chores.streaks(req.date))
   handle('chores:getTasks', s.choreDaySchema, (req) => services.chores.getTasks(req.date))
   handle('chores:complete', s.choreCheckSchema, (req) => services.chores.complete(req.choreId, req.date, req.personId))
   handle('chores:uncomplete', s.choreCheckSchema, (req) => services.chores.uncomplete(req.choreId, req.date))
@@ -379,6 +396,17 @@ export function buildChannelTable(services: Services, version: string): ChannelT
   handle('rewards:redemptions', null, () => services.rewards.pendingRedemptions())
   handle('rewards:grant', s.grantSchema, (req) => services.rewards.grant(req.redemptionId))
   handle('rewards:history', s.rewardHistorySchema, (req) => services.rewards.history(req.limit))
+
+  handle('events:dueReminders', null, () => services.eventReminders.due())
+  handle('events:countdowns', null, () => services.countdowns.list())
+  handle('calendars:addUsHolidays', null, () => services.holidays.subscribe())
+  handle('events:ackReminder', s.eventReminderAckSchema, (req) => services.eventReminders.ack(req))
+
+  handle('messages:list', null, () => services.messages.list())
+  handle('messages:create', s.messageCreateSchema, (req) => services.messages.create(req))
+  handle('messages:due', null, () => services.messages.due())
+  handle('messages:dismiss', s.idSchema, (req) => services.messages.dismiss(req.id))
+  handle('messages:delete', s.idSchema, (req) => services.messages.remove(req.id))
 
   handle('reminders:list', null, () => services.reminders.list())
   handle('reminders:create', s.reminderCreateSchema, (req) => services.reminders.create(req))
@@ -588,7 +616,9 @@ export function buildChannelTable(services: Services, version: string): ChannelT
   handle('weather:searchCity', s.citySearchSchema, (req) => services.weather.searchCity(req.query))
 
   handle('screensaver:pickFolder', null, () => services.kiosk.pickFolder())
-  handle('screensaver:listPhotos', null, () => services.kiosk.listPhotos())
+  handle('screensaver:listMedia', null, () => services.kiosk.listMedia())
+  handle('screensaver:listAlbums', null, () => services.kiosk.listAlbums())
+  handle('screensaver:setCaption', s.screensaverCaptionSchema, (req) => services.kiosk.setCaption(req))
   handle('kiosk:previewScreensaver', null, () => services.kiosk.previewScreensaver())
   handle('kiosk:reportIdle', s.idleReportSchema, (req) => services.kiosk.reportIdle(req.seconds))
 

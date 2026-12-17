@@ -306,6 +306,49 @@ const MIGRATIONS: string[] = [
     created_at TEXT NOT NULL,
     UNIQUE (reminder_id, occurrence_start)
   );
+  `,
+  // 009 — event reminders: a lead time on the family default (or per event,
+  // including 'off'), and the answer that stops the same occurrence nagging
+  // twice. Keyed by occurrence instant like reminder_acks, so a repeating
+  // event is answered once per occurrence rather than once per series.
+  `
+  ALTER TABLE events ADD COLUMN reminder_minutes INTEGER;
+  CREATE TABLE event_reminder_acks (
+    id TEXT PRIMARY KEY,
+    event_id TEXT NOT NULL,
+    occurrence_start TEXT NOT NULL,
+    status TEXT NOT NULL,
+    snooze_until TEXT,
+    created_at TEXT NOT NULL,
+    UNIQUE (event_id, occurrence_start)
+  );
+  `,
+  // 010 — countdowns: an event that renders as "9 days until Grandma visits".
+  // The emoji is stored so a parent can override the guess.
+  `
+  ALTER TABLE events ADD COLUMN countdown INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE events ADD COLUMN countdown_emoji TEXT;
+  `,
+  // 011 — messages: something one person says to the whole house, shown full
+  // screen until someone taps OK. scheduled_for keeps it quiet until its time;
+  // dismissed_at is what stops it coming back.
+  `
+  CREATE TABLE messages (
+    id TEXT PRIMARY KEY,
+    body TEXT NOT NULL,
+    person_id TEXT REFERENCES people(id),
+    scheduled_for TEXT,
+    created_at TEXT NOT NULL,
+    dismissed_at TEXT,
+    deleted_at TEXT
+  );
+  CREATE INDEX idx_messages_pending ON messages(dismissed_at, scheduled_for);
+  `,
+  // 012 — chores that come back from when they were *done* rather than when they
+  // were scheduled: "water the plants, three days after you last did".
+  `
+  ALTER TABLE chores ADD COLUMN recur_from TEXT;
+  ALTER TABLE chores ADD COLUMN recur_delay_days INTEGER NOT NULL DEFAULT 1;
   `
 ]
 

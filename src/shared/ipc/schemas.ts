@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { PALETTE_SETTINGS, type PaletteSetting } from '../themes'
 
 const isoInstant = z.string().refine((s) => !Number.isNaN(Date.parse(s)), 'invalid ISO datetime')
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'invalid ISO date')
@@ -60,6 +61,10 @@ export const eventCreateSchema = z.object({
   tz: z.string().min(1),
   allDay: z.boolean(),
   personIds: z.array(id).max(20),
+  /** minutes before start; null = family default, -1 = off */
+  reminderMinutes: z.number().int().min(-1).max(120).nullish(),
+  countdown: z.boolean().optional(),
+  countdownEmoji: z.string().trim().max(8).nullish(),
   recurrence: recurrenceSchema.nullish()
 })
 
@@ -72,6 +77,9 @@ export const eventPatchSchema = z.object({
   tz: z.string().min(1).optional(),
   allDay: z.boolean().optional(),
   personIds: z.array(id).max(20).optional(),
+  reminderMinutes: z.number().int().min(-1).max(120).nullable().optional(),
+  countdown: z.boolean().optional(),
+  countdownEmoji: z.string().trim().max(8).nullable().optional(),
   recurrence: recurrenceSchema.nullable().optional()
 })
 
@@ -86,6 +94,24 @@ export const eventDeleteSchema = z.object({
   id,
   scope: z.enum(['this', 'following', 'all']),
   occurrenceStart: isoInstant.optional()
+})
+
+export const screensaverCaptionSchema = z.object({
+  name: z.string().trim().min(1).max(300),
+  caption: z.string().trim().max(200)
+})
+
+export const messageCreateSchema = z.object({
+  body: z.string().trim().min(1).max(2000),
+  personId: id.nullish(),
+  scheduledFor: isoInstant.nullish()
+})
+
+export const eventReminderAckSchema = z.object({
+  eventId: id,
+  occurrenceStart: isoInstant,
+  status: z.enum(['dismissed', 'snoozed']),
+  snoozeMinutes: z.number().int().min(1).max(120).optional()
 })
 
 export const occurrenceQuerySchema = z.object({
@@ -111,6 +137,7 @@ const homeTileSchema = z.object({
     'timer',
     'birthdays',
     'wallnote',
+    'whiteboard',
     'reminders'
   ]),
   x: z.number().int().min(0).max(11),
@@ -162,10 +189,29 @@ export const settingsPatchSchema = z.object({
       timeFormat: z.enum(['12h', '24h']).optional(),
       temperatureUnit: z.enum(['f', 'c']).optional(),
       theme: z.enum(['light', 'dark', 'auto']).optional(),
+      palette: z.enum([...PALETTE_SETTINGS] as [PaletteSetting, ...PaletteSetting[]]).optional(),
+      countdowns: z.object({ leadDays: z.number().int().min(0).max(365).nullable() }).optional(),
+      messages: z.object({ speakOnArrival: z.boolean() }).optional(),
+      display: z
+        .object({ textScale: z.enum(['small', 'medium', 'large']), decorations: z.boolean() })
+        .optional(),
+      eventReminders: z
+        .object({
+          enabled: z.boolean(),
+          minutesBefore: z.number().int().min(0).max(120),
+          chime: z.boolean()
+        })
+        .optional(),
       weather: z.object({ lat: z.number(), lon: z.number(), label: z.string() }).nullable().optional(),
       sleep: z.object({ enabled: z.boolean(), start: z.string(), end: z.string() }).optional(),
       nightDimming: z.object({ enabled: z.boolean(), start: z.string(), end: z.string(), level: z.number().int().min(10).max(90) }).optional(),
-      screensaver: z.object({ folder: z.string().nullable(), idleMinutes: z.number().int().min(1).max(120) }).optional(),
+      screensaver: z
+        .object({
+          folder: z.string().nullable(),
+          idleMinutes: z.number().int().min(1).max(120),
+          albums: z.array(z.string().trim().min(1).max(120)).max(100)
+        })
+        .optional(),
       launchOnStartup: z.boolean().optional(),
       companion: z.object({ enabled: z.boolean(), port: z.number().int().min(1024).max(65535) }).optional(),
       syncIntervalMinutes: z.number().int().min(5).max(1440).optional(),
@@ -264,6 +310,8 @@ export const choreCreateSchema = z.object({
   routine: routine.optional(),
   upForGrabs: z.boolean().optional(),
   repeatAfter: z.boolean().optional(),
+  recurFrom: z.enum(['scheduled', 'completed']).optional(),
+  recurDelayDays: z.number().int().min(0).max(30).optional(),
   linkedChoreIds: z.array(id).max(20).optional()
 })
 
@@ -278,6 +326,8 @@ export const choreUpdateSchema = z.object({
   routine: routine.optional(),
   upForGrabs: z.boolean().optional(),
   repeatAfter: z.boolean().optional(),
+  recurFrom: z.enum(['scheduled', 'completed']).optional(),
+  recurDelayDays: z.number().int().min(0).max(30).optional(),
   linkedChoreIds: z.array(id).max(20).optional(),
   active: z.boolean().optional()
 })

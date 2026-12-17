@@ -1,6 +1,6 @@
 {
   "name": "openskylight",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "description": "OpenSkyLight — an open-source standalone family calendar display (Skylight Calendar clone)",
   "main": "./out/main/index.js",
   "author": "Tyler",

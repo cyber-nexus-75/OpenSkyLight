@@ -1,15 +1,64 @@
 import { app, dialog, net, powerMonitor, powerSaveBlocker, protocol } from 'electron'
-import { readdirSync, existsSync } from 'node:fs'
+import { createReadStream, rmSync, statSync, writeFileSync, existsSync } from 'node:fs'
 import { extname } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { Readable } from 'node:stream'
+import type { ScreensaverItemDto } from '@shared/types'
 import { DateTime } from 'luxon'
 import type { SettingsService } from '../services/settingsService'
 import type { AvatarService } from '../services/avatarService'
 import { isInSleepWindow } from '@shared/sleepWindow'
-import { resolvePhotoInDir, PHOTO_EXTENSIONS } from './photoGuard'
+import { captionPathFor, isVideoName, resolveMediaInDir } from './photoGuard'
+import { albumsIn, listMediaInDir } from './mediaList'
 
 const IDLE_POLL_MS = 5_000
 const SLEEP_POLL_MS = 5_000
+
+const VIDEO_MIME: Record<string, string> = {
+  '.mp4': 'video/mp4',
+  '.m4v': 'video/mp4',
+  '.mov': 'video/quicktime',
+  '.webm': 'video/webm'
+}
+
+/**
+ * Serves a video file with byte-range support. A plain whole-file body works for
+ * a still image and fails for a <video>: Chromium needs to seek, and a clip it
+ * cannot seek stops looping.
+ */
+function streamFileWithRanges(full: string, rangeHeader: string | null): Response {
+  const mime = VIDEO_MIME[extname(full).toLowerCase()] ?? 'application/octet-stream'
+  let size: number
+  try {
+    size = statSync(full).size
+  } catch {
+    return new Response('not found', { status: 404 })
+  }
+  const match = rangeHeader ? /^bytes=(\d*)-(\d*)$/.exec(rangeHeader.trim()) : null
+  if (!match) {
+    const stream = Readable.toWeb(createReadStream(full)) as ReadableStream<Uint8Array>
+    return new Response(stream, {
+      status: 200,
+      headers: { 'Content-Type': mime, 'Content-Length': String(size), 'Accept-Ranges': 'bytes' }
+    })
+  }
+  const [, rawStart, rawEnd] = match
+  const start = rawStart === '' ? Math.max(0, size - Number(rawEnd)) : Number(rawStart)
+  const end = rawStart === '' || rawEnd === '' ? size - 1 : Math.min(Number(rawEnd), size - 1)
+  if (Number.isNaN(start) || Number.isNaN(end) || start > end || start >= size) {
+    return new Response('range not satisfiable', { status: 416, headers: { 'Content-Range': `bytes */${size}` } })
+  }
+  const stream = Readable.toWeb(createReadStream(full, { start, end })) as ReadableStream<Uint8Array>
+  return new Response(stream, {
+    status: 206,
+    headers: {
+      'Content-Type': mime,
+      'Content-Length': String(end - start + 1),
+      'Content-Range': `bytes ${start}-${end}/${size}`,
+      'Accept-Ranges': 'bytes'
+    }
+  })
+}
 
 export function createKiosk(deps: {
   settings: SettingsService
@@ -33,16 +82,21 @@ export function createKiosk(deps: {
     protocol.handle('osl-photo', (request) => {
       const name = decodeURIComponent(new URL(request.url).pathname.replace(/^\//, ''))
       const cache = webdavCacheDir
+      let full: string | null = null
       if (cache) {
-        const cachedFull = resolvePhotoInDir(cache, name)
-        if (cachedFull && existsSync(cachedFull)) {
-          return net.fetch(pathToFileURL(cachedFull).toString())
-        }
+        const cachedFull = resolveMediaInDir(cache, name)
+        if (cachedFull && existsSync(cachedFull)) full = cachedFull
       }
-      const folder = settings.getAll().screensaver.folder
-      if (!folder) return new Response('no folder', { status: 404 })
-      const full = resolvePhotoInDir(folder, name)
+      if (!full) {
+        const folder = settings.getAll().screensaver.folder
+        if (!folder) return new Response('no folder', { status: 404 })
+        full = resolveMediaInDir(folder, name)
+      }
       if (!full) return new Response('forbidden', { status: 403 })
+      // videos need byte ranges: a <video> element seeks, and Chromium will not
+      // loop a clip it cannot seek, so serving the whole file would give a
+      // screensaver that plays once and then sits on a frozen frame
+      if (isVideoName(full)) return streamFileWithRanges(full, request.headers.get('range'))
       return net.fetch(pathToFileURL(full).toString())
     })
   }
@@ -74,25 +128,47 @@ export function createKiosk(deps: {
     })
   }
 
-  /** Photos come from the WebDAV pull cache when it has any; else the local folder. */
-  function listPhotos(): string[] {
-    const listed = (dir: string): string[] => {
-      try {
-        return readdirSync(dir)
-          .filter((f) => PHOTO_EXTENSIONS.has(extname(f).toLowerCase()))
-          .sort()
-          .map((f) => `osl-photo://photos/${encodeURIComponent(f)}`)
-      } catch {
-        return []
-      }
-    }
+  function listAlbums(): string[] {
+    if (webdavCacheDir && albumsIn(webdavCacheDir).length > 0) return albumsIn(webdavCacheDir)
+    const folder = settings.getAll().screensaver.folder
+    return folder ? albumsIn(folder) : []
+  }
+
+  /**
+   * Media for the screensaver: the WebDAV pull cache when it has any, else the
+   * local folder. Reading the folder lives in mediaList.ts, which has no
+   * Electron in it and is tested directly.
+   */
+  function listMedia(): ScreensaverItemDto[] {
+    const enabled = settings.getAll().screensaver.albums
     if (webdavCacheDir) {
-      const cached = listed(webdavCacheDir)
+      const cached = listMediaInDir(webdavCacheDir, enabled)
       if (cached.length > 0) return cached
     }
     const folder = settings.getAll().screensaver.folder
-    if (!folder) return []
-    return listed(folder)
+    return folder ? listMediaInDir(folder, enabled) : []
+  }
+
+  /** Writes (or removes) the caption sidecar next to a media file. */
+  function setCaption(input: { name: string; caption: string }): void {
+    const folder =
+      webdavCacheDir && resolveMediaInDir(webdavCacheDir, input.name)
+        ? webdavCacheDir
+        : settings.getAll().screensaver.folder
+    if (!folder) return
+    const full = resolveMediaInDir(folder, input.name)
+    if (!full) return
+    const sidecar = captionPathFor(full)
+    const text = input.caption.trim().slice(0, 200)
+    if (text.length === 0) {
+      try {
+        rmSync(sidecar, { force: true })
+      } catch {
+        // nothing to remove
+      }
+      return
+    }
+    writeFileSync(sidecar, text, 'utf8')
   }
 
   async function pickFolder(): Promise<{ folder: string | null }> {
@@ -170,7 +246,17 @@ export function createKiosk(deps: {
     webIdleAtMs = Date.now()
   }
 
-  return { start, stop, listPhotos, pickFolder, previewScreensaver, setLaunchOnStartup, reportIdle }
+  return {
+    start,
+    stop,
+    listMedia,
+    listAlbums,
+    setCaption,
+    pickFolder,
+    previewScreensaver,
+    setLaunchOnStartup,
+    reportIdle
+  }
 }
 
 export type Kiosk = ReturnType<typeof createKiosk>

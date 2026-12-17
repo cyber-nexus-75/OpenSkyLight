@@ -7,24 +7,31 @@ import type {
   CalendarCreateInput,
   CalendarDto,
   CalendarUpdateInput,
+  CountdownDto,
   ChoreCreateInput,
   ChoreDto,
   ChoreUpdateInput,
   DayChoreDto,
+  DueEventReminderDto,
   DueReminderDto,
   EventCreateInput,
   EventDeleteInput,
   EventDto,
+  EventReminderAckInput,
   EventUpdateInput,
   GroceriesStateDto,
   ListDto,
   ListItemDto,
   ListKind,
+  MessageCreateInput,
+  MessageDto,
+  StreakDto,
   MealSlotDto,
   MealSlotKind,
   OccurrenceDto,
   PantryItemDto,
   RecipeCreateInput,
+  ScreensaverItemDto,
   RecipeDto,
   RecipeUpdateInput,
   PersonCreateInput,
@@ -67,12 +74,16 @@ export type IpcContract = {
   'calendars:create': { req: CalendarCreateInput; res: CalendarDto }
   'calendars:update': { req: CalendarUpdateInput; res: CalendarDto }
   'calendars:delete': { req: { id: string }; res: void }
+  'calendars:addUsHolidays': { req: void; res: { calendarId: string; created: number; skipped: number } }
 
   'events:getOccurrences': { req: { start: string; end: string }; res: OccurrenceDto[] }
   'events:get': { req: { id: string }; res: EventDto | null }
   'events:create': { req: EventCreateInput; res: EventDto }
   'events:update': { req: EventUpdateInput; res: void }
   'events:delete': { req: EventDeleteInput; res: void }
+  'events:dueReminders': { req: void; res: DueEventReminderDto[] }
+  'events:countdowns': { req: void; res: CountdownDto[] }
+  'events:ackReminder': { req: EventReminderAckInput; res: void }
 
   'google:getStatus': {
     req: void
@@ -147,6 +158,7 @@ export type IpcContract = {
   'chores:delete': { req: { id: string }; res: void }
   'chores:getDay': { req: { date: string }; res: DayChoreDto[] }
   'chores:getTasks': { req: { date: string }; res: TaskItemDto[] }
+  'chores:streaks': { req: { date: string }; res: StreakDto[] }
   'chores:complete': {
     req: { choreId: string; date: string; /** claimer for up-for-grabs chores */ personId?: string }
     res: { balance: number }
@@ -235,6 +247,12 @@ export type IpcContract = {
   'rewards:history': { req: { limit?: number }; res: RedemptionDto[] }
 
   'reminders:list': { req: void; res: ReminderDto[] }
+  'messages:list': { req: void; res: MessageDto[] }
+  'messages:create': { req: MessageCreateInput; res: MessageDto }
+  'messages:due': { req: void; res: MessageDto[] }
+  'messages:dismiss': { req: { id: string }; res: void }
+  'messages:delete': { req: { id: string }; res: void }
+
   'reminders:create': { req: ReminderCreateInput; res: ReminderDto }
   'reminders:update': { req: ReminderUpdateInput; res: ReminderDto }
   'reminders:delete': { req: { id: string }; res: void }
@@ -307,7 +325,9 @@ export type IpcContract = {
   'weather:searchCity': { req: { query: string }; res: { label: string; lat: number; lon: number }[] }
 
   'screensaver:pickFolder': { req: void; res: { folder: string | null } }
-  'screensaver:listPhotos': { req: void; res: string[] }
+  'screensaver:listMedia': { req: void; res: ScreensaverItemDto[] }
+  'screensaver:listAlbums': { req: void; res: string[] }
+  'screensaver:setCaption': { req: { name: string; caption: string }; res: void }
   'webdav:getStatus': {
     req: void
     res: { configured: boolean; url: string | null; username: string | null; lastSyncedAt: string | null; cachedCount: number; lastError: string | null }
@@ -424,6 +444,7 @@ export const ALLOWED_CHANNEL_PREFIXES = [
   'wallnote:',
   'companion:',
   'birdnet:',
+  'messages:',
   'reminders:',
   'assistant:'
 ] as const

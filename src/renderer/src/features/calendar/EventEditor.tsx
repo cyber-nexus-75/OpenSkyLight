@@ -24,6 +24,9 @@ interface FormState {
   endMin: number
   location: string
   recurrence: RecurrenceInput | null
+  /** minutes before start; null = family default, -1 = off */
+  reminderMinutes: number | null
+  countdown: boolean
 }
 
 function occurrenceToForm(occ: OccurrenceDto, location: string, recurrence: RecurrenceInput | null): FormState {
@@ -40,7 +43,9 @@ function occurrenceToForm(occ: OccurrenceDto, location: string, recurrence: Recu
     startMin: start.hour * 60 + start.minute,
     endMin: occ.allDay ? 600 : Math.max(end.hour * 60 + end.minute, 15),
     location,
-    recurrence
+    recurrence,
+    reminderMinutes: occ.reminderMinutes,
+    countdown: occ.countdown
   }
 }
 
@@ -70,6 +75,7 @@ function EditorSheet({ editor, onClose }: { editor: Exclude<EditorState, { mode:
   const { data: settings } = useSettings()
   const weekStartsOn = useWeekStartsOn()
   const timeFormat = settings?.timeFormat ?? '12h'
+  const lead = settings?.eventReminders.minutesBefore ?? 30
   const mutations = useEventMutations()
 
   const occ = editor.mode === 'edit' ? editor.occurrence : null
@@ -89,7 +95,9 @@ function EditorSheet({ editor, onClose }: { editor: Exclude<EditorState, { mode:
         startMin: 9 * 60,
         endMin: 10 * 60,
         location: '',
-        recurrence: null
+        recurrence: null,
+        reminderMinutes: null,
+        countdown: false
       }
     }
     if (!detail) return null
@@ -132,6 +140,8 @@ function EditorSheet({ editor, onClose }: { editor: Exclude<EditorState, { mode:
       changes.tz = ZONE
     }
     if (recurrenceChanged) changes.recurrence = state.recurrence
+    if (state.reminderMinutes !== initial.reminderMinutes) changes.reminderMinutes = state.reminderMinutes
+    if (state.countdown !== initial.countdown) changes.countdown = state.countdown
     return changes
   }
 
@@ -148,6 +158,8 @@ function EditorSheet({ editor, onClose }: { editor: Exclude<EditorState, { mode:
           tz: ZONE,
           allDay: state.allDay,
           personIds: state.personIds,
+          reminderMinutes: state.reminderMinutes,
+          countdown: state.countdown,
           recurrence: state.recurrence
         },
         { onSuccess: onClose }
@@ -270,6 +282,50 @@ function EditorSheet({ editor, onClose }: { editor: Exclude<EditorState, { mode:
             <TimeField label="Ends" minutes={state.endMin} timeFormat={timeFormat} onChange={(endMin) => patch({ endMin })} />
           </div>
         )}
+
+        {!state.allDay && (
+          <div>
+            <FieldLabel>Remind us</FieldLabel>
+            <div className="flex flex-wrap gap-2">
+              {[
+                { value: null, label: settings?.eventReminders.enabled ? `Default (${lead} min)` : 'Default' },
+                { value: 0, label: 'At start' },
+                { value: 10, label: '10 min' },
+                { value: 30, label: '30 min' },
+                { value: 60, label: '1 hour' },
+                { value: -1, label: 'Off' }
+              ].map((opt) => {
+                const on = state.reminderMinutes === opt.value
+                return (
+                  <button
+                    key={String(opt.value)}
+                    type="button"
+                    onClick={() => patch({ reminderMinutes: opt.value })}
+                    className={`pressable min-h-12 rounded-full px-5 text-base font-bold ${
+                      on ? 'bg-ink text-paper' : 'border-2 border-line bg-card text-ink-soft'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+        )}
+
+        <div>
+          <FieldLabel>Countdown</FieldLabel>
+          <div className="flex items-center gap-3">
+            <Toggle
+              checked={state.countdown}
+              onChange={(countdown) => patch({ countdown })}
+              label="Count down to this"
+            />
+            <span className="text-base font-semibold text-ink-soft">
+              {state.countdown ? 'Shows the days left under the header.' : 'Just an ordinary event.'}
+            </span>
+          </div>
+        </div>
 
         <div>
           <FieldLabel>Repeats</FieldLabel>

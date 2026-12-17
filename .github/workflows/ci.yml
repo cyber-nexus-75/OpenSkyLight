@@ -3,8 +3,9 @@ name: CI
 on:
   push:
     branches: [main]
+  # every pull request, not just the ones aimed at main: a stacked PR is still
+  # code nobody has run, and its base branch is where it will be reviewed
   pull_request:
-    branches: [main]
 
 permissions:
   contents: read

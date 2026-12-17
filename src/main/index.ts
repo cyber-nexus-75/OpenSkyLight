@@ -20,6 +20,10 @@ import { createAuthService } from './services/authService'
 import { createChoresService } from './services/choresService'
 import { createRewardsService } from './services/rewardsService'
 import { createRemindersService } from './services/remindersService'
+import { createEventRemindersService } from './services/eventRemindersService'
+import { createCountdownService } from './services/countdownService'
+import { createMessagesService } from './services/messagesService'
+import { createHolidayService } from './services/holidayService'
 import { createAssistantService } from './services/assistantService'
 import { createListsService } from './services/listsService'
 import { createMealsService } from './services/mealsService'
@@ -162,9 +166,28 @@ app.whenReady().then(() => {
     const receiptService = createReceiptService({ rootDir: app.getPath('userData'), db })
     const peopleService = createPeopleService(db)
     const eventService = createEventService(db)
+    const calendarService = createCalendarService(db)
     const mealsService = createMealsService(db, listsService)
     const rewardsService = createRewardsService(db, choresService)
     const remindersService = createRemindersService(db, deviceTz)
+    const messagesService = createMessagesService(db)
+    const holidayService = createHolidayService({
+      db,
+      calendarService,
+      eventService,
+      deviceTz
+    })
+    const countdownService = createCountdownService({
+      db,
+      events: eventService,
+      settings,
+      deviceTz
+    })
+    const eventRemindersService = createEventRemindersService({
+      db,
+      events: eventService,
+      settings
+    })
     const assistantService = createAssistantService({
       ai: aiService,
       readers: {
@@ -233,7 +256,7 @@ app.whenReady().then(() => {
       settings,
       people: peopleService,
       avatars,
-      calendars: createCalendarService(db),
+      calendars: calendarService,
       events: eventService,
       googleAuth,
       googleSync,
@@ -246,6 +269,10 @@ app.whenReady().then(() => {
       chores: choresService,
       rewards: rewardsService,
       reminders: remindersService,
+    eventReminders: eventRemindersService,
+    countdowns: countdownService,
+    messages: messagesService,
+    holidays: holidayService,
       assistant: assistantService,
       lists: listsService,
       meals: mealsService,

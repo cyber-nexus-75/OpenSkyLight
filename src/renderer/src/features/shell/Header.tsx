@@ -6,6 +6,8 @@ import { SegmentedControl, IconButton } from '../../components/ui'
 import { ChevronLeftIcon, ChevronRightIcon, GearIcon, PlusIcon } from '../../components/icons'
 import { WeatherButton } from '../weather/WeatherHeader'
 import { Avatar } from '../../components/Avatar'
+import { decorationsFor } from '@shared/decorations'
+import { useActivePalette } from '../../lib/useTheme'
 import type { CalendarViewKind } from '@shared/types'
 
 function useNow(): DateTime {
@@ -53,6 +55,9 @@ export function Header() {
   const togglePerson = useUi((s) => s.togglePerson)
   const setSettingsOpen = useUi((s) => s.setSettingsOpen)
   const weekStartsOn = settings?.weekStartsOn ?? 0
+  const seasonal = useActivePalette()
+  // a hat in October, nothing the rest of the year, and never when switched off
+  const hat = settings?.display.decorations ? (decorationsFor(seasonal?.id ?? 'classic')?.hat ?? null) : null
   const timeFormat = settings?.timeFormat ?? '12h'
   return (
     <header className="flex items-center gap-2 px-4 pt-5 pb-4 min-[1500px]:gap-3 min-[1500px]:px-5">
@@ -101,7 +106,17 @@ export function Header() {
                   hidden ? 'opacity-35 grayscale' : 'shadow-card'
                 }`}
               >
-                <Avatar person={p} className="h-11 w-11 rounded-full text-sm" />
+                <span className="relative">
+                  <Avatar person={p} className="h-11 w-11 rounded-full text-sm" />
+                  {hat && (
+                    <span
+                      aria-hidden
+                      className="pointer-events-none absolute -top-2 -right-1 text-base leading-none"
+                    >
+                      {hat}
+                    </span>
+                  )}
+                </span>
               </button>
             )
           })}

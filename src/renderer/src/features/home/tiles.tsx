@@ -19,6 +19,10 @@ import {
 import { useCalendarData } from '../calendar/useCalendarData'
 import { useKioskState } from '../../stores/kioskStore'
 import { useTimers } from '../../stores/timerStore'
+import { useWhiteboard } from '../../stores/whiteboardStore'
+import { PEN_COLORS, PEN_SIZES } from '@shared/whiteboard'
+import { WhiteboardCanvas } from '../whiteboard/WhiteboardCanvas'
+import { WhiteboardSheet } from '../whiteboard/WhiteboardSheet'
 import { formatDuration } from '@shared/timer'
 import { startAlarm, stopAlarm } from '../../lib/alarm'
 import { weatherIcon } from '../weather/WeatherHeader'
@@ -650,7 +654,7 @@ export function CameraTile({ tile }: TileProps) {
 export function PhotoTile({ tile }: TileProps) {
   const { data: photos = [] } = useQuery({
     queryKey: ['screensaverPhotos'],
-    queryFn: () => ipcInvoke('screensaver:listPhotos', undefined),
+    queryFn: () => ipcInvoke('screensaver:listMedia', undefined),
     staleTime: 60_000
   })
   const [index, setIndex] = useState(0)
@@ -659,11 +663,20 @@ export function PhotoTile({ tile }: TileProps) {
     const t = setInterval(() => setIndex((i) => (i + 1) % photos.length), 30_000)
     return () => clearInterval(t)
   }, [photos.length])
-  if (photos.length === 0) return <Placeholder>Pick a photo folder in Settings → General</Placeholder>
-  const src = photos[(index + tile.id.length) % photos.length]
+  // a home tile is a still: videos belong in the screensaver, where nobody is
+  // trying to read a calendar next to them
+  const stills = photos.filter((p) => p.kind === 'photo')
+  if (stills.length === 0) return <Placeholder>Pick a photo folder in Settings → General</Placeholder>
+  const current = stills[(index + tile.id.length) % stills.length]
   return (
     <div className="-m-4 h-[calc(100%+2rem)] overflow-hidden">
-      <img key={src} src={src} alt="" className="h-full w-full object-cover" style={{ animation: 'fade-in 1s ease backwards' }} />
+      <img
+        key={current.url}
+        src={current.url}
+        alt={current.caption ?? ''}
+        className="h-full w-full object-cover"
+        style={{ animation: 'fade-in 1s ease backwards' }}
+      />
     </div>
   )
 }
@@ -718,6 +731,26 @@ export function BirthdaysTile({ compact }: TileProps) {
   )
 }
 
+
+export function WhiteboardTile({ compact }: TileProps) {
+  const [open, setOpen] = useState(false)
+  const strokes = useWhiteboard((st) => st.strokes)
+  return (
+    <div className="flex h-full flex-col overflow-hidden">
+      <TileTitle>Whiteboard</TileTitle>
+      <button type="button" onClick={() => setOpen(true)} className="relative min-h-0 flex-1 text-left">
+        <WhiteboardCanvas interactive={false} pen={{ tool: 'pen', color: PEN_COLORS[0], size: PEN_SIZES[1] }} />
+        {strokes.length === 0 && (
+          <span className="absolute inset-0 flex items-center justify-center gap-2 text-base font-bold text-ink-faint">
+            <span aria-hidden className="text-2xl">🖍️</span>
+            {compact ? '' : 'Tap to draw'}
+          </span>
+        )}
+      </button>
+      <WhiteboardSheet open={open} onClose={() => setOpen(false)} />
+    </div>
+  )
+}
 
 export function WallNoteTile({ compact }: TileProps) {
   const queryClient = useQueryClient()

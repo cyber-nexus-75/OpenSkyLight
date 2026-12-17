@@ -7,6 +7,8 @@ import type {
   CalendarUpdateInput,
   EventCreateInput,
   EventDeleteInput,
+  EventReminderAckInput,
+  MessageCreateInput,
   EventUpdateInput,
   PersonCreateInput,
   PersonUpdateInput,
@@ -256,6 +258,14 @@ export function useChoresDay(date: string) {
   })
 }
 
+export function useStreaks(date: string) {
+  return useQuery({
+    queryKey: ['streaks', date],
+    queryFn: () => ipcInvoke('chores:streaks', { date }),
+    placeholderData: (prev) => prev
+  })
+}
+
 export function useChoresTasks(date: string) {
   return useQuery({
     queryKey: ['choresTasks', date],
@@ -358,6 +368,60 @@ export function useDueReminders(enabled = true) {
     enabled,
     refetchInterval: 15_000
   })
+}
+
+/**
+ * Event lead-time reminders. Polled like due reminders: nothing in the main
+ * process owns a timer, so the kiosk's tick is what makes a nudge appear.
+ */
+export function useDueEventReminders(enabled = true) {
+  return useQuery({
+    queryKey: ['eventReminderDue'],
+    queryFn: () => ipcInvoke('events:dueReminders', undefined),
+    enabled,
+    refetchInterval: 15_000
+  })
+}
+
+/** Messages waiting to be shown on the display, oldest first. */
+export function useDueMessages() {
+  return useQuery({
+    queryKey: ['messagesDue'],
+    queryFn: () => ipcInvoke('messages:due', undefined),
+    refetchInterval: 20_000
+  })
+}
+
+export function useMessages() {
+  return useQuery({
+    queryKey: ['messages'],
+    queryFn: () => ipcInvoke('messages:list', undefined)
+  })
+}
+
+export function useMessageMutations() {
+  const keys = [['messages'], ['messagesDue']]
+  return {
+    create: useInvalidatingMutation((input: MessageCreateInput) => ipcInvoke('messages:create', input), keys),
+    dismiss: useInvalidatingMutation((input: { id: string }) => ipcInvoke('messages:dismiss', input), keys),
+    remove: useInvalidatingMutation((input: { id: string }) => ipcInvoke('messages:delete', input), keys)
+  }
+}
+
+/** Events being counted down to, nearest first. Cheap: one row per event. */
+export function useCountdowns() {
+  return useQuery({
+    queryKey: ['countdowns'],
+    queryFn: () => ipcInvoke('events:countdowns', undefined),
+    refetchInterval: 60_000
+  })
+}
+
+export function useEventReminderAck() {
+  return useInvalidatingMutation(
+    (input: EventReminderAckInput) => ipcInvoke('events:ackReminder', input),
+    [['eventReminderDue']]
+  )
 }
 
 export function useReminderMutations() {
@@ -570,9 +634,16 @@ export function usePushInvalidation(): void {
   useEffect(() => {
     const offData = window.osl.on('push:dataChanged', (data) => {
       const domain = (data as { domain?: string })?.domain
-      if (domain === 'events') void queryClient.invalidateQueries({ queryKey: ['occurrences'] })
+      if (domain === 'events') {
+        void queryClient.invalidateQueries({ queryKey: ['occurrences'] })
+        void queryClient.invalidateQueries({ queryKey: ['countdowns'] })
+      }
       else if (domain) void queryClient.invalidateQueries({ queryKey: [domain] })
       if (domain === 'calendars') void queryClient.invalidateQueries({ queryKey: ['occurrences'] })
+      if (domain === 'messages') {
+        void queryClient.invalidateQueries({ queryKey: ['messages'] })
+        void queryClient.invalidateQueries({ queryKey: ['messagesDue'] })
+      }
       if (domain === 'reminders') {
         void queryClient.invalidateQueries({ queryKey: ['reminderUpcoming'] })
         void queryClient.invalidateQueries({ queryKey: ['reminderDue'] })
@@ -582,6 +653,7 @@ export function usePushInvalidation(): void {
         void queryClient.invalidateQueries({ queryKey: ['choresDay'] })
         void queryClient.invalidateQueries({ queryKey: ['choresTasks'] })
         void queryClient.invalidateQueries({ queryKey: ['balances'] })
+        void queryClient.invalidateQueries({ queryKey: ['streaks'] })
       }
     })
     const offStatus = window.osl.on('push:syncStatus', () => {

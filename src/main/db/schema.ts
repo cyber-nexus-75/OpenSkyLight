@@ -85,7 +85,13 @@ export const events = sqliteTable(
     deletedAt: text('deleted_at'),
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),
-    remoteUpdatedAt: text('remote_updated_at')
+    remoteUpdatedAt: text('remote_updated_at'),
+    /** minutes before start; null = family default, -1 = reminders off */
+    reminderMinutes: integer('reminder_minutes'),
+    /** render this event as a countdown ("9 days until ...") */
+    countdown: integer('countdown', { mode: 'boolean' }).notNull().default(false),
+    /** overrides the guessed emoji */
+    countdownEmoji: text('countdown_emoji')
   },
   (t) => [
     index('idx_events_calendar_start').on(t.calendarId, t.startAt),
@@ -101,6 +107,24 @@ export const eventPeople = sqliteTable(
     personId: text('person_id').notNull().references(() => people.id, { onDelete: 'cascade' })
   },
   (t) => [primaryKey({ columns: [t.eventId, t.personId] })]
+)
+
+/**
+ * One answer per occurrence of an event reminder. `event_id` is deliberately
+ * not a foreign key: the answer must outlive the event row when a synced
+ * calendar deletes and re-creates it, so a catch-up tick cannot re-alert.
+ */
+export const eventReminderAcks = sqliteTable(
+  'event_reminder_acks',
+  {
+    id: text('id').primaryKey(),
+    eventId: text('event_id').notNull(),
+    occurrenceStart: text('occurrence_start').notNull(),
+    status: text('status', { enum: ['dismissed', 'snoozed'] }).notNull(),
+    snoozeUntil: text('snooze_until'),
+    createdAt: text('created_at').notNull()
+  },
+  (t) => [uniqueIndex('idx_event_reminder_acks').on(t.eventId, t.occurrenceStart)]
 )
 
 export const syncOutbox = sqliteTable('sync_outbox', {
@@ -132,6 +156,10 @@ export const chores = sqliteTable('chores', {
   upForGrabs: integer('up_for_grabs', { mode: 'boolean' }).notNull().default(false),
   /** one-time chore that comes back every day after completion */
   repeatAfter: integer('repeat_after', { mode: 'boolean' }).notNull().default(false),
+  /** 'completed' = the next one is due from the day it was finished */
+  recurFrom: text('recur_from', { enum: ['scheduled', 'completed'] }),
+  /** days after completion before it is due again */
+  recurDelayDays: integer('recur_delay_days').notNull().default(1),
   active: integer('active', { mode: 'boolean' }).notNull().default(true),
   sortOrder: integer('sort_order').notNull().default(0),
   createdAt: text('created_at').notNull(),
@@ -228,6 +256,23 @@ export const reminderAcks = sqliteTable(
     createdAt: text('created_at').notNull()
   },
   (t) => [uniqueIndex('idx_reminder_acks_occurrence').on(t.reminderId, t.occurrenceStart)]
+)
+
+/** A message one person leaves for the whole house; shown full screen. */
+export const messages = sqliteTable(
+  'messages',
+  {
+    id: text('id').primaryKey(),
+    body: text('body').notNull(),
+    /** who it is from; null = the house */
+    personId: text('person_id').references(() => people.id),
+    /** UTC ISO instant to start showing it; null = right away */
+    scheduledFor: text('scheduled_for'),
+    createdAt: text('created_at').notNull(),
+    dismissedAt: text('dismissed_at'),
+    deletedAt: text('deleted_at')
+  },
+  (t) => [index('idx_messages_pending').on(t.dismissedAt, t.scheduledFor)]
 )
 
 export const lists = sqliteTable('lists', {

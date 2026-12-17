@@ -3,12 +3,6 @@
 @import 'tailwindcss';
 @import '../../../shared/styles/tokens.css';
 
-.dark body::before {
-  background:
-    radial-gradient(1200px 700px at 8% -10%, rgba(107, 83, 38, 0.18), transparent 60%),
-    radial-gradient(900px 600px at 105% 110%, rgba(217, 91, 58, 0.06), transparent 55%);
-}
-
 .dark body::after {
   opacity: 0.25;
 }
@@ -52,8 +46,8 @@ body::before {
   inset: 0;
   pointer-events: none;
   background:
-    radial-gradient(1200px 700px at 8% -10%, rgba(255, 217, 160, 0.35), transparent 60%),
-    radial-gradient(900px 600px at 105% 110%, rgba(217, 91, 58, 0.08), transparent 55%);
+    radial-gradient(1200px 700px at 8% -10%, var(--wash-a), transparent 60%),
+    radial-gradient(900px 600px at 105% 110%, var(--wash-b), transparent 55%);
 }
 
 /* kiosk: scrollable but no visible scrollbars */

@@ -4,6 +4,8 @@ import type { AiEventDraft, CalendarDto, ChoreDto, PersonDto, PersonRole, Recurr
 import { PERSON_COLORS } from '@shared/types'
 import { describeRecurrence } from '@shared/recurrence/build'
 import { UnifiSection } from './UnifiSection'
+import { THEMES, type PaletteTheme } from '@shared/themes'
+import { useActivePalette } from '../../lib/useTheme'
 import { normalizeStoreBaseUrl } from '@shared/groceries/frys'
 import {
   useAuthMutations,
@@ -32,6 +34,8 @@ import {
   useRemoteCalendars,
   useSettings,
   useSettingsMutation,
+  useMessages,
+  useMessageMutations,
   useSyncNow,
   useSyncStatus,
   useAiImport,
@@ -921,6 +925,8 @@ function ChoresTab() {
   const [choreRotation, setChoreRotation] = useState<string[]>([])
   const [choreStars, setChoreStars] = useState(1)
   const [schedule, setSchedule] = useState<ScheduleKind>('daily')
+  const [recurFrom, setRecurFrom] = useState<'scheduled' | 'completed'>('scheduled')
+  const [recurDelay, setRecurDelay] = useState(3)
   const [weekdays, setWeekdays] = useState<number[]>([])
   const [routine, setRoutine] = useState<'any' | 'morning' | 'afternoon' | 'evening'>('any')
 
@@ -938,6 +944,8 @@ function ChoresTab() {
       setChoreLinks([])
       setChoreStars(1)
       setSchedule('daily')
+      setRecurFrom('scheduled')
+      setRecurDelay(3)
       setWeekdays([])
       setRoutine('any')
       setChoreRotation([])
@@ -950,6 +958,8 @@ function ChoresTab() {
       setChoreRotation(c.rotationPersonIds ?? [])
       setChoreStars(c.starsValue)
       setSchedule(scheduleOf(c.recurrence))
+      setRecurFrom(c.recurFrom)
+      setRecurDelay(c.recurDelayDays)
       setWeekdays(c.recurrence?.byWeekdays ?? [])
       setRoutine(c.routine ?? 'any')
     }
@@ -972,6 +982,8 @@ function ChoresTab() {
       routine: routine === 'any' ? null : routine,
       upForGrabs: choreGrabs,
       repeatAfter: schedule === 'once' ? choreRepeat : false,
+      recurFrom,
+      recurDelayDays: recurDelay,
       linkedChoreIds: choreLinks
     }
     if (editingChore === 'new') choreMutations.create.mutate(common)
@@ -1023,7 +1035,13 @@ function ChoresTab() {
                   <span className="block truncate text-lg font-bold">{c.title}</span>
                   <span className="block text-sm font-bold text-ink-faint">
                     {c.upForGrabs ? 'Up for grabs' : (person?.name ?? '—')} ·{' '}
-                    {c.recurrence ? describeRecurrence(c.recurrence) : c.repeatAfter ? 'Every day (after done)' : 'One time'}
+                    {c.recurFrom === 'completed'
+                      ? `Every ${c.recurDelayDays}d after done`
+                      : c.recurrence
+                        ? describeRecurrence(c.recurrence)
+                        : c.repeatAfter
+                          ? 'Every day (after done)'
+                          : 'One time'}
                     {c.routine ? ` · ${c.routine}` : ''}
                     {c.linkedChoreIds.length > 0 ? ` · linked ×${c.linkedChoreIds.length}` : ''}
                   </span>
@@ -1197,6 +1215,28 @@ function ChoresTab() {
                 })}
               </div>
             )}
+            <div className="mt-4">
+              <FieldLabel>Next one due</FieldLabel>
+              <SegmentedControl
+                value={recurFrom}
+                onChange={(v) => setRecurFrom(v)}
+                options={[
+                  { value: 'scheduled', label: 'On schedule' },
+                  { value: 'completed', label: 'After it is done' }
+                ]}
+              />
+              {recurFrom === 'completed' && (
+                <div className="mt-3 flex items-end gap-3">
+                  <div>
+                    <FieldLabel>Days after finishing</FieldLabel>
+                    <Stepper value={recurDelay} min={0} max={30} onChange={setRecurDelay} />
+                  </div>
+                  <p className="mb-1 flex-1 text-sm font-semibold text-ink-faint">
+                    Skip a week and it waits instead of piling up missed days.
+                  </p>
+                </div>
+              )}
+            </div>
             {schedule === 'once' && (
               <div className="mt-3">
                 <Toggle
@@ -2028,6 +2068,93 @@ function WebdavPhotosSection() {
   )
 }
 
+/** Albums (subfolders) to include, and a caption for each file — sidecar-written. */
+function ScreensaverMediaSection({ folder }: { folder: string | null }) {
+  const { data: settings } = useSettings()
+  const mutation = useSettingsMutation()
+  const queryClient = useQueryClient()
+  const { data: albums = [] } = useQuery({
+    queryKey: ['screensaverAlbums'],
+    queryFn: () => ipcInvoke('screensaver:listAlbums', undefined),
+    enabled: folder !== null
+  })
+  const { data: media = [] } = useQuery({
+    queryKey: ['screensaverPhotos'],
+    queryFn: () => ipcInvoke('screensaver:listMedia', undefined),
+    enabled: folder !== null
+  })
+  if (!settings || folder === null) return null
+  const enabled = settings.screensaver.albums
+
+  const saveCaption = (name: string, caption: string): void => {
+    void ipcInvoke('screensaver:setCaption', { name, caption }).then(() => {
+      void queryClient.invalidateQueries({ queryKey: ['screensaverPhotos'] })
+    })
+  }
+
+  if (media.length === 0) {
+    return (
+      <p className="text-sm font-semibold text-ink-faint">
+        No photos or videos in that folder yet. Subfolders become albums; a caption is saved in a
+        text file beside the photo.
+      </p>
+    )
+  }
+
+  return (
+    <div className="flex flex-col gap-3">
+      {albums.length > 0 && (
+        <div>
+          <FieldLabel>Albums</FieldLabel>
+          <div className="flex flex-wrap gap-2">
+            {albums.map((album) => {
+              const on = enabled.length === 0 || enabled.includes(album)
+              return (
+                <button
+                  key={album}
+                  type="button"
+                  onClick={() => {
+                    const next = on
+                      ? // switching one off from "all" means listing the others
+                        albums.filter((a) => a !== album && (enabled.length === 0 || enabled.includes(a)))
+                      : [...enabled, album]
+                    mutation.mutate({ screensaver: { ...settings.screensaver, albums: next } })
+                  }}
+                  className={`pressable min-h-11 rounded-full px-4 text-sm font-extrabold ${
+                    on ? 'bg-ink text-paper' : 'bg-paper-deep text-ink-soft'
+                  }`}
+                >
+                  {album}
+                </button>
+              )
+            })}
+          </div>
+        </div>
+      )}
+      <div>
+        <FieldLabel>Captions</FieldLabel>
+        <div className="flex max-h-64 flex-col gap-2 overflow-y-auto">
+          {media.slice(0, 12).map((item) => (
+            <div key={item.url} className="flex items-center gap-3 rounded-2xl bg-paper-deep/40 p-2">
+              <span className="w-40 shrink-0 truncate text-xs font-bold text-ink-faint">
+                {item.album ? `${item.album}/` : ''}
+                {item.name}
+                {item.kind === 'video' ? ' · video' : ''}
+              </span>
+              <input
+                defaultValue={item.caption ?? ''}
+                placeholder="Add a caption"
+                onBlur={(event) => saveCaption(item.album ? `${item.album}/${item.name}` : item.name, event.target.value)}
+                className="min-h-10 min-w-0 flex-1 rounded-xl bg-card px-3 text-sm font-semibold text-ink ring-1 ring-line"
+              />
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  )
+}
+
 function ScreensaverSection() {
   const { data: settings } = useSettings()
   const mutation = useSettingsMutation()
@@ -2075,6 +2202,7 @@ function ScreensaverSection() {
             Preview
           </BigButton>
         </div>
+        <ScreensaverMediaSection folder={ss.folder} />
       </div>
     </div>
   )
@@ -2199,6 +2327,330 @@ function NightDimmingSection() {
   )
 }
 
+/** One palette as two halves — light on the left, dark on the right. */
+function PaletteSwatch({ theme }: { theme: PaletteTheme }) {
+  return (
+    <div className="flex h-12 overflow-hidden rounded-xl ring-1 ring-black/10" aria-hidden>
+      {([theme.light, theme.dark] as const).map((c, i) => (
+        <div key={i} className="flex flex-1 items-center gap-1.5 p-2" style={{ background: c.paper }}>
+          <span className="h-4 w-4 rounded-full" style={{ background: c.ember }} />
+          <span className="h-4 w-4 rounded-full" style={{ background: c.sun }} />
+          <span className="h-4 flex-1 rounded" style={{ background: c.card }} />
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function PaletteOption({
+  theme,
+  selected,
+  name,
+  hint,
+  onClick
+}: {
+  theme: PaletteTheme
+  selected: boolean
+  name: string
+  hint: string
+  onClick: () => void
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={selected}
+      className={`pressable rounded-2xl border-2 p-2 text-left transition-colors ${
+        selected ? 'border-ember' : 'border-line'
+      }`}
+    >
+      <PaletteSwatch theme={theme} />
+      <div className="mt-1.5 px-0.5">
+        <div className="text-sm font-extrabold text-ink">{name}</div>
+        <div className="text-xs font-semibold text-ink-faint">{hint}</div>
+      </div>
+    </button>
+  )
+}
+
+/** Lead times offered for event nudges, in minutes (0 = as it starts). */
+const LEAD_OPTIONS = [0, 5, 10, 15, 30, 60, 120]
+
+/** Text size, seasonal trimmings, and the built-in holiday calendar. */
+function DisplaySection() {
+  const { data: settings } = useSettings()
+  const mutation = useSettingsMutation()
+  const queryClient = useQueryClient()
+  const pushToast = useToasts((st) => st.push)
+  const [busy, setBusy] = useState(false)
+  if (!settings) return null
+  const display = settings.display
+
+  const addHolidays = (): void => {
+    setBusy(true)
+    void ipcInvoke('calendars:addUsHolidays', undefined)
+      .then((res) => {
+        pushToast(
+          res.created > 0
+            ? `Added ${res.created} US holidays to your calendar`
+            : 'US holidays are already up to date'
+        )
+        void queryClient.invalidateQueries({ queryKey: ['occurrences'] })
+        void queryClient.invalidateQueries({ queryKey: ['calendars'] })
+      })
+      .finally(() => setBusy(false))
+  }
+
+  return (
+    <div>
+      <FieldLabel>Display</FieldLabel>
+      <div className="flex flex-col gap-3 rounded-2xl bg-paper-deep/50 p-4">
+        <div>
+          <FieldLabel>Text size</FieldLabel>
+          <SegmentedControl
+            value={display.textScale}
+            onChange={(textScale) => mutation.mutate({ display: { ...display, textScale } })}
+            options={[
+              { value: 'small', label: 'Small' },
+              { value: 'medium', label: 'Medium' },
+              { value: 'large', label: 'Large' }
+            ]}
+          />
+        </div>
+        <div className="flex items-center gap-3">
+          <span className="flex-1 text-base font-semibold text-ink-soft">
+            Seasonal hats on faces and a garland on the home screen.
+          </span>
+          <Toggle
+            checked={display.decorations}
+            onChange={(decorations) => mutation.mutate({ display: { ...display, decorations } })}
+            label="Decorations"
+          />
+        </div>
+        <div className="flex items-center gap-3">
+          <span className="flex-1 text-base font-semibold text-ink-soft">
+            A US holidays calendar you can hide like any other — no download, no account.
+          </span>
+          <BigButton variant="ghost" onClick={addHolidays} disabled={busy}>
+            {busy ? 'Adding…' : 'Add US holidays'}
+          </BigButton>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/** How far ahead a countdown starts showing; null = immediately. */
+const COUNTDOWN_LEADS: Array<{ value: number | null; label: string }> = [
+  { value: 90, label: '3 months' },
+  { value: 30, label: '1 month' },
+  { value: null, label: 'Always' }
+]
+
+/**
+ * Messages: leave a note for the whole house and it takes over the display
+ * until someone taps OK. The phone app is the usual way in; this is for when
+ * you are standing at the calendar.
+ */
+function MessagesSection() {
+  const { data: settings } = useSettings()
+  const settingsMutation = useSettingsMutation()
+  const { data: messages = [] } = useMessages()
+  const { data: people = [] } = usePeople()
+  const mutations = useMessageMutations()
+  const [body, setBody] = useState('')
+  const [personId, setPersonId] = useState<string | null>(null)
+
+  if (!settings) return null
+  const send = (): void => {
+    if (body.trim().length === 0) return
+    mutations.create.mutate({ body: body.trim(), personId }, { onSuccess: () => setBody('') })
+  }
+
+  return (
+    <div>
+      <FieldLabel>Messages</FieldLabel>
+      <div className="flex flex-col gap-3">
+        <textarea
+          value={body}
+          onChange={(e) => setBody(e.target.value)}
+          placeholder="Leftovers are in the fridge — home by seven"
+          className="min-h-24 w-full rounded-2xl bg-card p-4 text-base font-semibold text-ink ring-1 ring-line"
+        />
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setPersonId(null)}
+            className={`pressable min-h-11 rounded-full px-4 text-sm font-extrabold ${
+              personId === null ? 'bg-ink text-paper' : 'bg-paper-deep text-ink-soft'
+            }`}
+          >
+            From the house
+          </button>
+          {people.map((person) => (
+            <button
+              key={person.id}
+              type="button"
+              onClick={() => setPersonId(person.id)}
+              className={`pressable min-h-11 rounded-full px-4 text-sm font-extrabold ${
+                personId === person.id ? 'text-white' : 'bg-paper-deep text-ink-soft'
+              }`}
+              style={personId === person.id ? { backgroundColor: person.color } : undefined}
+            >
+              {person.name}
+            </button>
+          ))}
+          <BigButton onClick={send} disabled={body.trim().length === 0}>
+            Show it now
+          </BigButton>
+        </div>
+        <Toggle
+          checked={settings.messages.speakOnArrival}
+          onChange={(speakOnArrival) => settingsMutation.mutate({ messages: { speakOnArrival } })}
+          label="Read messages out loud when they arrive"
+        />
+        {messages.length > 0 && (
+          <div className="flex flex-col gap-2">
+            {messages.slice(0, 6).map((message) => {
+              const from = people.find((p) => p.id === message.personId)
+              return (
+                <div key={message.id} className="flex items-center gap-3 rounded-2xl bg-paper-deep/50 p-3">
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-base font-bold text-ink">{message.body}</div>
+                    <div className="text-xs font-bold text-ink-faint">
+                      {from ? `${from.name} · ` : ''}
+                      {message.dismissedAt ? 'seen' : 'waiting'}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => mutations.remove.mutate({ id: message.id })}
+                    className="pressable min-h-10 rounded-xl px-3 text-sm font-extrabold text-ink-soft"
+                  >
+                    Delete
+                  </button>
+                </div>
+              )
+            })}
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function CountdownSection() {
+  const { data: settings } = useSettings()
+  const mutation = useSettingsMutation()
+  if (!settings) return null
+  const lead = settings.countdowns.leadDays
+  return (
+    <div>
+      <FieldLabel>Countdowns</FieldLabel>
+      <div className="flex flex-wrap gap-2">
+        {COUNTDOWN_LEADS.map((opt) => (
+          <button
+            key={String(opt.value)}
+            type="button"
+            onClick={() => mutation.mutate({ countdowns: { leadDays: opt.value } })}
+            className={`pressable min-h-11 rounded-full px-4 text-sm font-extrabold ${
+              lead === opt.value ? 'bg-ember text-white' : 'bg-paper-deep text-ink-soft'
+            }`}
+          >
+            {opt.label}
+          </button>
+        ))}
+      </div>
+      <p className="mt-2 text-sm font-semibold text-ink-faint">
+        Tap the countdown strip under the header for the full list. An event becomes a countdown in its editor.
+      </p>
+    </div>
+  )
+}
+
+function EventReminderSection() {
+  const { data: settings } = useSettings()
+  const mutation = useSettingsMutation()
+  if (!settings) return null
+  const config = settings.eventReminders
+  return (
+    <div>
+      <FieldLabel>Event reminders</FieldLabel>
+      <div className="flex items-center gap-4">
+        <Toggle
+          checked={config.enabled}
+          onChange={(enabled) => mutation.mutate({ eventReminders: { ...config, enabled } })}
+          label="Nudge before an event"
+        />
+        <Toggle
+          checked={config.chime}
+          onChange={(chime) => mutation.mutate({ eventReminders: { ...config, chime } })}
+          label="Chime"
+        />
+      </div>
+      {config.enabled && (
+        <>
+          <div className="mt-3 flex flex-wrap gap-2">
+            {LEAD_OPTIONS.map((minutes) => {
+              const on = config.minutesBefore === minutes
+              return (
+                <button
+                  key={minutes}
+                  type="button"
+                  onClick={() => mutation.mutate({ eventReminders: { ...config, minutesBefore: minutes } })}
+                  className={`pressable min-h-11 rounded-full px-4 text-sm font-extrabold ${
+                    on ? 'bg-ember text-white' : 'bg-paper-deep text-ink-soft'
+                  }`}
+                >
+                  {minutes === 0 ? 'At start' : `${minutes} min`}
+                </button>
+              )
+            })}
+          </div>
+          <p className="mt-2 text-sm font-semibold text-ink-faint">
+            The family default. Any single event can override it or turn it off.
+          </p>
+        </>
+      )}
+    </div>
+  )
+}
+
+/**
+ * The colours under light/dark. 'Automatic' follows the seasons in
+ * @shared/themes, so October is pumpkin without anyone remembering to switch.
+ */
+function PaletteSection() {
+  const { data: settings } = useSettings()
+  const mutation = useSettingsMutation()
+  const active = useActivePalette()
+  if (!settings || !active) return null
+  return (
+    <div>
+      <FieldLabel>Theme</FieldLabel>
+      <div className="grid grid-cols-2 gap-3 min-[1500px]:grid-cols-3">
+        <PaletteOption
+          theme={active}
+          selected={settings.palette === 'auto'}
+          name="Automatic"
+          hint={`Match the season — ${active.name.toLowerCase()} right now`}
+          onClick={() => mutation.mutate({ palette: 'auto' })}
+        />
+        {THEMES.map((theme) => (
+          <PaletteOption
+            key={theme.id}
+            theme={theme}
+            selected={settings.palette === theme.id}
+            name={theme.name}
+            hint={theme.hint}
+            onClick={() => mutation.mutate({ palette: theme.id })}
+          />
+        ))}
+      </div>
+    </div>
+  )
+}
+
 function GeneralTab() {
   const { data: settings } = useSettings()
   const mutation = useSettingsMutation()
@@ -2224,6 +2676,11 @@ function GeneralTab() {
           </p>
         )}
       </div>
+      <PaletteSection />
+      <EventReminderSection />
+      <CountdownSection />
+      <MessagesSection />
+      <DisplaySection />
       <WeatherSection />
       <ScreensaverSection />
       <WebdavPhotosSection />

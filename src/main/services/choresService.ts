@@ -12,6 +12,7 @@ import type {
   ChoreUpdateInput,
   DayChoreDto,
   StarBalanceDto,
+  StreakDto,
   TaskItemDto
 } from '@shared/types'
 import { invalid, notFound } from './errors'
@@ -66,6 +67,8 @@ export function createChoresService(db: AppDb, deviceTz: () => string) {
       routine: row.routine,
       upForGrabs: row.upForGrabs,
       repeatAfter: row.repeatAfter,
+      recurFrom: row.recurFrom ?? 'scheduled',
+      recurDelayDays: row.recurDelayDays,
       linkedChoreIds: linksFor(row.id, linkRows),
       active: row.active,
       sortOrder: row.sortOrder
@@ -116,6 +119,8 @@ export function createChoresService(db: AppDb, deviceTz: () => string) {
           routine: input.routine ?? null,
           upForGrabs,
           repeatAfter: input.repeatAfter ?? false,
+          recurFrom: input.recurFrom ?? 'scheduled',
+          recurDelayDays: input.recurDelayDays ?? 1,
           active: true,
           createdAt: isoUtc(DateTime.utc())
         })
@@ -146,6 +151,8 @@ export function createChoresService(db: AppDb, deviceTz: () => string) {
       if (input.upForGrabs) patch.personId = null
     }
     if (input.repeatAfter !== undefined) patch.repeatAfter = input.repeatAfter
+    if (input.recurFrom !== undefined) patch.recurFrom = input.recurFrom
+    if (input.recurDelayDays !== undefined) patch.recurDelayDays = input.recurDelayDays
     if (input.active !== undefined) patch.active = input.active
     if (Object.keys(patch).length > 0) {
       const result = db
@@ -176,17 +183,60 @@ export function createChoresService(db: AppDb, deviceTz: () => string) {
   }
 
   /** Is this chore due on the given local calendar date? */
-  function isDueOn(row: ChoreRow, date: string): boolean {
+  /**
+   * The dates inside [fromIso, toIso) this chore is due on. The single place
+   * the schedule rule lives: `isDueOn` asks for one day, streaks ask for a
+   * year, and they cannot disagree about what "every Tuesday" means.
+   */
+  function dueDatesIn(row: ChoreRow, fromIso: string, toIso: string): string[] {
     const zone = deviceTz()
     const anchor = row.dueDate ?? DateTime.fromISO(row.createdAt).setZone(zone).toISODate()!
-    if (!row.scheduleRrule) return row.repeatAfter ? date >= anchor : anchor === date
-    if (date < anchor) return false
-    const dayStart = DateTime.fromISO(date, { zone }).startOf('day')
+    const from = DateTime.fromISO(fromIso, { zone }).startOf('day')
+    const to = DateTime.fromISO(toIso, { zone }).startOf('day')
+    if (from >= to) return []
+
+    // "three days after you last did it": the completion is the schedule, so a
+    // chore nobody has done yet is due on its anchor and after that it drifts.
+    if (row.recurFrom === 'completed') {
+      const completions = db
+        .select()
+        .from(choreCompletions)
+        .where(eq(choreCompletions.choreId, row.id))
+        .all()
+      const delay = Math.max(0, row.recurDelayDays)
+      const dates: string[] = []
+      if (completions.length === 0) {
+        const anchorDay = DateTime.fromISO(anchor, { zone }).startOf('day')
+        return anchorDay >= from && anchorDay < to ? [anchorDay.toISODate()!] : []
+      }
+      for (const completion of completions) {
+        const next = DateTime.fromISO(completion.dueDate, { zone }).startOf('day').plus({ days: delay })
+        if (next >= from && next < to) dates.push(next.toISODate()!)
+      }
+      return [...new Set(dates)].sort()
+    }
+
+    if (!row.scheduleRrule) {
+      const anchorDay = DateTime.fromISO(anchor, { zone }).startOf('day')
+      if (!row.repeatAfter) {
+        return anchorDay >= from && anchorDay < to ? [anchorDay.toISODate()!] : []
+      }
+      // one-time chore that comes back every day after its anchor
+      const out: string[] = []
+      for (let d = anchorDay > from ? anchorDay : from; d < to; d = d.plus({ days: 1 })) {
+        out.push(d.toISODate()!)
+      }
+      return out
+    }
+
+    const anchorDay = DateTime.fromISO(anchor, { zone }).startOf('day')
+    const rangeStart = anchorDay > from ? anchorDay : from
+    if (rangeStart >= to) return []
     const occurrences = expandOccurrences(
       {
         id: row.id,
-        startAt: isoUtc(DateTime.fromISO(anchor, { zone }).startOf('day')),
-        endAt: isoUtc(DateTime.fromISO(anchor, { zone }).startOf('day').plus({ days: 1 })),
+        startAt: isoUtc(anchorDay),
+        endAt: isoUtc(anchorDay.plus({ days: 1 })),
         tz: zone,
         allDay: true,
         rrule: row.scheduleRrule,
@@ -194,10 +244,15 @@ export function createChoresService(db: AppDb, deviceTz: () => string) {
         exdates: null
       },
       [],
-      isoUtc(dayStart),
-      isoUtc(dayStart.plus({ days: 1 }))
+      isoUtc(rangeStart),
+      isoUtc(to)
     )
-    return occurrences.some((o) => DateTime.fromISO(o.start, { zone: 'utc' }).setZone(zone).toISODate() === date)
+    return occurrences.map((o) => DateTime.fromISO(o.start, { zone: 'utc' }).setZone(zone).toISODate()!)
+  }
+
+  function isDueOn(row: ChoreRow, date: string): boolean {
+    const next = DateTime.fromISO(date, { zone: deviceTz() }).plus({ days: 1 }).toISODate()!
+    return dueDatesIn(row, date, next).length > 0
   }
 
   function completionsOn(date: string): Map<string, typeof choreCompletions.$inferSelect> {
@@ -268,6 +323,93 @@ export function createChoresService(db: AppDb, deviceTz: () => string) {
         overdue
       }
     })
+  }
+
+  /** Days a streak walks back over — long enough for a year, bounded. */
+  const STREAK_LOOKBACK_DAYS = 400
+  const STREAK_MILESTONES = [3, 7, 14, 21, 30, 60, 100, 200, 365]
+
+  /**
+   * Habit streaks, one per person and routine.
+   *
+   * A day counts when every chore of that routine assigned to that person was
+   * finished. Days with nothing due step over without breaking anything — a
+   * Tuesday-only routine does not lose six days a week — and today is allowed
+   * to be unfinished, because the day is not over yet.
+   *
+   * Up-for-grabs chores are left out: a habit is something you own, not
+   * something you happened to grab.
+   */
+  function streaks(todayIso: string): StreakDto[] {
+    const zone = deviceTz()
+    const today = DateTime.fromISO(todayIso, { zone }).startOf('day')
+    const windowStartIso = today.minus({ days: STREAK_LOOKBACK_DAYS }).toISODate()!
+    const tomorrowIso = today.plus({ days: 1 }).toISODate()!
+
+    const routineChores = db
+      .select()
+      .from(chores)
+      .where(and(isNull(chores.deletedAt), eq(chores.active, true), eq(chores.upForGrabs, false)))
+      .all()
+      .filter((row) => row.routine !== null)
+
+    // due[person|routine] = date -> how many chores were owed that day
+    const due = new Map<string, Map<string, number>>()
+    const routineOf = new Map(routineChores.map((row) => [row.id, row.routine!]))
+    for (const row of routineChores) {
+      for (const date of dueDatesIn(row, windowStartIso, tomorrowIso)) {
+        const personId = assigneeFor(row, date)
+        if (!personId) continue
+        const key = `${personId}|${row.routine}`
+        const byDate = due.get(key) ?? new Map<string, number>()
+        byDate.set(date, (byDate.get(date) ?? 0) + 1)
+        due.set(key, byDate)
+      }
+    }
+
+    // done[person|routine] = date -> how many of those were finished by them
+    const done = new Map<string, Map<string, number>>()
+    const completions = db.select().from(choreCompletions).all()
+    for (const completion of completions) {
+      const routine = routineOf.get(completion.choreId)
+      if (!routine) continue
+      if (completion.dueDate < windowStartIso || completion.dueDate >= tomorrowIso) continue
+      const key = `${completion.personId}|${routine}`
+      const byDate = done.get(key) ?? new Map<string, number>()
+      byDate.set(completion.dueDate, (byDate.get(completion.dueDate) ?? 0) + 1)
+      done.set(key, byDate)
+    }
+
+    const out: StreakDto[] = []
+    for (const [key, byDate] of due) {
+      const [personId, routine] = key.split('|') as [string, StreakDto['routine']]
+      const finished = done.get(key)
+      let days = 0
+      let todayDone = false
+      for (let i = 0; i <= STREAK_LOOKBACK_DAYS; i++) {
+        const date = today.minus({ days: i }).toISODate()!
+        const owed = byDate.get(date) ?? 0
+        if (owed === 0) continue
+        const complete = (finished?.get(date) ?? 0) >= owed
+        if (complete) {
+          days += 1
+          if (i === 0) todayDone = true
+          continue
+        }
+        // an unfinished today is not a broken streak yet; any other day is
+        if (i === 0) continue
+        break
+      }
+      if (days === 0) continue
+      out.push({
+        personId,
+        routine,
+        days,
+        todayDone,
+        milestone: todayDone && STREAK_MILESTONES.includes(days) ? days : null
+      })
+    }
+    return out.sort((a, b) => b.days - a.days)
   }
 
   function balanceOf(personId: string): number {
@@ -364,7 +506,19 @@ export function createChoresService(db: AppDb, deviceTz: () => string) {
     return { balance: personId ? balanceOf(personId) : 0 }
   }
 
-  return { list, create, update, remove, getDay, getTasks, complete, uncomplete, balances, balanceOf }
+  return {
+    list,
+    create,
+    update,
+    remove,
+    getDay,
+    getTasks,
+    streaks,
+    complete,
+    uncomplete,
+    balances,
+    balanceOf
+  }
 }
 
 export type ChoresService = ReturnType<typeof createChoresService>
