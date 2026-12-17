@@ -281,7 +281,7 @@ export function buildChannelTable(services: Services, version: string): ChannelT
     platform: process.platform,
     zone: DateTime.local().zoneName ?? 'UTC'
   }))
-  handle('app:installUpdate', null, () => services.updater.quitAndInstall())
+  handle('app:installUpdate', null, () => services.updater.installNow())
   handle('app:checkForUpdates', null, () => services.updater.checkNow())
 
   handle('settings:getAll', null, () => services.settings.getAll())

@@ -548,6 +548,13 @@ export interface UpdateCheckDto {
   message?: string
 }
 
+/** What happened when "Restart now" was pressed. */
+export interface UpdateInstallDto {
+  /** 'restarting' = the file is in place and the app is about to quit */
+  status: 'restarting' | 'nothing' | 'error'
+  message?: string
+}
+
 /** A note one person leaves for the whole house, shown full screen. */
 export interface MessageDto {
   id: string

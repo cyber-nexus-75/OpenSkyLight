@@ -1,7 +1,9 @@
 import { app } from 'electron'
 import { autoUpdater } from 'electron-updater'
+import type { UpdateDownloadedEvent } from 'electron-updater'
+import { swapAppImage } from './appImageInstall'
 import { DateTime } from 'luxon'
-import type { UpdateCheckDto } from '@shared/types'
+import type { UpdateCheckDto, UpdateInstallDto } from '@shared/types'
 import type { SettingsService } from './services/settingsService'
 
 const CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000
@@ -22,6 +24,8 @@ export function createUpdater(deps: {
   settings: SettingsService
 }) {
   let downloadedVersion: string | null = null
+  /** where electron-updater put the new AppImage; the file this replaces itself with */
+  let downloadedFile: string | null = null
   let installTimer: NodeJS.Timeout | null = null
 
   function automatic(): boolean {
@@ -36,9 +40,47 @@ export function createUpdater(deps: {
     installTimer = setTimeout(() => quitAndInstall(), target.diff(now).toMillis())
   }
 
+  /**
+   * Put the downloaded AppImage in place and exit; the supervisor starts the
+   * launcher again, with the flags the wall needs.
+   *
+   * This does not call `autoUpdater.quitAndInstall`. That path spawns a helper
+   * script and returns silently when it cannot install — which is what a tap on
+   * "Restart now" did on the Surface: nothing at all, and no reason. Doing the
+   * two steps here means an install that cannot happen reports itself.
+   */
+  function installNow(): UpdateInstallDto {
+    if (!downloadedFile) {
+      return { status: 'nothing', message: 'No update has been downloaded yet' }
+    }
+    const target = process.env.APPIMAGE
+    if (!target) {
+      return {
+        status: 'error',
+        message: 'This build is not running from an AppImage, so it cannot replace itself'
+      }
+    }
+    try {
+      swapAppImage(downloadedFile, target)
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err)
+      console.error('[updater] install failed:', message)
+      return { status: 'error', message }
+    }
+    console.error(`[updater] installed v${downloadedVersion ?? '?'} over ${target}; restarting`)
+    // let the reply reach the renderer before the process goes
+    setTimeout(() => app.quit(), 200)
+    return { status: 'restarting' }
+  }
+
+  /** The quiet-hours timer and the button do the same thing, by the same rule. */
   function quitAndInstall(): void {
-    if (!downloadedVersion) return
-    autoUpdater.quitAndInstall(true, true) // silent install, relaunch after
+    if (!downloadedFile) return
+    const result = installNow()
+    if (result.status === 'error') {
+      // overnight there is nobody to tell; the journal is the only reader
+      console.error('[updater] quiet install could not run:', result.message)
+    }
   }
 
   function start(): void {
@@ -47,8 +89,9 @@ export function createUpdater(deps: {
     autoUpdater.autoDownload = automatic()
     autoUpdater.autoInstallOnAppQuit = automatic()
 
-    autoUpdater.on('update-downloaded', (info) => {
+    autoUpdater.on('update-downloaded', (info: UpdateDownloadedEvent) => {
       downloadedVersion = info.version
+      downloadedFile = info.downloadedFile ?? null
       deps.broadcast('push:updateReady', { version: info.version })
       // an automatic household gets it during the night; a manual one asked
       // for the download explicitly, so it stays on the banner
@@ -91,7 +134,7 @@ export function createUpdater(deps: {
     }
   }
 
-  return { start, quitAndInstall, checkNow }
+  return { start, installNow, quitAndInstall, checkNow }
 }
 
 export type Updater = ReturnType<typeof createUpdater>
