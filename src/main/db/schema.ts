@@ -254,6 +254,23 @@ export const reminderAcks = sqliteTable(
   (t) => [uniqueIndex('idx_reminder_acks_occurrence').on(t.reminderId, t.occurrenceStart)]
 )
 
+/** A message one person leaves for the whole house; shown full screen. */
+export const messages = sqliteTable(
+  'messages',
+  {
+    id: text('id').primaryKey(),
+    body: text('body').notNull(),
+    /** who it is from; null = the house */
+    personId: text('person_id').references(() => people.id),
+    /** UTC ISO instant to start showing it; null = right away */
+    scheduledFor: text('scheduled_for'),
+    createdAt: text('created_at').notNull(),
+    dismissedAt: text('dismissed_at'),
+    deletedAt: text('deleted_at')
+  },
+  (t) => [index('idx_messages_pending').on(t.dismissedAt, t.scheduledFor)]
+)
+
 export const lists = sqliteTable('lists', {
   id: text('id').primaryKey(),
   name: text('name').notNull(),

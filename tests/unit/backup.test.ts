@@ -31,6 +31,7 @@ describe('backup validation', () => {
         reward_redemptions: [],
         reminders: [],
         reminder_acks: [],
+        messages: [],
         lists: [],
         list_items: [],
         recipes: [],

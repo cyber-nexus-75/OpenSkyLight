@@ -34,6 +34,8 @@ import {
   useRemoteCalendars,
   useSettings,
   useSettingsMutation,
+  useMessages,
+  useMessageMutations,
   useSyncNow,
   useSyncStatus,
   useAiImport,
@@ -2257,6 +2259,98 @@ const COUNTDOWN_LEADS: Array<{ value: number | null; label: string }> = [
   { value: null, label: 'Always' }
 ]
 
+/**
+ * Messages: leave a note for the whole house and it takes over the display
+ * until someone taps OK. The phone app is the usual way in; this is for when
+ * you are standing at the calendar.
+ */
+function MessagesSection() {
+  const { data: settings } = useSettings()
+  const settingsMutation = useSettingsMutation()
+  const { data: messages = [] } = useMessages()
+  const { data: people = [] } = usePeople()
+  const mutations = useMessageMutations()
+  const [body, setBody] = useState('')
+  const [personId, setPersonId] = useState<string | null>(null)
+
+  if (!settings) return null
+  const send = (): void => {
+    if (body.trim().length === 0) return
+    mutations.create.mutate({ body: body.trim(), personId }, { onSuccess: () => setBody('') })
+  }
+
+  return (
+    <div>
+      <FieldLabel>Messages</FieldLabel>
+      <div className="flex flex-col gap-3">
+        <textarea
+          value={body}
+          onChange={(e) => setBody(e.target.value)}
+          placeholder="Leftovers are in the fridge — home by seven"
+          className="min-h-24 w-full rounded-2xl bg-card p-4 text-base font-semibold text-ink ring-1 ring-line"
+        />
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setPersonId(null)}
+            className={`pressable min-h-11 rounded-full px-4 text-sm font-extrabold ${
+              personId === null ? 'bg-ink text-paper' : 'bg-paper-deep text-ink-soft'
+            }`}
+          >
+            From the house
+          </button>
+          {people.map((person) => (
+            <button
+              key={person.id}
+              type="button"
+              onClick={() => setPersonId(person.id)}
+              className={`pressable min-h-11 rounded-full px-4 text-sm font-extrabold ${
+                personId === person.id ? 'text-white' : 'bg-paper-deep text-ink-soft'
+              }`}
+              style={personId === person.id ? { backgroundColor: person.color } : undefined}
+            >
+              {person.name}
+            </button>
+          ))}
+          <BigButton onClick={send} disabled={body.trim().length === 0}>
+            Show it now
+          </BigButton>
+        </div>
+        <Toggle
+          checked={settings.messages.speakOnArrival}
+          onChange={(speakOnArrival) => settingsMutation.mutate({ messages: { speakOnArrival } })}
+          label="Read messages out loud when they arrive"
+        />
+        {messages.length > 0 && (
+          <div className="flex flex-col gap-2">
+            {messages.slice(0, 6).map((message) => {
+              const from = people.find((p) => p.id === message.personId)
+              return (
+                <div key={message.id} className="flex items-center gap-3 rounded-2xl bg-paper-deep/50 p-3">
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-base font-bold text-ink">{message.body}</div>
+                    <div className="text-xs font-bold text-ink-faint">
+                      {from ? `${from.name} · ` : ''}
+                      {message.dismissedAt ? 'seen' : 'waiting'}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => mutations.remove.mutate({ id: message.id })}
+                    className="pressable min-h-10 rounded-xl px-3 text-sm font-extrabold text-ink-soft"
+                  >
+                    Delete
+                  </button>
+                </div>
+              )
+            })}
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
 function CountdownSection() {
   const { data: settings } = useSettings()
   const mutation = useSettingsMutation()
@@ -2397,6 +2491,7 @@ function GeneralTab() {
       <PaletteSection />
       <EventReminderSection />
       <CountdownSection />
+      <MessagesSection />
       <WeatherSection />
       <ScreensaverSection />
       <WebdavPhotosSection />

@@ -23,6 +23,8 @@ import type {
   ListDto,
   ListItemDto,
   ListKind,
+  MessageCreateInput,
+  MessageDto,
   StreakDto,
   MealSlotDto,
   MealSlotKind,
@@ -243,6 +245,12 @@ export type IpcContract = {
   'rewards:history': { req: { limit?: number }; res: RedemptionDto[] }
 
   'reminders:list': { req: void; res: ReminderDto[] }
+  'messages:list': { req: void; res: MessageDto[] }
+  'messages:create': { req: MessageCreateInput; res: MessageDto }
+  'messages:due': { req: void; res: MessageDto[] }
+  'messages:dismiss': { req: { id: string }; res: void }
+  'messages:delete': { req: { id: string }; res: void }
+
   'reminders:create': { req: ReminderCreateInput; res: ReminderDto }
   'reminders:update': { req: ReminderUpdateInput; res: ReminderDto }
   'reminders:delete': { req: { id: string }; res: void }
@@ -432,6 +440,7 @@ export const ALLOWED_CHANNEL_PREFIXES = [
   'wallnote:',
   'companion:',
   'birdnet:',
+  'messages:',
   'reminders:',
   'assistant:'
 ] as const

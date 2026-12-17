@@ -19,6 +19,7 @@ import { createRewardsService } from '../main/services/rewardsService'
 import { createRemindersService } from '../main/services/remindersService'
 import { createEventRemindersService } from '../main/services/eventRemindersService'
 import { createCountdownService } from '../main/services/countdownService'
+import { createMessagesService } from '../main/services/messagesService'
 import { createAssistantService } from '../main/services/assistantService'
 import { createListsService } from '../main/services/listsService'
 import { createMealsService } from '../main/services/mealsService'
@@ -140,6 +141,7 @@ const rewardsService = createRewardsService(db, choresService)
 const remindersService = createRemindersService(db, deviceTz)
 const eventRemindersService = createEventRemindersService({ db, events: eventService, settings })
 const countdownService = createCountdownService({ db, events: eventService, settings, deviceTz })
+const messagesService = createMessagesService(db)
 const assistantService = createAssistantService({
   ai: aiService,
   readers: {
@@ -248,6 +250,7 @@ const services: Services = {
   reminders: remindersService,
   eventReminders: eventRemindersService,
   countdowns: countdownService,
+  messages: messagesService,
   assistant: assistantService,
   lists: listsService,
   meals: mealsService,
