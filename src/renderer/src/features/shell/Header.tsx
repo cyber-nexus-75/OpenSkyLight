@@ -6,7 +6,7 @@ import { SegmentedControl, IconButton } from '../../components/ui'
 import { ChevronLeftIcon, ChevronRightIcon, GearIcon, PlusIcon } from '../../components/icons'
 import { WeatherButton } from '../weather/WeatherHeader'
 import { Avatar } from '../../components/Avatar'
-import { decorationsFor } from '@shared/decorations'
+import { decorationsForDisplay } from '@shared/decorations'
 import { VIEWS, viewHasPeriod, viewMovement } from '@shared/views'
 import { useActivePalette } from '../../lib/useTheme'
 import type { CalendarViewKind } from '@shared/types'
@@ -60,8 +60,10 @@ export function Header() {
   const setSettingsOpen = useUi((s) => s.setSettingsOpen)
   const weekStartsOn = settings?.weekStartsOn ?? 0
   const seasonal = useActivePalette()
-  // a hat in October, nothing the rest of the year, and never when switched off
-  const hat = settings?.display.decorations ? (decorationsFor(seasonal?.id ?? 'classic')?.hat ?? null) : null
+  // a hat in season, when that holiday is allowed to dress the wall
+  const hat = settings
+    ? (decorationsForDisplay(settings.display, seasonal?.id ?? 'classic')?.hat ?? null)
+    : null
   const timeFormat = settings?.timeFormat ?? '12h'
   return (
     // Two rows: the day, the weather, the period you are looking at and who is on

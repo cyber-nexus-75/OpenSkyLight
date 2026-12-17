@@ -52,6 +52,8 @@ import { OskInput } from '../../components/Osk'
 import { CameraIcon, PlusIcon } from '../../components/icons'
 import { EmojiField } from '../../components/EmojiField'
 import { CHORE_EMOJI, REWARD_EMOJI } from '@shared/emoji'
+import { HOLIDAYS } from '@shared/decorations'
+import { VIEWS } from '@shared/views'
 import { Avatar } from '../../components/Avatar'
 import { textOn } from '../../lib/format'
 import QRCode from 'qrcode'
@@ -2527,7 +2529,8 @@ function DisplaySection() {
         </div>
         <div className="flex items-center gap-3">
           <span className="flex-1 text-base font-semibold text-ink-soft">
-            Seasonal hats on faces and a garland on the home screen.
+            A holiday frame around the edges and a hat on every face, while that holiday is
+            in season. Pick which ones may.
           </span>
           <Toggle
             checked={display.decorations}
@@ -2535,6 +2538,38 @@ function DisplaySection() {
             label="Decorations"
           />
         </div>
+        {display.decorations && (
+          <div className="flex flex-wrap gap-2">
+            {HOLIDAYS.map((holiday) => {
+              const on = display.holidays.includes(holiday.id)
+              return (
+                <button
+                  key={holiday.id}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() =>
+                    mutation.mutate({
+                      display: {
+                        ...display,
+                        holidays: on
+                          ? display.holidays.filter((id) => id !== holiday.id)
+                          : [...display.holidays, holiday.id]
+                      }
+                    })
+                  }
+                  className={`pressable flex items-center gap-2 rounded-full px-3 py-2 text-sm font-extrabold ${
+                    on ? 'bg-ember text-white' : 'bg-card text-ink-soft'
+                  }`}
+                >
+                  <span aria-hidden className="text-lg leading-none">
+                    {holiday.emoji}
+                  </span>
+                  {holiday.title}
+                </button>
+              )
+            })}
+          </div>
+        )}
         <div className="flex items-center gap-3">
           <span className="flex-1 text-base font-semibold text-ink-soft">
             A US holidays calendar you can hide like any other — no download, no account.
@@ -2803,15 +2838,25 @@ function GeneralTab() {
       <CompanionSection />
       <GroceriesSection />
       <div>
-        <FieldLabel>Default screen</FieldLabel>
-        <SegmentedControl
-          value={settings.defaultView === 'home' ? 'home' : 'week'}
-          onChange={(defaultView) => mutation.mutate({ defaultView })}
-          options={[
-            { value: 'home', label: 'Home' },
-            { value: 'week', label: 'Week' }
-          ]}
-        />
+        <FieldLabel>Main screen — where the display wakes up</FieldLabel>
+        <div className="flex flex-wrap gap-2">
+          {VIEWS.map((screen) => {
+            const on = settings.defaultView === screen.value
+            return (
+              <button
+                key={screen.value}
+                type="button"
+                aria-pressed={on}
+                onClick={() => mutation.mutate({ defaultView: screen.value })}
+                className={`pressable rounded-full px-3 py-2 text-sm font-extrabold ${
+                  on ? 'bg-ember text-white' : 'bg-card text-ink-soft'
+                }`}
+              >
+                {screen.label}
+              </button>
+            )
+          })}
+        </div>
       </div>
       <div>
         <FieldLabel>Week starts on</FieldLabel>

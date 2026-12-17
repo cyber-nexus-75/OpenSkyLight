@@ -9,8 +9,6 @@ import { GripIcon, PencilIcon, PlusIcon, XIcon } from '../../components/icons'
 import { TILE_REGISTRY } from './tileRegistry'
 import { useHomeGrid } from './useHomeGrid'
 import { AddTileSheet } from './AddTileSheet'
-import { decorationsFor } from '@shared/decorations'
-import { useActivePalette } from '../../lib/useTheme'
 
 // memo matters: during a drag, HomeView re-renders at pointer-event rate and
 // tile bodies (with their data hooks) must not re-execute for every move
@@ -21,8 +19,6 @@ const TileBody = memo(function TileBody({ tile, compact }: { tile: HomeTile; com
 
 export function HomeView() {
   const { data: settings } = useSettings()
-  const seasonal = useActivePalette()
-  const garland = settings?.display.decorations ? decorationsFor(seasonal?.id ?? 'classic')?.garland : null
   const layout = useMemo(() => sanitizeLayout(settings?.homeLayout), [settings?.homeLayout])
   const [draft, setDraft] = useState<HomeTile[] | null>(null)
   const [pinPrompt, setPinPrompt] = useState(false)
@@ -213,18 +209,6 @@ export function HomeView() {
           )
         }
       />
-
-      {/* a thin seasonal edge: present enough to notice, thin enough to ignore */}
-      {garland && (
-        <div
-          aria-hidden
-          className="pointer-events-none absolute inset-x-0 bottom-0 flex justify-center gap-6 overflow-hidden pb-0.5 text-lg opacity-40"
-        >
-          {Array.from({ length: 24 }, (_, i) => (
-            <span key={i}>{garland}</span>
-          ))}
-        </div>
-      )}
     </div>
   )
 }

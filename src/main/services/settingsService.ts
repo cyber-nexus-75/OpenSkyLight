@@ -22,6 +22,13 @@ export function createSettingsService(db: AppDb) {
     // a palette id that no longer exists (or a hand-edited DB row) would leave
     // the UI without colours; the default palette is always paintable
     if (!isPaletteSetting(merged.palette)) merged.palette = DEFAULT_PALETTE
+    // a row written before the holiday list was added replaces the whole display
+    // object with one that has no list in it; the missing members take their
+    // defaults rather than leaving the frame with nothing to read
+    merged.display = { ...DEFAULT_SETTINGS.display, ...(merged.display ?? {}) }
+    if (!Array.isArray(merged.display.holidays)) {
+      merged.display.holidays = [...DEFAULT_SETTINGS.display.holidays]
+    }
     return merged
   }
 

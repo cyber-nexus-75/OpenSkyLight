@@ -9,7 +9,10 @@ import { ipcInvoke } from '../../api/client'
 import {
   useBalances,
   useChoresDay,
+  useChoresTasks,
+  useGroceries,
   useLists,
+  useRewards,
   useMeals,
   usePeople,
   useSettings,
@@ -809,6 +812,97 @@ export function WallNoteTile({ compact }: TileProps) {
             <p className="text-sm font-semibold text-ink-faint">Tap to write a note…</p>
           )}
         </button>
+      )}
+    </div>
+  )
+}
+
+/** The rewards the stars buy, cheapest first — the shelf a child reads. */
+export function RewardsTile({ compact }: TileProps) {
+  const { data: rewards = [] } = useRewards()
+  const shown = rewards.slice(0, compact ? 3 : 6)
+  return (
+    <div className="flex h-full flex-col overflow-hidden">
+      <TileTitle>Rewards</TileTitle>
+      {shown.length === 0 ? (
+        <Placeholder>No rewards yet</Placeholder>
+      ) : (
+        <div className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-hidden">
+          {shown.map((reward) => (
+            <div key={reward.id} className="flex items-center gap-2">
+              {reward.icon && (
+                <span aria-hidden className="shrink-0 text-lg leading-none">
+                  {reward.icon}
+                </span>
+              )}
+              <span className="min-w-0 flex-1 truncate text-sm font-bold">{reward.title}</span>
+              <span className="shrink-0 text-sm font-extrabold text-ember-deep">★ {reward.costStars}</span>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** The shopping list, unchecked first — what someone has to go and buy. */
+export function GroceriesTile({ compact }: TileProps) {
+  const { data: state } = useGroceries()
+  const open = (state?.shopping ?? []).filter((i) => !i.checked)
+  const shown = open.slice(0, compact ? 4 : 8)
+  return (
+    <div className="flex h-full flex-col overflow-hidden">
+      <TileTitle>{open.length > 0 ? `Groceries · ${open.length}` : 'Groceries'}</TileTitle>
+      {shown.length === 0 ? (
+        <Placeholder>Nothing on the list</Placeholder>
+      ) : (
+        <div className="flex min-h-0 flex-1 flex-col gap-1 overflow-hidden">
+          {shown.map((item) => (
+            <div key={item.id} className="flex items-center gap-2">
+              <span className="min-w-0 flex-1 truncate text-sm font-bold">{item.name}</span>
+              {item.quantity > 1 && (
+                <span className="shrink-0 text-xs font-bold text-ink-faint">×{item.quantity}</span>
+              )}
+            </div>
+          ))}
+          {open.length > shown.length && (
+            <span className="text-xs font-bold text-ink-faint">+{open.length - shown.length} more</span>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** Everything still open today, whoever it belongs to. */
+export function TasksTile({ compact }: TileProps) {
+  const { data: tasks = [] } = useChoresTasks(DateTime.now().setZone(ZONE).toISODate()!)
+  const open = tasks.filter((t) => !t.completedToday)
+  const shown = open.slice(0, compact ? 3 : 6)
+  return (
+    <div className="flex h-full flex-col overflow-hidden">
+      <TileTitle>{open.length > 0 ? `Chores left · ${open.length}` : 'Chores left'}</TileTitle>
+      {shown.length === 0 ? (
+        <Placeholder>All done today 🎉</Placeholder>
+      ) : (
+        <div className="flex min-h-0 flex-1 flex-col gap-1 overflow-hidden">
+          {shown.map((task) => (
+            <div key={task.choreId} className="flex items-center gap-2">
+              {task.icon && (
+                <span aria-hidden className="shrink-0 text-base leading-none">
+                  {task.icon}
+                </span>
+              )}
+              <span className="min-w-0 flex-1 truncate text-sm font-bold">{task.title}</span>
+              {task.overdue && (
+                <span className="shrink-0 text-xs font-extrabold text-ember-deep">overdue</span>
+              )}
+            </div>
+          ))}
+          {open.length > shown.length && (
+            <span className="text-xs font-bold text-ink-faint">+{open.length - shown.length} more</span>
+          )}
+        </div>
       )}
     </div>
   )

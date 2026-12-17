@@ -1,3 +1,7 @@
+import type { HolidayId } from '../decorations'
+
+export type { HolidayId } from '../decorations'
+
 export type PersonRole = 'parent' | 'child'
 
 export interface PersonDto {
@@ -228,6 +232,9 @@ export type HomeTileType =
   | 'wallnote'
   | 'whiteboard'
   | 'reminders'
+  | 'rewards'
+  | 'groceries'
+  | 'tasks'
 
 export interface HomeTileConfig {
   /** 'list' tiles: which list to show */
@@ -710,8 +717,16 @@ export interface AppSettings {
   countdowns: { leadDays: number | null }
   /** messages: read them out loud when they arrive, or leave that to a tap */
   messages: { speakOnArrival: boolean }
-  /** how big everything is, and whether the seasons may dress the screens */
-  display: { textScale: 'small' | 'medium' | 'large'; decorations: boolean }
+  /**
+   * How big everything is, whether the seasons may dress the screens at all, and
+   * which holidays are allowed to: a house with an Advent garland up in January
+   * does not want a heart border in February.
+   */
+  display: {
+    textScale: 'small' | 'medium' | 'large'
+    decorations: boolean
+    holidays: HolidayId[]
+  }
   /** install updates automatically (checks every 6h, installs at 03:30) */
   updates: { auto: boolean }
   weather: { lat: number; lon: number; label: string } | null
@@ -751,7 +766,11 @@ export const DEFAULT_SETTINGS: AppSettings = {
   eventReminders: { enabled: false, minutesBefore: 30, chime: true },
   countdowns: { leadDays: 90 },
   messages: { speakOnArrival: false },
-  display: { textScale: 'medium', decorations: true },
+  display: {
+    textScale: 'medium',
+    decorations: true,
+    holidays: ['blossom', 'fireworks', 'spooky', 'harvest', 'festive']
+  },
   updates: { auto: true },
   weather: null,
   sleep: { enabled: false, start: '21:30', end: '06:30' },
