@@ -559,6 +559,8 @@ export interface AppSettings {
   temperatureUnit: 'f' | 'c'
   /** 'auto' = dark from sunset to sunrise (sun times from the weather location) */
   theme: 'light' | 'dark' | 'auto'
+  /** colours under the light/dark mode; 'auto' follows the seasonal windows */
+  palette: PaletteSetting
   weather: { lat: number; lon: number; label: string } | null
   sleep: { enabled: boolean; start: string; end: string }
   /** dim the screen during these hours (independent of sleep) */
@@ -577,6 +579,7 @@ export interface AppSettings {
 }
 
 import { DEFAULT_HOME_LAYOUT } from '../home'
+import { DEFAULT_PALETTE, type PaletteSetting } from '../themes'
 import { DEFAULT_STORE_BASE_URL } from '../groceries/frys'
 import type { ParsedReceiptItem } from '../groceries/receiptParse'
 
@@ -586,6 +589,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   timeFormat: '12h',
   temperatureUnit: 'f',
   theme: 'auto',
+  palette: DEFAULT_PALETTE,
   weather: null,
   sleep: { enabled: false, start: '21:30', end: '06:30' },
   nightDimming: { enabled: false, start: '21:00', end: '06:30', level: 40 },

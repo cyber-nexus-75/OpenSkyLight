@@ -4,6 +4,8 @@ import type { AiEventDraft, CalendarDto, ChoreDto, PersonDto, PersonRole, Recurr
 import { PERSON_COLORS } from '@shared/types'
 import { describeRecurrence } from '@shared/recurrence/build'
 import { UnifiSection } from './UnifiSection'
+import { THEMES, type PaletteTheme } from '@shared/themes'
+import { useActivePalette } from '../../lib/useTheme'
 import { normalizeStoreBaseUrl } from '@shared/groceries/frys'
 import {
   useAuthMutations,
@@ -2199,6 +2201,87 @@ function NightDimmingSection() {
   )
 }
 
+/** One palette as two halves — light on the left, dark on the right. */
+function PaletteSwatch({ theme }: { theme: PaletteTheme }) {
+  return (
+    <div className="flex h-12 overflow-hidden rounded-xl ring-1 ring-black/10" aria-hidden>
+      {([theme.light, theme.dark] as const).map((c, i) => (
+        <div key={i} className="flex flex-1 items-center gap-1.5 p-2" style={{ background: c.paper }}>
+          <span className="h-4 w-4 rounded-full" style={{ background: c.ember }} />
+          <span className="h-4 w-4 rounded-full" style={{ background: c.sun }} />
+          <span className="h-4 flex-1 rounded" style={{ background: c.card }} />
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function PaletteOption({
+  theme,
+  selected,
+  name,
+  hint,
+  onClick
+}: {
+  theme: PaletteTheme
+  selected: boolean
+  name: string
+  hint: string
+  onClick: () => void
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={selected}
+      className={`pressable rounded-2xl border-2 p-2 text-left transition-colors ${
+        selected ? 'border-ember' : 'border-line'
+      }`}
+    >
+      <PaletteSwatch theme={theme} />
+      <div className="mt-1.5 px-0.5">
+        <div className="text-sm font-extrabold text-ink">{name}</div>
+        <div className="text-xs font-semibold text-ink-faint">{hint}</div>
+      </div>
+    </button>
+  )
+}
+
+/**
+ * The colours under light/dark. 'Automatic' follows the seasons in
+ * @shared/themes, so October is pumpkin without anyone remembering to switch.
+ */
+function PaletteSection() {
+  const { data: settings } = useSettings()
+  const mutation = useSettingsMutation()
+  const active = useActivePalette()
+  if (!settings || !active) return null
+  return (
+    <div>
+      <FieldLabel>Theme</FieldLabel>
+      <div className="grid grid-cols-2 gap-3 min-[1500px]:grid-cols-3">
+        <PaletteOption
+          theme={active}
+          selected={settings.palette === 'auto'}
+          name="Automatic"
+          hint={`Match the season — ${active.name.toLowerCase()} right now`}
+          onClick={() => mutation.mutate({ palette: 'auto' })}
+        />
+        {THEMES.map((theme) => (
+          <PaletteOption
+            key={theme.id}
+            theme={theme}
+            selected={settings.palette === theme.id}
+            name={theme.name}
+            hint={theme.hint}
+            onClick={() => mutation.mutate({ palette: theme.id })}
+          />
+        ))}
+      </div>
+    </div>
+  )
+}
+
 function GeneralTab() {
   const { data: settings } = useSettings()
   const mutation = useSettingsMutation()
@@ -2224,6 +2307,7 @@ function GeneralTab() {
           </p>
         )}
       </div>
+      <PaletteSection />
       <WeatherSection />
       <ScreensaverSection />
       <WebdavPhotosSection />
