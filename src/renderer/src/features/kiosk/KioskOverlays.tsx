@@ -18,7 +18,7 @@ import {
   useMessageMutations
 } from '../../api/hooks'
 import { chimeOnce, startAlarm, stopAlarm } from '../../lib/alarm'
-import type { DueEventReminderDto, DueReminderDto, MessageDto } from '@shared/types'
+import type { DueEventReminderDto, DueReminderDto, MessageDto, ScreensaverItemDto } from '@shared/types'
 import { ZONE } from '../../stores/uiStore'
 import { useKioskState } from '../../stores/kioskStore'
 
@@ -38,7 +38,7 @@ function ScreensaverOverlay({ onDismiss }: { onDismiss: () => void }) {
   const queryClient = useQueryClient()
   const { data: photos = [] } = useQuery({
     queryKey: ['screensaverPhotos'],
-    queryFn: () => ipcInvoke('screensaver:listPhotos', undefined),
+    queryFn: () => ipcInvoke('screensaver:listMedia', undefined),
     staleTime: 60_000
   })
   // photos changed on the server (phone upload / webdav pull) — refresh the list
@@ -59,22 +59,43 @@ function ScreensaverOverlay({ onDismiss }: { onDismiss: () => void }) {
     return () => clearInterval(t)
   }, [photos.length])
 
-  const current = photos.length > 0 ? photos[index % photos.length] : null
-  const next = photos.length > 1 ? photos[(index + 1) % photos.length] : null
+  const current: ScreensaverItemDto | null = photos.length > 0 ? photos[index % photos.length] : null
+  const next: ScreensaverItemDto | null = photos.length > 1 ? photos[(index + 1) % photos.length] : null
+  const advance = (): void => setIndex((i) => i + 1)
 
   return (
     <div className="fixed inset-0 z-[80] cursor-none bg-black" onPointerDown={onDismiss}>
-      {current && (
-        <img
-          key={current}
-          src={current}
-          alt=""
-          className="absolute inset-0 h-full w-full object-contain"
-          style={{ animation: 'fade-in 1.2s ease both' }}
-        />
-      )}
+      {current &&
+        (current.kind === 'video' ? (
+          <video
+            key={current.url}
+            src={current.url}
+            className="absolute inset-0 h-full w-full object-contain"
+            autoPlay
+            muted
+            playsInline
+            onEnded={advance}
+            onError={advance}
+            style={{ animation: 'fade-in 1.2s ease both' }}
+          />
+        ) : (
+          <img
+            key={current.url}
+            src={current.url}
+            alt=""
+            className="absolute inset-0 h-full w-full object-contain"
+            style={{ animation: 'fade-in 1.2s ease both' }}
+          />
+        ))}
       {/* preload the next slide so the crossfade never flashes */}
-      {next && <img src={next} alt="" className="hidden" />}
+      {next && next.kind === 'photo' && <img src={next.url} alt="" className="hidden" />}
+      {current?.caption && (
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 flex justify-center bg-gradient-to-t from-black/70 to-transparent p-10">
+          <p className="max-w-4xl text-center font-display text-2xl font-semibold text-white/95 drop-shadow-lg">
+            {current.caption}
+          </p>
+        </div>
+      )}
       <div className="absolute bottom-10 left-12 select-none">
         <div className="font-display text-7xl font-semibold text-white/90 drop-shadow-lg">
           {timeFormat === '24h' ? now.toFormat('HH:mm') : now.toFormat('h:mm')}

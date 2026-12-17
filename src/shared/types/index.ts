@@ -491,6 +491,18 @@ export interface StreakDto {
   milestone: number | null
 }
 
+/** One file in the screensaver rotation. */
+export interface ScreensaverItemDto {
+  /** osl-photo:// URL (rewritten to /media/... in a browser) */
+  url: string
+  name: string
+  /** subfolder it came from; null = the root folder */
+  album: string | null
+  kind: 'photo' | 'video'
+  /** from a sidecar .txt next to the file; null = no caption */
+  caption: string | null
+}
+
 /** A note one person leaves for the whole house, shown full screen. */
 export interface MessageDto {
   id: string
@@ -664,7 +676,12 @@ export interface AppSettings {
   sleep: { enabled: boolean; start: string; end: string }
   /** dim the screen during these hours (independent of sleep) */
   nightDimming: { enabled: boolean; start: string; end: string; level: number }
-  screensaver: { folder: string | null; idleMinutes: number }
+  screensaver: {
+    folder: string | null
+    idleMinutes: number
+    /** album (subfolder) names to include; empty = every album */
+    albums: string[]
+  }
   launchOnStartup: boolean
   homeLayout: HomeTile[]
   /** LAN companion web app (phones editing lists/meals/chores) */
@@ -695,7 +712,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   weather: null,
   sleep: { enabled: false, start: '21:30', end: '06:30' },
   nightDimming: { enabled: false, start: '21:00', end: '06:30', level: 40 },
-  screensaver: { folder: null, idleMinutes: 10 },
+  screensaver: { folder: null, idleMinutes: 10, albums: [] },
   launchOnStartup: false,
   homeLayout: DEFAULT_HOME_LAYOUT,
   companion: { enabled: false, port: 8420 },

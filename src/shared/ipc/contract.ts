@@ -31,6 +31,7 @@ import type {
   OccurrenceDto,
   PantryItemDto,
   RecipeCreateInput,
+  ScreensaverItemDto,
   RecipeDto,
   RecipeUpdateInput,
   PersonCreateInput,
@@ -323,7 +324,9 @@ export type IpcContract = {
   'weather:searchCity': { req: { query: string }; res: { label: string; lat: number; lon: number }[] }
 
   'screensaver:pickFolder': { req: void; res: { folder: string | null } }
-  'screensaver:listPhotos': { req: void; res: string[] }
+  'screensaver:listMedia': { req: void; res: ScreensaverItemDto[] }
+  'screensaver:listAlbums': { req: void; res: string[] }
+  'screensaver:setCaption': { req: { name: string; caption: string }; res: void }
   'webdav:getStatus': {
     req: void
     res: { configured: boolean; url: string | null; username: string | null; lastSyncedAt: string | null; cachedCount: number; lastError: string | null }
