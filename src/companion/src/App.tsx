@@ -7,9 +7,10 @@ import { ChoresPage } from './pages/ChoresPage'
 import { CalendarPage } from './pages/CalendarPage'
 import { GroceriesPage } from './pages/GroceriesPage'
 import { MessagesPage } from './pages/MessagesPage'
+import { SettingsPage } from './pages/SettingsPage'
 import { PairScreen } from './pages/PairScreen'
 
-type TabId = 'lists' | 'meals' | 'chores' | 'calendar' | 'groceries' | 'messages'
+type TabId = 'lists' | 'meals' | 'chores' | 'calendar' | 'groceries' | 'messages' | 'settings'
 
 const TABS: { id: TabId; label: string; icon: string }[] = [
   { id: 'lists', label: 'Lists', icon: '✓' },
@@ -17,7 +18,8 @@ const TABS: { id: TabId; label: string; icon: string }[] = [
   { id: 'chores', label: 'Chores', icon: '★' },
   { id: 'calendar', label: 'Calendar', icon: '\u25a4' },
   { id: 'groceries', label: 'Groceries', icon: '\U0001F6D2' },
-  { id: 'messages', label: 'Message', icon: '\U0001F4AC' }
+  { id: 'messages', label: 'Message', icon: '\U0001F4AC' },
+  { id: 'settings', label: 'Settings', icon: '\u2699' }
 ]
 
 export default function App() {
@@ -46,6 +48,7 @@ export default function App() {
           {tab === 'calendar' && <CalendarPage />}
           {tab === 'groceries' && <GroceriesPage />}
           {tab === 'messages' && <MessagesPage />}
+          {tab === 'settings' && <SettingsPage />}
         </div>
       </main>
 

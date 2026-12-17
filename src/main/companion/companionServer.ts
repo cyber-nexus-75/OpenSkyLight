@@ -2,7 +2,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { promises as fs } from 'node:fs'
 import { extname, join, normalize, sep } from 'node:path'
 import type { IpcChannel, IpcResult } from '@shared/ipc/contract'
-import { COMPANION_CHANNELS } from '@shared/ipc/companionChannels'
+import { companionChannelAllowed } from '@shared/ipc/companionChannels'
 import type { ReceiptScanResultDto } from '@shared/types'
 import type { SettingsService } from '../services/settingsService'
 import type { CompanionTokens } from './companionTokens'
@@ -147,7 +147,7 @@ export function createCompanionServer(deps: CompanionServerDeps) {
       return
     }
     const channel = decodeURIComponent(channelRaw) as IpcChannel
-    if (!COMPANION_CHANNELS.has(channel)) {
+    if (!companionChannelAllowed(channel)) {
       sendJson(res, 404, { ok: false, error: { code: 'NOT_FOUND', message: 'Unknown channel' } })
       return
     }
