@@ -20,6 +20,7 @@ import { createAuthService } from './services/authService'
 import { createChoresService } from './services/choresService'
 import { createRewardsService } from './services/rewardsService'
 import { createRemindersService } from './services/remindersService'
+import { createAssistantService } from './services/assistantService'
 import { createListsService } from './services/listsService'
 import { createMealsService } from './services/mealsService'
 import { createRecipeService } from './services/recipeService'
@@ -159,6 +160,26 @@ app.whenReady().then(() => {
 
     const groceriesService = createGroceriesService(db)
     const receiptService = createReceiptService({ rootDir: app.getPath('userData'), db })
+    const peopleService = createPeopleService(db)
+    const eventService = createEventService(db)
+    const mealsService = createMealsService(db, listsService)
+    const rewardsService = createRewardsService(db, choresService)
+    const remindersService = createRemindersService(db, deviceTz)
+    const assistantService = createAssistantService({
+      ai: aiService,
+      readers: {
+        deviceTz,
+        today: () => DateTime.now().setZone(deviceTz()).toISODate()!,
+        people: () => peopleService.list(),
+        occurrences: (start, end) => eventService.getOccurrences({ start, end }),
+        choresToday: (date) => choresService.getDay(date),
+        balances: () => choresService.balances(),
+        meals: (start, end) => mealsService.getRange(start, end),
+        lists: () => listsService.getAll(),
+        rewards: () => rewardsService.list(),
+        reminders: () => remindersService.upcoming(7)
+      }
+    })
 
     // companion dispatches through the same channel table built below; the
     // closure resolves after boot, before any HTTP request can arrive
@@ -210,10 +231,10 @@ app.whenReady().then(() => {
 
     const services: Services = {
       settings,
-      people: createPeopleService(db),
+      people: peopleService,
       avatars,
       calendars: createCalendarService(db),
-      events: createEventService(db),
+      events: eventService,
       googleAuth,
       googleSync,
       caldavAuth,
@@ -223,10 +244,11 @@ app.whenReady().then(() => {
       weather: createWeatherService(settings),
       auth: createAuthService(settings),
       chores: choresService,
-      rewards: createRewardsService(db, choresService),
-      reminders: createRemindersService(db, deviceTz),
+      rewards: rewardsService,
+      reminders: remindersService,
+      assistant: assistantService,
       lists: listsService,
-      meals: createMealsService(db, listsService),
+      meals: mealsService,
       recipeLibrary: createRecipeService(db),
       kiosk,
       updater,

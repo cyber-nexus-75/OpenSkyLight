@@ -148,37 +148,21 @@ export function createAiService(deps: { settings: SettingsService }) {
   }
 
   /**
-   * Run the import. Returns drafts for a review screen — the CALLER decides
-   * what to create, through the normal events:create pipeline.
+   * One completion against the configured endpoint. The single place a request
+   * is made and a reply's text is extracted, so the importer and the assistant
+   * cannot drift in how they talk to the model.
    */
-  async function importEvents(input: AiImportInput, fetchFn: ChatFetch = chatFetch): Promise<AiEventDraft[]> {
+  async function complete(
+    messages: { role: 'system' | 'user' | 'assistant'; content: unknown }[],
+    fetchFn: ChatFetch = chatFetch
+  ): Promise<string> {
     const url = settings.getRaw(KEY_URL)
     const model = settings.getRaw(KEY_MODEL)
     const keyEnc = settings.getRaw(KEY_API_KEY_ENC)
     if (!url || !model || !keyEnc) throw new AppError('AI_CONFIG', 'Configure the AI endpoint first')
-    if (!input.text.trim() && input.images.length === 0) throw invalid('Paste text or attach a photo first')
-    if (input.images.length > 5) throw invalid('At most 5 attachments')
 
-    const apiKey = decryptSecret(keyEnc)
-    const today = DateTime.now().setZone(input.tz).toISODate()!
-    const userText = `Today is ${today}. Timezone: ${input.tz}.\n\n${input.text.trim()}`
-
-    const content: Record<string, unknown>[] = [{ type: 'text', text: userText }]
-    for (const img of input.images) {
-      const kind = sniffKind(img)
-      content.push({ type: 'image_url', image_url: { url: `data:${kind};base64,${img}` } })
-    }
-
-    const body = {
-      model,
-      messages: [
-        { role: 'system', content: SYSTEM_PROMPT },
-        { role: 'user', content: content.length === 1 ? userText : content }
-      ],
-      temperature: 0
-    }
-
-    const raw = (await fetchFn(`${url}`, body, apiKey)) as {
+    const body = { model, messages, temperature: 0 }
+    const raw = (await fetchFn(`${url}`, body, decryptSecret(keyEnc))) as {
       choices?: { message?: { content?: unknown } }[]
     }
     const choiceContent = raw?.choices?.[0]?.message?.content
@@ -190,6 +174,33 @@ export function createAiService(deps: { settings: SettingsService }) {
             ? choiceContent.map((p) => (p as { text?: string }).text ?? '').join('')
             : ''
     if (!text) throw new AppError('AI_ERROR', 'The model returned an empty reply')
+    return text
+  }
+
+  /**
+   * Run the import. Returns drafts for a review screen — the CALLER decides
+   * what to create, through the normal events:create pipeline.
+   */
+  async function importEvents(input: AiImportInput, fetchFn: ChatFetch = chatFetch): Promise<AiEventDraft[]> {
+    if (!input.text.trim() && input.images.length === 0) throw invalid('Paste text or attach a photo first')
+    if (input.images.length > 5) throw invalid('At most 5 attachments')
+
+    const today = DateTime.now().setZone(input.tz).toISODate()!
+    const userText = `Today is ${today}. Timezone: ${input.tz}.\n\n${input.text.trim()}`
+
+    const content: Record<string, unknown>[] = [{ type: 'text', text: userText }]
+    for (const img of input.images) {
+      const kind = sniffKind(img)
+      content.push({ type: 'image_url', image_url: { url: `data:${kind};base64,${img}` } })
+    }
+
+    const text = await complete(
+      [
+        { role: 'system', content: SYSTEM_PROMPT },
+        { role: 'user', content: content.length === 1 ? userText : content }
+      ],
+      fetchFn
+    )
 
     const parsed = modelReplySchema.safeParse(extractJson(text))
     if (!parsed.success) {
@@ -210,7 +221,7 @@ export function createAiService(deps: { settings: SettingsService }) {
       })
   }
 
-  return { getStatus, setConfig, clearConfig, importEvents }
+  return { getStatus, setConfig, clearConfig, importEvents, complete }
 }
 
 export type AiService = ReturnType<typeof createAiService>

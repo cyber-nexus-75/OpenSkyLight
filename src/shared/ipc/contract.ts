@@ -1,5 +1,7 @@
 import type {
   AiEventDraft,
+  AssistantAskInput,
+  AssistantReply,
   AppSettings,
   AvatarSetInput,
   CalendarCreateInput,
@@ -242,6 +244,9 @@ export type IpcContract = {
   'reminders:upcoming': { req: { days?: number }; res: DueReminderDto[] }
   'reminders:ack': { req: ReminderAckInput; res: void }
 
+  /** Ask the family assistant. It answers and proposes actions; it writes nothing. */
+  'assistant:ask': { req: AssistantAskInput; res: AssistantReply }
+
   'camera:list': { req: void; res: { id: string; name: string }[] }
   'camera:add': { req: { name: string; url: string }; res: { id: string; name: string } }
   'camera:remove': { req: { cameraId: string }; res: void }
@@ -419,7 +424,8 @@ export const ALLOWED_CHANNEL_PREFIXES = [
   'wallnote:',
   'companion:',
   'birdnet:',
-  'reminders:'
+  'reminders:',
+  'assistant:'
 ] as const
 
 /** Envelope used for every invoke result so errors cross the bridge cleanly. */

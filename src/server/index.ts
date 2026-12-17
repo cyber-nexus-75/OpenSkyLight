@@ -17,6 +17,7 @@ import { createAuthService } from '../main/services/authService'
 import { createChoresService } from '../main/services/choresService'
 import { createRewardsService } from '../main/services/rewardsService'
 import { createRemindersService } from '../main/services/remindersService'
+import { createAssistantService } from '../main/services/assistantService'
 import { createListsService } from '../main/services/listsService'
 import { createMealsService } from '../main/services/mealsService'
 import { createKiosk } from '../main/kiosk/kiosk'
@@ -130,6 +131,26 @@ const unifiService = createUnifiService({
 })
 const choresService = createChoresService(db, deviceTz)
 const listsService = createListsService(db)
+const peopleService = createPeopleService(db)
+const eventService = createEventService(db)
+const mealsService = createMealsService(db, listsService)
+const rewardsService = createRewardsService(db, choresService)
+const remindersService = createRemindersService(db, deviceTz)
+const assistantService = createAssistantService({
+  ai: aiService,
+  readers: {
+    deviceTz,
+    today: () => DateTime.now().setZone(deviceTz()).toISODate()!,
+    people: () => peopleService.list(),
+    occurrences: (start, end) => eventService.getOccurrences({ start, end }),
+    choresToday: (date) => choresService.getDay(date),
+    balances: () => choresService.balances(),
+    meals: (start, end) => mealsService.getRange(start, end),
+    lists: () => listsService.getAll(),
+    rewards: () => rewardsService.list(),
+    reminders: () => remindersService.upcoming(7)
+  }
+})
 
 let oauthCallback: ((q: { code: string | null; error: string | null; state: string | null }) => boolean) | null =
   null
@@ -206,10 +227,10 @@ const companion = createCompanionServer({
 
 const services: Services = {
   settings,
-  people: createPeopleService(db),
+  people: peopleService,
   avatars,
   calendars: createCalendarService(db),
-  events: createEventService(db),
+  events: eventService,
   googleAuth,
   googleSync,
   caldavAuth,
@@ -219,10 +240,11 @@ const services: Services = {
   weather: createWeatherService(settings),
   auth: createAuthService(settings),
   chores: choresService,
-  rewards: createRewardsService(db, choresService),
-  reminders: createRemindersService(db, deviceTz),
+  rewards: rewardsService,
+  reminders: remindersService,
+  assistant: assistantService,
   lists: listsService,
-  meals: createMealsService(db, listsService),
+  meals: mealsService,
   recipeLibrary: createRecipeService(db),
   kiosk,
   updater,

@@ -19,7 +19,14 @@ function useNow(): DateTime {
 
 function periodLabel(view: CalendarViewKind, focusedDate: string, weekStartsOn: 0 | 1): string {
   const d = DateTime.fromISO(focusedDate, { zone: ZONE })
-  if (view === 'home' || view === 'lists' || view === 'groceries' || view === 'reminders' || view === 'rewards')
+  if (
+    view === 'home' ||
+    view === 'lists' ||
+    view === 'groceries' ||
+    view === 'reminders' ||
+    view === 'rewards' ||
+    view === 'assistant'
+  )
     return ''
   if (view === 'day' || view === 'chores' || view === 'tasks') return d.toFormat('LLL d')
   if (view === 'month') return d.toFormat('LLLL yyyy')
@@ -102,7 +109,7 @@ export function Header() {
       )}
 
       {/* period nav (removed from layout where it isn't meaningful — space matters here) */}
-      {view !== 'lists' && view !== 'home' && view !== 'groceries' && view !== 'reminders' && view !== 'rewards' && (
+      {view !== 'lists' && view !== 'home' && view !== 'groceries' && view !== 'reminders' && view !== 'rewards' && view !== 'assistant' && (
         <div className="flex shrink-0 items-center gap-1 rounded-2xl bg-paper-deep/70 p-1">
           <IconButton label="Previous" onClick={() => step(-1)}>
             <ChevronLeftIcon />
@@ -134,7 +141,8 @@ export function Header() {
           { value: 'lists', label: 'Lists' },
           { value: 'groceries', label: 'Groceries' },
           { value: 'reminders', label: 'Reminders' },
-          { value: 'rewards', label: 'Rewards' }
+          { value: 'rewards', label: 'Rewards' },
+          { value: 'assistant', label: 'Assistant' }
         ]}
       />
 

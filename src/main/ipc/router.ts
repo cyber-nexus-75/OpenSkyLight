@@ -25,6 +25,7 @@ import type { AuthService } from '../services/authService'
 import type { ChoresService } from '../services/choresService'
 import type { RewardsService } from '../services/rewardsService'
 import type { RemindersService } from '../services/remindersService'
+import type { AssistantService } from '../services/assistantService'
 import type { ListsService } from '../services/listsService'
 import type { MealsService } from '../services/mealsService'
 import type { Kiosk } from '../kiosk/kiosk'
@@ -61,6 +62,7 @@ export interface Services {
   chores: ChoresService
   rewards: RewardsService
   reminders: RemindersService
+  assistant: AssistantService
   lists: ListsService
   meals: MealsService
   kiosk: Kiosk
@@ -385,6 +387,8 @@ export function buildChannelTable(services: Services, version: string): ChannelT
   handle('reminders:due', s.reminderDueSchema, (req) => services.reminders.due(req.lookbackMinutes))
   handle('reminders:upcoming', s.reminderUpcomingSchema, (req) => services.reminders.upcoming(req.days))
   handle('reminders:ack', s.reminderAckSchema, (req) => services.reminders.ack(req))
+
+  handle('assistant:ask', s.assistantAskSchema, (req) => services.assistant.ask(req))
 
   handle('lists:getAll', null, () => services.lists.getAll())
   handle('lists:create', s.listCreateSchema, (req) => services.lists.create(req))

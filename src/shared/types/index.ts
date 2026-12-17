@@ -191,6 +191,7 @@ export type CalendarViewKind =
   | 'groceries'
   | 'reminders'
   | 'rewards'
+  | 'assistant'
 
 export type HomeTileType =
   | 'todayEvents'
@@ -453,6 +454,44 @@ export interface DueReminderDto {
   /** UTC ISO instant it is alerting now — equals occurrenceStart unless snoozed */
   dueAt: string
   snoozed: boolean
+}
+
+/**
+ * Something the assistant proposes but never does on its own. The renderer
+ * applies an action through the same IPC channel a person tapping a form would
+ * use, so every write is still validated and PIN-gated by the normal pipeline.
+ */
+export type AssistantAction =
+  | {
+      kind: 'event'
+      title: string
+      /** YYYY-MM-DD in the device zone */
+      date: string
+      /** HH:MM, or null for an all-day event */
+      startTime: string | null
+      endTime: string | null
+      personIds: string[]
+    }
+  | { kind: 'chore'; title: string; personId: string | null; starsValue: number }
+  | { kind: 'reward'; title: string; costStars: number }
+  | { kind: 'reminder'; title: string; anchorDate: string; atTime: string }
+  | { kind: 'listItem'; listId: string; text: string }
+
+export interface AssistantReply {
+  /** what the assistant says, in plain prose */
+  reply: string
+  actions: AssistantAction[]
+}
+
+export interface AssistantTurn {
+  role: 'user' | 'assistant'
+  text: string
+}
+
+export interface AssistantAskInput {
+  question: string
+  /** earlier turns, oldest first — the display keeps them */
+  history?: AssistantTurn[]
 }
 
 export type ReminderAckStatus = 'done' | 'dismissed' | 'snoozed'

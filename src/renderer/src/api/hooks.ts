@@ -520,6 +520,20 @@ export function useCitySearch() {
   })
 }
 
+/**
+ * Ask the assistant. Not an invalidating mutation: it writes nothing, it only
+ * answers and proposes actions, which the caller applies through their own
+ * channels once a person confirms.
+ */
+export function useAssistant() {
+  const pushToast = useToasts((s) => s.push)
+  return useMutation({
+    mutationFn: (input: Parameters<typeof ipcInvoke<'assistant:ask'>>[1]) =>
+      ipcInvoke('assistant:ask', input),
+    onError: (err: Error) => pushToast(err.message)
+  })
+}
+
 export function useAuthStatus() {
   return useQuery({ queryKey: ['authStatus'], queryFn: () => ipcInvoke('auth:getStatus', undefined) })
 }

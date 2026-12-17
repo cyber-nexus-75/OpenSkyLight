@@ -16,6 +16,7 @@ import { ListsView } from './features/lists/ListsView'
 import { GroceriesView } from './features/groceries/GroceriesView'
 import { RemindersView } from './features/reminders/RemindersView'
 import { RewardsView } from './features/rewards/RewardsView'
+import { AssistantView } from './features/assistant/AssistantView'
 import { EventEditor } from './features/calendar/EventEditor'
 import { SettingsSheet } from './features/settings/SettingsSheet'
 import { KioskOverlays } from './features/kiosk/KioskOverlays'
@@ -54,8 +55,9 @@ export default function App() {
         {view === 'groceries' && <GroceriesView />}
         {view === 'reminders' && <RemindersView />}
         {view === 'rewards' && <RewardsView />}
+        {view === 'assistant' && <AssistantView />}
       </main>
-      {view !== 'chores' && view !== 'tasks' && view !== 'lists' && view !== 'groceries' && view !== 'home' && view !== 'reminders' && view !== 'rewards' && <Fab />}
+      {view !== 'chores' && view !== 'tasks' && view !== 'lists' && view !== 'groceries' && view !== 'home' && view !== 'reminders' && view !== 'rewards' && view !== 'assistant' && <Fab />}
       <EventEditor />
       <SettingsSheet />
       <OskTray />

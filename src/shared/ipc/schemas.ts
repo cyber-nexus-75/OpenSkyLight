@@ -156,7 +156,7 @@ export const settingsPatchSchema = z.object({
     .object({
       weekStartsOn: z.union([z.literal(0), z.literal(1)]).optional(),
       defaultView: z
-        .enum(['home', 'day', 'week', 'month', 'agenda', 'chores', 'tasks', 'lists', 'groceries', 'reminders', 'rewards'])
+        .enum(['home', 'day', 'week', 'month', 'agenda', 'chores', 'tasks', 'lists', 'groceries', 'reminders', 'rewards', 'assistant'])
         .optional(),
       homeLayout: z.array(homeTileSchema).max(24).optional(),
       timeFormat: z.enum(['12h', '24h']).optional(),
@@ -338,6 +338,14 @@ export const reminderAckSchema = z.object({
 export const reminderDueSchema = z.object({
   /** how far back to catch up on occurrences that fired while nobody looked */
   lookbackMinutes: z.number().int().min(0).max(1440).optional()
+})
+
+export const assistantAskSchema = z.object({
+  question: z.string().trim().min(1).max(500),
+  history: z
+    .array(z.object({ role: z.enum(['user', 'assistant']), text: z.string().max(2000) }))
+    .max(12)
+    .optional()
 })
 
 export const reminderUpcomingSchema = z.object({
