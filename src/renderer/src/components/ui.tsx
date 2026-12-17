@@ -82,20 +82,61 @@ export function SegmentedControl<T extends string>({
   )
 }
 
-export function Toggle({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label?: string }) {
-  return (
+/**
+ * A switch. `label` is what a screen reader says — most rows put the words
+ * beside the switch themselves, so it is not drawn. Give it a `caption` where
+ * nothing else names it: two bare switches in a row are a guessing game, and the
+ * one that changes nothing visible looks broken.
+ */
+export function Toggle({
+  checked,
+  onChange,
+  label,
+  caption,
+  hint,
+  disabled
+}: {
+  checked: boolean
+  onChange: (v: boolean) => void
+  label?: string
+  /** drawn beside the switch, for a control with no label of its own */
+  caption?: string
+  /** one line under the caption, for what the switch does not say */
+  hint?: string
+  /** a switch that cannot act yet says so instead of pretending */
+  disabled?: boolean
+}) {
+  const control = (
     <button
       type="button"
       role="switch"
       aria-checked={checked}
-      aria-label={label}
+      aria-label={label ?? caption}
+      aria-disabled={disabled}
+      disabled={disabled}
       onClick={() => onChange(!checked)}
-      className={`pressable relative h-9 w-16 rounded-full transition-colors ${checked ? 'bg-ember' : 'bg-line'}`}
+      className={`pressable relative h-9 w-16 shrink-0 rounded-full transition-colors ${
+        checked ? 'bg-ember' : 'bg-line'
+      } ${disabled ? 'opacity-40' : ''}`}
     >
       <span
-        className={`absolute top-1 h-7 w-7 rounded-full bg-card shadow-card transition-all ${checked ? 'left-8' : 'left-1'}`}
+        className={`absolute top-1 h-7 w-7 rounded-full bg-card shadow-card transition-all ${
+          checked ? 'left-8' : 'left-1'
+        }`}
       />
     </button>
+  )
+  if (!caption) return control
+  return (
+    <div className="flex items-center gap-3">
+      <span className="min-w-0 flex-1">
+        <span className={`block text-base font-bold ${disabled ? 'text-ink-faint' : 'text-ink-soft'}`}>
+          {caption}
+        </span>
+        {hint && <span className="block text-sm font-semibold text-ink-faint">{hint}</span>}
+      </span>
+      {control}
+    </div>
   )
 }
 

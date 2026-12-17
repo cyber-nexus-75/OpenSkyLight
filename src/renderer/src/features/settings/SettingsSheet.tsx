@@ -2684,16 +2684,22 @@ function EventReminderSection() {
   return (
     <div>
       <FieldLabel>Event reminders</FieldLabel>
-      <div className="flex items-center gap-4">
+      {/* Two switches, named. Unlabelled, the pair read as one control and the
+          right one looked dead — it is the chime, which only speaks when a nudge
+          fires, so with nudges off it has nothing to do. */}
+      <div className="flex flex-col gap-2 rounded-2xl bg-paper-deep/50 p-3">
         <Toggle
           checked={config.enabled}
           onChange={(enabled) => mutation.mutate({ eventReminders: { ...config, enabled } })}
-          label="Nudge before an event"
+          caption="Nudge before an event"
+          hint="The display says what is coming up, before it starts."
         />
         <Toggle
           checked={config.chime}
+          disabled={!config.enabled}
           onChange={(chime) => mutation.mutate({ eventReminders: { ...config, chime } })}
-          label="Chime"
+          caption="Chime with the nudge"
+          hint={config.enabled ? 'A sound as the nudge appears.' : 'Needs nudges on.'}
         />
       </div>
       {config.enabled && (
