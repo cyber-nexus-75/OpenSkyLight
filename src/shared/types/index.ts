@@ -226,6 +226,7 @@ export type HomeTileType =
   | 'timer'
   | 'birthdays'
   | 'wallnote'
+  | 'whiteboard'
   | 'reminders'
 
 export interface HomeTileConfig {

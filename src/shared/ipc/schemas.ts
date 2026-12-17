@@ -126,6 +126,7 @@ const homeTileSchema = z.object({
     'timer',
     'birthdays',
     'wallnote',
+    'whiteboard',
     'reminders'
   ]),
   x: z.number().int().min(0).max(11),
