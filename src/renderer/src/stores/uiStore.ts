@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { DateTime } from 'luxon'
 import type { CalendarViewKind, OccurrenceDto } from '@shared/types'
+import { viewMovement } from '@shared/views'
 
 export const ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone
 
@@ -42,20 +43,15 @@ export const useUi = create<UiState>((set, get) => ({
   goToday: () => set({ focusedDate: today() }),
   step: (direction) => {
     const { view, focusedDate } = get()
-    if (
-      view === 'home' ||
-      view === 'lists' ||
-      view === 'groceries' ||
-      view === 'reminders' ||
-      view === 'rewards' ||
-      view === 'assistant'
-    )
-      return
+    // How a screen moves is the view table's answer, so the header's arrows and
+    // the store cannot disagree about what pressing one does.
+    const movement = viewMovement(view)
+    if (movement === 'none') return
     const d = DateTime.fromISO(focusedDate, { zone: ZONE })
     const next =
-      view === 'day' || view === 'chores' || view === 'tasks'
+      movement === 'day'
         ? d.plus({ days: direction })
-        : view === 'month'
+        : movement === 'month'
           ? d.plus({ months: direction })
           : d.plus({ weeks: direction })
     set({ focusedDate: next.toISODate()! })

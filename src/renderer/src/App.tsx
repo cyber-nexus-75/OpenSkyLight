@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import { usePushInvalidation, useSettings } from './api/hooks'
 import { useTheme } from './lib/useTheme'
 import { useUi } from './stores/uiStore'
+import { isCalendarView } from '@shared/views'
 import { HomeView } from './features/home/HomeView'
 import { Header, Fab } from './features/shell/Header'
 import { Toasts } from './features/shell/Toasts'
@@ -59,7 +60,8 @@ export default function App() {
         {view === 'rewards' && <RewardsView />}
         {view === 'assistant' && <AssistantView />}
       </main>
-      {view !== 'chores' && view !== 'tasks' && view !== 'lists' && view !== 'groceries' && view !== 'home' && view !== 'reminders' && view !== 'rewards' && view !== 'assistant' && <Fab />}
+      {/* the Fab adds an event, so only the screens that show events carry it */}
+      {isCalendarView(view) && view !== 'home' && <Fab />}
       <EventEditor />
       <SettingsSheet />
       <OskTray />
