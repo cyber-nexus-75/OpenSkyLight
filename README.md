@@ -41,9 +41,35 @@ which seeds demo data through the app's real IPC layer — so they stay honest.
   mode with snap-to-grid ghosts. Eleven tile types: today's events, this-week
   agenda, weather, chores progress, star balances, any list, today's meals,
   clock, cycling photos, news headlines, live cameras, BirdNET-Go bird
-  detections, birthdays, a shared note, and reminders (clock and weather
-  tiles are off by default — the header already shows both). Tapping a tile
-  jumps to its tab.
+  detections, birthdays, a shared note, a whiteboard, and reminders (clock and
+  weather tiles are off by default — the header already shows both). Tapping a
+  tile jumps to its tab.
+- **Event reminders**: the family default lead time (at the start, or up to two
+  hours before) with a per-event override — including "off" — and a per-event
+  **countdown**, so "🎄 in 9 days — Christmas at Grandma's" sits under the header
+  in every view and along the bottom of the screensaver. Countdowns are calendar
+  days in your zone, guessed themselves an emoji from the title, and leave when
+  the thing is over.
+- **Habit streaks**: a lightning bolt on the chore board and on each routine
+  group, counting the days in a row a person finished a whole routine. A day with
+  nothing due steps over rather than breaking, and unfinished today is not a
+  break yet; milestones (3, 7, 14, 21, 30, 60, 100…) get one cheer.
+- **Chores on their own clock**: besides a schedule, a chore can come back a set
+  number of days *after it is done* — skip a week and it waits instead of turning
+  into a week of chores owed.
+- **Whiteboard** (home tile): finger or stylus drawing with six colours, three pen
+  sizes, a real eraser, undo, redo and clear. The doodle survives a reload.
+- **Messages**: send a note to the whole house from the phone's Message tab (or
+  from Settings) and it takes over the display until someone taps OK — optionally
+  scheduled, optionally read out loud. Unlike a reminder, it belongs to whoever is
+  standing there rather than to one person.
+- **Photo and video screensaver**: photos *and* clips in one rotation, captions
+  from a text file beside each photo (or typed in Settings), and subfolders as
+  albums you can switch off one by one.
+- **Display options**: text size (small / medium / large, which scales every
+  view), seasonal decorations — a hat on each face and a garland along the home
+  screen, in the palette's season — and one-tap **US holidays** as a normal local
+  calendar, computed rather than downloaded.
 - **Themes** (Settings → Theme): the warm paper planner it ships with, a
   quieter sage, and five holiday palettes — Blossom for Valentine's, Fireworks
   for the long Fourth of July weekend, Spooky for October, Harvest for
