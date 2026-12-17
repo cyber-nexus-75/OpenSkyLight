@@ -44,7 +44,7 @@ import { useUi } from '../../stores/uiStore'
 import { useToasts } from '../../stores/toastStore'
 import { BigButton, Dialog, FieldLabel, SegmentedControl, Sheet, Toggle } from '../../components/ui'
 import { OskInput } from '../../components/Osk'
-import { PlusIcon } from '../../components/icons'
+import { CameraIcon, PlusIcon } from '../../components/icons'
 import { Avatar } from '../../components/Avatar'
 import { textOn } from '../../lib/format'
 import QRCode from 'qrcode'
@@ -144,31 +144,40 @@ async function processAvatarFile(file: File): Promise<string> {
   return canvas.toDataURL('image/png').split(',')[1]!
 }
 
-function AvatarPicker({ person }: { person: PersonDto }) {
-  const avatarMutations = useAvatarMutations()
-  const pick = (): void => {
-    const input = document.createElement('input')
-    input.type = 'file'
-    input.accept = 'image/png,image/jpeg'
-    input.onchange = () => {
-      const file = input.files?.[0]
-      if (file) {
+/** The photo affordance, so the family row and the editor share one behaviour. */
+function useAvatarPicker() {
+  const mutations = useAvatarMutations()
+  return {
+    pick(person: PersonDto): void {
+      const input = document.createElement('input')
+      input.type = 'file'
+      input.accept = 'image/png,image/jpeg'
+      input.onchange = () => {
+        const file = input.files?.[0]
+        if (!file) return
         void processAvatarFile(file)
-          .then((data) => avatarMutations.set.mutate({ personId: person.id, data }))
+          .then((data) => mutations.set.mutate({ personId: person.id, data }))
           .catch(() => undefined)
       }
+      input.click()
+    },
+    remove(person: PersonDto): void {
+      mutations.remove.mutate({ id: person.id })
     }
-    input.click()
   }
+}
+
+function AvatarPicker({ person }: { person: PersonDto }) {
+  const avatar = useAvatarPicker()
   return (
     <div className="flex items-center gap-4">
       <Avatar person={person} className="h-20 w-20 shrink-0 rounded-full text-2xl" />
       <div className="flex flex-col gap-2">
-        <BigButton variant="ghost" onClick={pick}>
+        <BigButton variant="ghost" onClick={() => avatar.pick(person)}>
           Change photo
         </BigButton>
         {person.avatarUrl && (
-          <BigButton variant="ghost" onClick={() => avatarMutations.remove.mutate({ id: person.id })}>
+          <BigButton variant="ghost" onClick={() => avatar.remove(person)}>
             Remove photo
           </BigButton>
         )}
@@ -180,6 +189,7 @@ function AvatarPicker({ person }: { person: PersonDto }) {
 function FamilyTab() {
   const { data: people = [] } = usePeople()
   const mutations = usePeopleMutations()
+  const avatar = useAvatarPicker()
   const [editing, setEditing] = useState<PersonDto | 'new' | null>(null)
   const [name, setName] = useState('')
   const [color, setColor] = useState<string>(PERSON_COLORS[0])
@@ -222,19 +232,37 @@ function FamilyTab() {
   return (
     <div className="flex flex-col gap-3">
       {people.map((p) => (
-        <button
+        <div
           key={p.id}
-          type="button"
-          onClick={() => openEditor(p)}
-          className="pressable flex items-center gap-4 rounded-2xl bg-paper-deep/50 p-3 text-left hover:bg-paper-deep"
+          className="flex items-center gap-4 rounded-2xl bg-paper-deep/50 p-3 hover:bg-paper-deep"
         >
-          <Avatar person={p} className="h-14 w-14 shrink-0 rounded-full text-lg" />
-          <span className="flex-1">
-            <span className="block text-xl font-bold">{p.name}</span>
+          {/* the photo is its own target: one tap to change a face, no dialog first */}
+          <button
+            type="button"
+            onClick={() => avatar.pick(p)}
+            aria-label={`Change ${p.name}'s photo`}
+            className="pressable relative shrink-0"
+          >
+            <Avatar person={p} className="h-14 w-14 rounded-full text-lg" />
+            <span className="absolute -right-1 -bottom-1 flex h-6 w-6 items-center justify-center rounded-full bg-card text-ink-soft shadow-card">
+              <CameraIcon size={14} />
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => openEditor(p)}
+            className="pressable min-w-0 flex-1 text-left"
+          >
+            <span className="block truncate text-xl font-bold">{p.name}</span>
             <span className="block text-sm font-bold text-ink-faint capitalize">{p.role}</span>
-          </span>
-        </button>
+          </button>
+        </div>
       ))}
+      {people.length > 0 && (
+        <p className="text-sm font-semibold text-ink-faint">
+          Tap a face to change that person's photo — or a name to edit the rest.
+        </p>
+      )}
       <BigButton variant="ghost" onClick={() => openEditor('new')}>
         <span className="flex items-center justify-center gap-2">
           <PlusIcon size={20} /> Add family member

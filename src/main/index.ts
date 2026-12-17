@@ -1,4 +1,4 @@
-import { app, BrowserWindow } from 'electron'
+import { app, BrowserWindow, protocol } from 'electron'
 import { join } from 'path'
 import { DateTime } from 'luxon'
 import { openDatabase } from './db/client'
@@ -10,6 +10,7 @@ import { createEventService } from './services/eventService'
 import { buildChannelTable, dispatch, type ChannelTable, type Services } from './ipc/router'
 import { registerIpcHandlers } from './ipc/electronIpc'
 import { addBroadcastSink, broadcast } from './ipc/bus'
+import { OSL_SCHEMES } from '@shared/webBridgeUrls'
 import { createCompanionTokens } from './companion/companionTokens'
 import { createCompanionServer } from './companion/companionServer'
 import { createMainWindow } from './window'
@@ -60,7 +61,18 @@ if (!gotLock) {
     }
   })
 
-  app.whenReady().then(() => {
+  // A custom scheme must be declared privileged BEFORE app ready, or the renderer
+// refuses to load it: the photo, bird and avatar <img> tags fail and the avatar
+// silently falls back to initials. The list lives in shared/webBridgeUrls so the
+// browser rewrite and this registration cannot drift.
+protocol.registerSchemesAsPrivileged(
+  OSL_SCHEMES.map((scheme) => ({
+    scheme,
+    privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true }
+  }))
+)
+
+app.whenReady().then(() => {
     addBroadcastSink((channel, payload) => {
       for (const win of BrowserWindow.getAllWindows()) win.webContents.send(channel, payload)
     })
