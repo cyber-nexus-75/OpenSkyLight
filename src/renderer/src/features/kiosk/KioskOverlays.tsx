@@ -13,10 +13,12 @@ import {
   useReminderMutations,
   useDueEventReminders,
   useEventReminderAck,
-  useCountdowns
+  useCountdowns,
+  useDueMessages,
+  useMessageMutations
 } from '../../api/hooks'
 import { chimeOnce, startAlarm, stopAlarm } from '../../lib/alarm'
-import type { DueEventReminderDto, DueReminderDto } from '@shared/types'
+import type { DueEventReminderDto, DueReminderDto, MessageDto } from '@shared/types'
 import { ZONE } from '../../stores/uiStore'
 import { useKioskState } from '../../stores/kioskStore'
 
@@ -192,6 +194,7 @@ export function KioskOverlays() {
   const setCovered = useKioskState((s) => s.setCovered)
   const { data: dueReminders = [] } = useDueReminders()
   const { data: dueEventReminders = [] } = useDueEventReminders()
+  const { data: dueMessages = [] } = useDueMessages()
 
   // a due reminder wakes the screensaver: it is the whole point of a nudge
   useEffect(() => {
@@ -244,6 +247,9 @@ export function KioskOverlays() {
     )
   }
   if (ringAt) return <DoorbellOverlay ringAt={ringAt} onDismiss={() => setRingAt(null)} />
+  // a message is a person speaking to the whole house: it goes above the
+  // nudge, because whoever is standing there is not the person it is for
+  if (dueMessages.length > 0) return <MessageOverlay items={dueMessages} />
   if (dueReminders.length > 0) return <ReminderOverlay items={dueReminders} />
   // below a reminder: an event nudge announces, it does not demand an answer,
   // so it draws over the screensaver without taking the whole display hostage
@@ -421,6 +427,70 @@ function ReminderOverlay({ items }: { items: DueReminderDto[] }) {
           </div>
         )
       })}
+    </div>
+  )
+}
+
+/**
+ * Someone left a message. Full screen, like a reminder, but the answer is just
+ * "OK" — reading it out loud is a tap away, because half this household cannot
+ * read yet.
+ */
+function MessageOverlay({ items }: { items: MessageDto[] }) {
+  const { data: people = [] } = usePeople()
+  const { data: settings } = useSettings()
+  const mutations = useMessageMutations()
+  const current = items[0]
+  const from = current.personId ? people.find((p) => p.id === current.personId) : null
+
+  // speak it on arrival when the family asked for that, but never twice
+  useEffect(() => {
+    if (settings?.messages?.speakOnArrival === false) return
+    try {
+      const speech = new SpeechSynthesisUtterance(current.body)
+      speech.rate = 0.95
+      window.speechSynthesis.speak(speech)
+    } catch {
+      // no voice available: the message is still on screen
+    }
+    return () => window.speechSynthesis.cancel()
+  }, [current.id, current.body, settings?.messages?.speakOnArrival])
+
+  return (
+    <div className="fixed inset-0 z-[67] flex flex-col items-center justify-center gap-6 bg-ink/95 px-10 text-paper">
+      <div className="animate-pop w-full max-w-4xl rounded-card bg-paper/10 p-10">
+        <div className="mb-3 flex items-center gap-3 text-lg font-extrabold tracking-wide text-paper/60 uppercase">
+          💬 Message{from ? ` from ${from.name}` : ''}
+        </div>
+        <div className="mb-10 font-display text-4xl leading-snug font-bold whitespace-pre-wrap">{current.body}</div>
+        <div className="flex gap-4">
+          <button
+            type="button"
+            onClick={() => {
+              try {
+                const speech = new SpeechSynthesisUtterance(current.body)
+                speech.rate = 0.95
+                window.speechSynthesis.speak(speech)
+              } catch {
+                /* nothing to speak with */
+              }
+            }}
+            className="pressable min-h-16 rounded-2xl bg-paper/15 px-10 text-2xl font-extrabold"
+          >
+            🔊 Read it
+          </button>
+          <button
+            type="button"
+            onClick={() => mutations.dismiss.mutate({ id: current.id })}
+            className="pressable min-h-16 rounded-2xl bg-ember px-12 text-2xl font-extrabold text-white"
+          >
+            OK
+          </button>
+        </div>
+      </div>
+      {items.length > 1 && (
+        <div className="text-lg font-bold text-paper/50">{items.length - 1} more waiting</div>
+      )}
     </div>
   )
 }

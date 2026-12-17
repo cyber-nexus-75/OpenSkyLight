@@ -328,6 +328,21 @@ const MIGRATIONS: string[] = [
   `
   ALTER TABLE events ADD COLUMN countdown INTEGER NOT NULL DEFAULT 0;
   ALTER TABLE events ADD COLUMN countdown_emoji TEXT;
+  `,
+  // 011 — messages: something one person says to the whole house, shown full
+  // screen until someone taps OK. scheduled_for keeps it quiet until its time;
+  // dismissed_at is what stops it coming back.
+  `
+  CREATE TABLE messages (
+    id TEXT PRIMARY KEY,
+    body TEXT NOT NULL,
+    person_id TEXT REFERENCES people(id),
+    scheduled_for TEXT,
+    created_at TEXT NOT NULL,
+    dismissed_at TEXT,
+    deleted_at TEXT
+  );
+  CREATE INDEX idx_messages_pending ON messages(dismissed_at, scheduled_for);
   `
 ]
 

@@ -27,6 +27,7 @@ import type { RewardsService } from '../services/rewardsService'
 import type { RemindersService } from '../services/remindersService'
 import type { EventRemindersService } from '../services/eventRemindersService'
 import type { CountdownService } from '../services/countdownService'
+import type { MessagesService } from '../services/messagesService'
 import type { AssistantService } from '../services/assistantService'
 import type { ListsService } from '../services/listsService'
 import type { MealsService } from '../services/mealsService'
@@ -66,6 +67,7 @@ export interface Services {
   reminders: RemindersService
   eventReminders: EventRemindersService
   countdowns: CountdownService
+  messages: MessagesService
   assistant: AssistantService
   lists: ListsService
   meals: MealsService
@@ -153,6 +155,7 @@ type MutationDomain =
   | 'chores'
   | 'groceries'
   | 'reminders'
+  | 'messages'
 const MUTATION_DOMAINS: Partial<Record<IpcChannel, MutationDomain>> = {
   'settings:set': 'settings',
   'people:create': 'people',
@@ -200,6 +203,9 @@ const MUTATION_DOMAINS: Partial<Record<IpcChannel, MutationDomain>> = {
   'reminders:update': 'reminders',
   'reminders:delete': 'reminders',
   'reminders:ack': 'reminders',
+  'messages:create': 'messages',
+  'messages:dismiss': 'messages',
+  'messages:delete': 'messages',
   'pantry:add': 'groceries',
   'pantry:update': 'groceries',
   'pantry:adjust': 'groceries',
@@ -389,6 +395,12 @@ export function buildChannelTable(services: Services, version: string): ChannelT
   handle('events:dueReminders', null, () => services.eventReminders.due())
   handle('events:countdowns', null, () => services.countdowns.list())
   handle('events:ackReminder', s.eventReminderAckSchema, (req) => services.eventReminders.ack(req))
+
+  handle('messages:list', null, () => services.messages.list())
+  handle('messages:create', s.messageCreateSchema, (req) => services.messages.create(req))
+  handle('messages:due', null, () => services.messages.due())
+  handle('messages:dismiss', s.idSchema, (req) => services.messages.dismiss(req.id))
+  handle('messages:delete', s.idSchema, (req) => services.messages.remove(req.id))
 
   handle('reminders:list', null, () => services.reminders.list())
   handle('reminders:create', s.reminderCreateSchema, (req) => services.reminders.create(req))

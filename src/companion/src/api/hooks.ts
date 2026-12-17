@@ -4,7 +4,8 @@ import type {
   ChoreUpdateInput,
   EventCreateInput,
   EventDeleteInput,
-  EventUpdateInput
+  EventUpdateInput,
+  MessageCreateInput
 } from '@shared/types'
 import { rpc, uploadAvatar } from './client'
 
@@ -175,6 +176,18 @@ export function useWallNoteMutation() {
     (input: { text: string }) => rpc('wallnote:set', input),
     [['wallnote']]
   )
+}
+
+export function useMessages() {
+  return useQuery({ queryKey: ['messages'], queryFn: () => rpc('messages:list', undefined), ...LIVE })
+}
+
+export function useMessageMutations() {
+  const keys = [['messages']]
+  return {
+    create: useInvalidatingMutation((input: MessageCreateInput) => rpc('messages:create', input), keys),
+    remove: useInvalidatingMutation((input: { id: string }) => rpc('messages:delete', input), keys)
+  }
 }
 
 export function useRecipeMutations() {

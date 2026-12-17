@@ -96,6 +96,12 @@ export const eventDeleteSchema = z.object({
   occurrenceStart: isoInstant.optional()
 })
 
+export const messageCreateSchema = z.object({
+  body: z.string().trim().min(1).max(2000),
+  personId: id.nullish(),
+  scheduledFor: isoInstant.nullish()
+})
+
 export const eventReminderAckSchema = z.object({
   eventId: id,
   occurrenceStart: isoInstant,
@@ -180,6 +186,7 @@ export const settingsPatchSchema = z.object({
       theme: z.enum(['light', 'dark', 'auto']).optional(),
       palette: z.enum([...PALETTE_SETTINGS] as [PaletteSetting, ...PaletteSetting[]]).optional(),
       countdowns: z.object({ leadDays: z.number().int().min(0).max(365).nullable() }).optional(),
+      messages: z.object({ speakOnArrival: z.boolean() }).optional(),
       eventReminders: z
         .object({
           enabled: z.boolean(),

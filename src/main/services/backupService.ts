@@ -32,6 +32,7 @@ export const BACKUP_TABLES = [
   'reward_redemptions',
   'reminders',
   'reminder_acks',
+  'messages',
   'lists',
   'list_items',
   'recipes',

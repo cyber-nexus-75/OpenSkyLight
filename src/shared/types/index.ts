@@ -491,6 +491,25 @@ export interface StreakDto {
   milestone: number | null
 }
 
+/** A note one person leaves for the whole house, shown full screen. */
+export interface MessageDto {
+  id: string
+  body: string
+  /** who it is from; null = the house */
+  personId: string | null
+  /** UTC ISO instant to start showing it; null = as soon as it is sent */
+  scheduledFor: string | null
+  createdAt: string
+  /** set once someone taps OK */
+  dismissedAt: string | null
+}
+
+export interface MessageCreateInput {
+  body: string
+  personId?: string | null
+  scheduledFor?: string | null
+}
+
 /** One event shown as a countdown: emoji, arrival day and distance. */
 export interface CountdownDto {
   eventId: string
@@ -639,6 +658,8 @@ export interface AppSettings {
   eventReminders: { enabled: boolean; minutesBefore: number; chime: boolean }
   /** countdowns: how far ahead one starts showing; null = as soon as it exists */
   countdowns: { leadDays: number | null }
+  /** messages: read them out loud when they arrive, or leave that to a tap */
+  messages: { speakOnArrival: boolean }
   weather: { lat: number; lon: number; label: string } | null
   sleep: { enabled: boolean; start: string; end: string }
   /** dim the screen during these hours (independent of sleep) */
@@ -670,6 +691,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   palette: DEFAULT_PALETTE,
   eventReminders: { enabled: false, minutesBefore: 30, chime: true },
   countdowns: { leadDays: 90 },
+  messages: { speakOnArrival: false },
   weather: null,
   sleep: { enabled: false, start: '21:30', end: '06:30' },
   nightDimming: { enabled: false, start: '21:00', end: '06:30', level: 40 },

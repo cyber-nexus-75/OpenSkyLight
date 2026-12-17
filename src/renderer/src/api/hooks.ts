@@ -8,6 +8,7 @@ import type {
   EventCreateInput,
   EventDeleteInput,
   EventReminderAckInput,
+  MessageCreateInput,
   EventUpdateInput,
   PersonCreateInput,
   PersonUpdateInput,
@@ -382,6 +383,31 @@ export function useDueEventReminders(enabled = true) {
   })
 }
 
+/** Messages waiting to be shown on the display, oldest first. */
+export function useDueMessages() {
+  return useQuery({
+    queryKey: ['messagesDue'],
+    queryFn: () => ipcInvoke('messages:due', undefined),
+    refetchInterval: 20_000
+  })
+}
+
+export function useMessages() {
+  return useQuery({
+    queryKey: ['messages'],
+    queryFn: () => ipcInvoke('messages:list', undefined)
+  })
+}
+
+export function useMessageMutations() {
+  const keys = [['messages'], ['messagesDue']]
+  return {
+    create: useInvalidatingMutation((input: MessageCreateInput) => ipcInvoke('messages:create', input), keys),
+    dismiss: useInvalidatingMutation((input: { id: string }) => ipcInvoke('messages:dismiss', input), keys),
+    remove: useInvalidatingMutation((input: { id: string }) => ipcInvoke('messages:delete', input), keys)
+  }
+}
+
 /** Events being counted down to, nearest first. Cheap: one row per event. */
 export function useCountdowns() {
   return useQuery({
@@ -614,6 +640,10 @@ export function usePushInvalidation(): void {
       }
       else if (domain) void queryClient.invalidateQueries({ queryKey: [domain] })
       if (domain === 'calendars') void queryClient.invalidateQueries({ queryKey: ['occurrences'] })
+      if (domain === 'messages') {
+        void queryClient.invalidateQueries({ queryKey: ['messages'] })
+        void queryClient.invalidateQueries({ queryKey: ['messagesDue'] })
+      }
       if (domain === 'reminders') {
         void queryClient.invalidateQueries({ queryKey: ['reminderUpcoming'] })
         void queryClient.invalidateQueries({ queryKey: ['reminderDue'] })
