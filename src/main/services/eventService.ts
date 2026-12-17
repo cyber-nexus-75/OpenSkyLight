@@ -126,6 +126,9 @@ export function createEventService(db: AppDb) {
     if (changes.location !== undefined) patch.location = changes.location
     if (changes.tz !== undefined) patch.tz = changes.tz
     if (changes.allDay !== undefined) patch.allDay = changes.allDay
+    if (changes.reminderMinutes !== undefined) patch.reminderMinutes = changes.reminderMinutes
+    if (changes.countdown !== undefined) patch.countdown = changes.countdown
+    if (changes.countdownEmoji !== undefined) patch.countdownEmoji = changes.countdownEmoji
     return patch
   }
 
@@ -147,7 +150,10 @@ export function createEventService(db: AppDb) {
       originalStartAt: row.originalStartAt,
       status: row.status,
       readOnly: cal.readOnly,
-      personIds
+      personIds,
+      reminderMinutes: row.reminderMinutes ?? null,
+      countdown: row.countdown,
+      countdownEmoji: row.countdownEmoji ?? null
     }
   }
 
@@ -229,7 +235,10 @@ export function createEventService(db: AppDb) {
           isRecurring: master.rrule !== null,
           readOnly: readOnlyByCal.get(row.calendarId) ?? false,
           occurrenceStart: occ.occurrenceStart,
-          personIds
+          personIds,
+          reminderMinutes: row.reminderMinutes ?? null,
+          countdown: row.countdown,
+          countdownEmoji: row.countdownEmoji ?? null
         })
       }
     }
@@ -269,6 +278,9 @@ export function createEventService(db: AppDb) {
           tz: input.tz,
           allDay: input.allDay,
           rrule: input.recurrence ? buildRRuleString(input.recurrence, input.tz) : null,
+          reminderMinutes: input.reminderMinutes ?? null,
+          countdown: input.countdown ?? false,
+          countdownEmoji: input.countdownEmoji ?? null,
           status: 'confirmed',
           dirty: true,
           createdAt: ts,

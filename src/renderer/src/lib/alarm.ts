@@ -25,6 +25,17 @@ function chime(): void {
   }
 }
 
+/** One ding, no loop — for things that announce rather than demand an answer. */
+export function chimeOnce(): void {
+  try {
+    ctx = ctx ?? new AudioContext()
+    void ctx.resume()
+  } catch {
+    return
+  }
+  chime()
+}
+
 export function startAlarm(): void {
   refs += 1
   if (loop !== undefined) return

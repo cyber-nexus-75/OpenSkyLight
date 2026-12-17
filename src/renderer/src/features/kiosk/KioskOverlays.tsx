@@ -10,10 +10,15 @@ import {
   useChoresDay,
   useWeather,
   useDueReminders,
-  useReminderMutations
+  useReminderMutations,
+  useDueEventReminders,
+  useEventReminderAck,
+  useCountdowns,
+  useDueMessages,
+  useMessageMutations
 } from '../../api/hooks'
-import { startAlarm, stopAlarm } from '../../lib/alarm'
-import type { DueReminderDto } from '@shared/types'
+import { chimeOnce, startAlarm, stopAlarm } from '../../lib/alarm'
+import type { DueEventReminderDto, DueReminderDto, MessageDto, ScreensaverItemDto } from '@shared/types'
 import { ZONE } from '../../stores/uiStore'
 import { useKioskState } from '../../stores/kioskStore'
 
@@ -33,7 +38,7 @@ function ScreensaverOverlay({ onDismiss }: { onDismiss: () => void }) {
   const queryClient = useQueryClient()
   const { data: photos = [] } = useQuery({
     queryKey: ['screensaverPhotos'],
-    queryFn: () => ipcInvoke('screensaver:listPhotos', undefined),
+    queryFn: () => ipcInvoke('screensaver:listMedia', undefined),
     staleTime: 60_000
   })
   // photos changed on the server (phone upload / webdav pull) — refresh the list
@@ -43,6 +48,7 @@ function ScreensaverOverlay({ onDismiss }: { onDismiss: () => void }) {
     })
   }, [queryClient])
   const { data: settings } = useSettings()
+  const { data: countdowns = [] } = useCountdowns()
   const [index, setIndex] = useState(0)
   const now = useClock()
   const timeFormat = settings?.timeFormat ?? '12h'
@@ -53,28 +59,61 @@ function ScreensaverOverlay({ onDismiss }: { onDismiss: () => void }) {
     return () => clearInterval(t)
   }, [photos.length])
 
-  const current = photos.length > 0 ? photos[index % photos.length] : null
-  const next = photos.length > 1 ? photos[(index + 1) % photos.length] : null
+  const current: ScreensaverItemDto | null = photos.length > 0 ? photos[index % photos.length] : null
+  const next: ScreensaverItemDto | null = photos.length > 1 ? photos[(index + 1) % photos.length] : null
+  const advance = (): void => setIndex((i) => i + 1)
 
   return (
     <div className="fixed inset-0 z-[80] cursor-none bg-black" onPointerDown={onDismiss}>
-      {current && (
-        <img
-          key={current}
-          src={current}
-          alt=""
-          className="absolute inset-0 h-full w-full object-contain"
-          style={{ animation: 'fade-in 1.2s ease both' }}
-        />
-      )}
+      {current &&
+        (current.kind === 'video' ? (
+          <video
+            key={current.url}
+            src={current.url}
+            className="absolute inset-0 h-full w-full object-contain"
+            autoPlay
+            muted
+            playsInline
+            onEnded={advance}
+            onError={advance}
+            style={{ animation: 'fade-in 1.2s ease both' }}
+          />
+        ) : (
+          <img
+            key={current.url}
+            src={current.url}
+            alt=""
+            className="absolute inset-0 h-full w-full object-contain"
+            style={{ animation: 'fade-in 1.2s ease both' }}
+          />
+        ))}
       {/* preload the next slide so the crossfade never flashes */}
-      {next && <img src={next} alt="" className="hidden" />}
+      {next && next.kind === 'photo' && <img src={next.url} alt="" className="hidden" />}
+      {current?.caption && (
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 flex justify-center bg-gradient-to-t from-black/70 to-transparent p-10">
+          <p className="max-w-4xl text-center font-display text-2xl font-semibold text-white/95 drop-shadow-lg">
+            {current.caption}
+          </p>
+        </div>
+      )}
       <div className="absolute bottom-10 left-12 select-none">
         <div className="font-display text-7xl font-semibold text-white/90 drop-shadow-lg">
           {timeFormat === '24h' ? now.toFormat('HH:mm') : now.toFormat('h:mm')}
         </div>
         <div className="mt-1 text-2xl font-bold text-white/70 drop-shadow-lg">{now.toFormat('cccc, LLLL d')}</div>
       </div>
+      {/* the nearest few countdowns, readable from the sofa */}
+      {countdowns.length > 0 && (
+        <div className="absolute right-12 bottom-10 flex max-w-[45%] flex-col items-end gap-2 text-right select-none">
+          {countdowns.slice(0, 3).map((c) => (
+            <div key={c.masterId} className="flex items-baseline gap-3">
+              <span className="text-2xl" aria-hidden>{c.emoji}</span>
+              <span className="text-xl font-extrabold text-white/70 drop-shadow-lg">{c.label}</span>
+              <span className="max-w-[26ch] truncate text-2xl font-bold text-white/90 drop-shadow-lg">{c.title}</span>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   )
 }
@@ -175,6 +214,8 @@ export function KioskOverlays() {
   const overrideTimer = useRef<number | null>(null)
   const setCovered = useKioskState((s) => s.setCovered)
   const { data: dueReminders = [] } = useDueReminders()
+  const { data: dueEventReminders = [] } = useDueEventReminders()
+  const { data: dueMessages = [] } = useDueMessages()
 
   // a due reminder wakes the screensaver: it is the whole point of a nudge
   useEffect(() => {
@@ -227,7 +268,13 @@ export function KioskOverlays() {
     )
   }
   if (ringAt) return <DoorbellOverlay ringAt={ringAt} onDismiss={() => setRingAt(null)} />
+  // a message is a person speaking to the whole house: it goes above the
+  // nudge, because whoever is standing there is not the person it is for
+  if (dueMessages.length > 0) return <MessageOverlay items={dueMessages} />
   if (dueReminders.length > 0) return <ReminderOverlay items={dueReminders} />
+  // below a reminder: an event nudge announces, it does not demand an answer,
+  // so it draws over the screensaver without taking the whole display hostage
+  if (dueEventReminders.length > 0) return <EventReminderOverlay items={dueEventReminders} />
   if (briefing) return <BriefingOverlay onDismiss={() => setBriefing(false)} />
   if (screensaver) return <ScreensaverOverlay onDismiss={() => setScreensaver(false)} />
   return null
@@ -401,6 +448,133 @@ function ReminderOverlay({ items }: { items: DueReminderDto[] }) {
           </div>
         )
       })}
+    </div>
+  )
+}
+
+/**
+ * Someone left a message. Full screen, like a reminder, but the answer is just
+ * "OK" — reading it out loud is a tap away, because half this household cannot
+ * read yet.
+ */
+function MessageOverlay({ items }: { items: MessageDto[] }) {
+  const { data: people = [] } = usePeople()
+  const { data: settings } = useSettings()
+  const mutations = useMessageMutations()
+  const current = items[0]
+  const from = current.personId ? people.find((p) => p.id === current.personId) : null
+
+  // speak it on arrival when the family asked for that, but never twice
+  useEffect(() => {
+    if (settings?.messages?.speakOnArrival === false) return
+    try {
+      const speech = new SpeechSynthesisUtterance(current.body)
+      speech.rate = 0.95
+      window.speechSynthesis.speak(speech)
+    } catch {
+      // no voice available: the message is still on screen
+    }
+    return () => window.speechSynthesis.cancel()
+  }, [current.id, current.body, settings?.messages?.speakOnArrival])
+
+  return (
+    <div className="fixed inset-0 z-[67] flex flex-col items-center justify-center gap-6 bg-ink/95 px-10 text-paper">
+      <div className="animate-pop w-full max-w-4xl rounded-card bg-paper/10 p-10">
+        <div className="mb-3 flex items-center gap-3 text-lg font-extrabold tracking-wide text-paper/60 uppercase">
+          💬 Message{from ? ` from ${from.name}` : ''}
+        </div>
+        <div className="mb-10 font-display text-4xl leading-snug font-bold whitespace-pre-wrap">{current.body}</div>
+        <div className="flex gap-4">
+          <button
+            type="button"
+            onClick={() => {
+              try {
+                const speech = new SpeechSynthesisUtterance(current.body)
+                speech.rate = 0.95
+                window.speechSynthesis.speak(speech)
+              } catch {
+                /* nothing to speak with */
+              }
+            }}
+            className="pressable min-h-16 rounded-2xl bg-paper/15 px-10 text-2xl font-extrabold"
+          >
+            🔊 Read it
+          </button>
+          <button
+            type="button"
+            onClick={() => mutations.dismiss.mutate({ id: current.id })}
+            className="pressable min-h-16 rounded-2xl bg-ember px-12 text-2xl font-extrabold text-white"
+          >
+            OK
+          </button>
+        </div>
+      </div>
+      {items.length > 1 && (
+        <div className="text-lg font-bold text-paper/50">{items.length - 1} more waiting</div>
+      )}
+    </div>
+  )
+}
+
+/**
+ * "Swimming starts in 30 minutes." A card stack at the bottom of the screen
+ * rather than a takeover: the family may well be looking at the calendar when
+ * it appears, and hiding the thing it is telling them about would be rude.
+ */
+function EventReminderOverlay({ items }: { items: DueEventReminderDto[] }) {
+  const { data: settings } = useSettings()
+  const ack = useEventReminderAck()
+  const timeFormat = settings?.timeFormat ?? '12h'
+
+  useEffect(() => {
+    if (settings?.eventReminders.chime !== false) chimeOnce()
+    // one ding per arrival, not per re-render
+  }, [items.length, settings?.eventReminders.chime])
+
+  const answer = (item: DueEventReminderDto, status: 'dismissed' | 'snoozed'): void => {
+    ack.mutate({
+      eventId: item.eventId,
+      occurrenceStart: item.occurrenceStart,
+      status,
+      snoozeMinutes: 5
+    })
+  }
+
+  return (
+    <div className="pointer-events-none fixed inset-x-0 bottom-0 z-[62] flex flex-col items-center gap-3 p-6">
+      {items.map((item) => (
+        <div
+          key={item.key}
+          className="animate-rise pointer-events-auto flex w-full max-w-3xl items-center gap-4 rounded-card bg-card p-5 shadow-float ring-2 ring-line"
+        >
+          <span className="text-3xl">🔔</span>
+          <div className="min-w-0 flex-1">
+            <div className="text-sm font-extrabold tracking-wide text-ember uppercase">
+              {item.minutesBefore === 0 ? 'Starting now' : `In ${item.minutesBefore} minutes`}
+              {item.snoozed ? ' · snoozed' : ''}
+            </div>
+            <div className="truncate font-display text-2xl font-bold text-ink">{item.title}</div>
+            <div className="truncate text-base font-bold text-ink-soft">
+              {formatClockFor(item.start, timeFormat)}
+              {item.location ? ` · ${item.location}` : ''}
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => answer(item, 'snoozed')}
+            className="pressable min-h-14 rounded-2xl bg-paper-deep px-5 text-base font-extrabold text-ink-soft"
+          >
+            Later
+          </button>
+          <button
+            type="button"
+            onClick={() => answer(item, 'dismissed')}
+            className="pressable min-h-14 rounded-2xl bg-ember px-6 text-base font-extrabold text-white"
+          >
+            Got it
+          </button>
+        </div>
+      ))}
     </div>
   )
 }

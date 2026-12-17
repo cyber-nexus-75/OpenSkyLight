@@ -17,6 +17,10 @@ import { createAuthService } from '../main/services/authService'
 import { createChoresService } from '../main/services/choresService'
 import { createRewardsService } from '../main/services/rewardsService'
 import { createRemindersService } from '../main/services/remindersService'
+import { createEventRemindersService } from '../main/services/eventRemindersService'
+import { createCountdownService } from '../main/services/countdownService'
+import { createMessagesService } from '../main/services/messagesService'
+import { createHolidayService } from '../main/services/holidayService'
 import { createAssistantService } from '../main/services/assistantService'
 import { createListsService } from '../main/services/listsService'
 import { createMealsService } from '../main/services/mealsService'
@@ -133,9 +137,14 @@ const choresService = createChoresService(db, deviceTz)
 const listsService = createListsService(db)
 const peopleService = createPeopleService(db)
 const eventService = createEventService(db)
+const calendarService = createCalendarService(db)
 const mealsService = createMealsService(db, listsService)
 const rewardsService = createRewardsService(db, choresService)
 const remindersService = createRemindersService(db, deviceTz)
+const eventRemindersService = createEventRemindersService({ db, events: eventService, settings })
+const countdownService = createCountdownService({ db, events: eventService, settings, deviceTz })
+const messagesService = createMessagesService(db)
+const holidayService = createHolidayService({ db, calendarService, eventService, deviceTz })
 const assistantService = createAssistantService({
   ai: aiService,
   readers: {
@@ -229,7 +238,7 @@ const services: Services = {
   settings,
   people: peopleService,
   avatars,
-  calendars: createCalendarService(db),
+  calendars: calendarService,
   events: eventService,
   googleAuth,
   googleSync,
@@ -242,6 +251,10 @@ const services: Services = {
   chores: choresService,
   rewards: rewardsService,
   reminders: remindersService,
+  eventReminders: eventRemindersService,
+  countdowns: countdownService,
+  messages: messagesService,
+  holidays: holidayService,
   assistant: assistantService,
   lists: listsService,
   meals: mealsService,

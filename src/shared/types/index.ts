@@ -97,6 +97,11 @@ export interface EventDto {
   status: EventStatus
   readOnly: boolean
   personIds: string[]
+  /** minutes before start; null = use the family default, -1 = no reminder */
+  reminderMinutes: number | null
+  countdown: boolean
+  /** overrides the guessed emoji; null = guess from the title */
+  countdownEmoji: string | null
 }
 
 export interface OccurrenceDto {
@@ -115,6 +120,10 @@ export interface OccurrenceDto {
   allDay: boolean
   isRecurring: boolean
   readOnly: boolean
+  /** minutes before start; null = family default, -1 = no reminder */
+  reminderMinutes: number | null
+  countdown: boolean
+  countdownEmoji: string | null
   /** Original (pre-override) start; the key used for `this`/`following` edits */
   occurrenceStart: string
   personIds: string[]
@@ -129,6 +138,10 @@ export interface EventPatch {
   tz?: string
   allDay?: boolean
   personIds?: string[]
+  /** minutes before start; null = family default, -1 = off */
+  reminderMinutes?: number | null
+  countdown?: boolean
+  countdownEmoji?: string | null
   /** undefined = leave unchanged; null = remove recurrence */
   recurrence?: RecurrenceInput | null
 }
@@ -143,6 +156,10 @@ export interface EventCreateInput {
   tz: string
   allDay: boolean
   personIds: string[]
+  /** minutes before start; null/omitted = family default, -1 = off */
+  reminderMinutes?: number | null
+  countdown?: boolean
+  countdownEmoji?: string | null
   recurrence?: RecurrenceInput | null
 }
 
@@ -209,6 +226,7 @@ export type HomeTileType =
   | 'timer'
   | 'birthdays'
   | 'wallnote'
+  | 'whiteboard'
   | 'reminders'
 
 export interface HomeTileConfig {
@@ -301,6 +319,9 @@ export interface MealSlotDto {
 
 export type ChoreRoutine = 'morning' | 'afternoon' | 'evening' | null
 
+/** Where the next due date comes from: the schedule, or the last time it was done. */
+export type ChoreRecurFrom = 'scheduled' | 'completed'
+
 export interface ChoreDto {
   id: string
   title: string
@@ -319,6 +340,9 @@ export interface ChoreDto {
   upForGrabs: boolean
   /** one-time chore that is due again every day after its anchor */
   repeatAfter: boolean
+  recurFrom: ChoreRecurFrom
+  /** days after completion before it comes back; ignored for 'scheduled' */
+  recurDelayDays: number
   /** chores that auto-complete together with this one */
   linkedChoreIds: string[]
   active: boolean
@@ -337,6 +361,8 @@ export interface ChoreCreateInput {
   routine?: ChoreRoutine
   upForGrabs?: boolean
   repeatAfter?: boolean
+  recurFrom?: ChoreRecurFrom
+  recurDelayDays?: number
   linkedChoreIds?: string[]
 }
 
@@ -352,6 +378,8 @@ export interface ChoreUpdateInput {
   routine?: ChoreRoutine
   upForGrabs?: boolean
   repeatAfter?: boolean
+  recurFrom?: ChoreRecurFrom
+  recurDelayDays?: number
   linkedChoreIds?: string[]
   active?: boolean
 }
@@ -454,6 +482,93 @@ export interface DueReminderDto {
   /** UTC ISO instant it is alerting now — equals occurrenceStart unless snoozed */
   dueAt: string
   snoozed: boolean
+}
+
+/**
+ * A habit streak: consecutive days a person finished a whole routine.
+ *
+ * A day with nothing due is neither counted nor breaking — a Tuesday-only
+ * routine does not lose six days a week.
+ */
+export interface StreakDto {
+  personId: string
+  routine: 'morning' | 'afternoon' | 'evening'
+  /** consecutive completed days, walking back from the most recent one */
+  days: number
+  /** today's share of the routine is already finished */
+  todayDone: boolean
+  /** set when today's completion lands on a milestone worth celebrating */
+  milestone: number | null
+}
+
+/** One file in the screensaver rotation. */
+export interface ScreensaverItemDto {
+  /** osl-photo:// URL (rewritten to /media/... in a browser) */
+  url: string
+  name: string
+  /** subfolder it came from; null = the root folder */
+  album: string | null
+  kind: 'photo' | 'video'
+  /** from a sidecar .txt next to the file; null = no caption */
+  caption: string | null
+}
+
+/** A note one person leaves for the whole house, shown full screen. */
+export interface MessageDto {
+  id: string
+  body: string
+  /** who it is from; null = the house */
+  personId: string | null
+  /** UTC ISO instant to start showing it; null = as soon as it is sent */
+  scheduledFor: string | null
+  createdAt: string
+  /** set once someone taps OK */
+  dismissedAt: string | null
+}
+
+export interface MessageCreateInput {
+  body: string
+  personId?: string | null
+  scheduledFor?: string | null
+}
+
+/** One event shown as a countdown: emoji, arrival day and distance. */
+export interface CountdownDto {
+  eventId: string
+  masterId: string
+  title: string
+  /** UTC ISO instant of the next occurrence */
+  start: string
+  /** whole days until it arrives, in the device zone */
+  days: number
+  /** "Today", "Tomorrow", "in 9 days" */
+  label: string
+  emoji: string
+}
+
+/** An event whose lead-time reminder has come round and not been answered. */
+export interface DueEventReminderDto {
+  /** `${eventId}|${occurrenceStart}` — the occurrence identity */
+  key: string
+  eventId: string
+  occurrenceStart: string
+  title: string
+  location: string | null
+  /** UTC ISO instant the event starts */
+  start: string
+  /** minutes before the start that this reminder used */
+  minutesBefore: number
+  /** UTC ISO instant it is alerting now — the fire time unless snoozed */
+  dueAt: string
+  snoozed: boolean
+}
+
+export interface EventReminderAckInput {
+  eventId: string
+  occurrenceStart: string
+  status: 'dismissed' | 'snoozed'
+  /** minutes to wait before it comes back; only for 'snoozed' */
+  snoozeMinutes?: number
 }
 
 /**
@@ -561,11 +676,24 @@ export interface AppSettings {
   theme: 'light' | 'dark' | 'auto'
   /** colours under the light/dark mode; 'auto' follows the seasonal windows */
   palette: PaletteSetting
+  /** event reminders: how long before a timed event the display speaks up */
+  eventReminders: { enabled: boolean; minutesBefore: number; chime: boolean }
+  /** countdowns: how far ahead one starts showing; null = as soon as it exists */
+  countdowns: { leadDays: number | null }
+  /** messages: read them out loud when they arrive, or leave that to a tap */
+  messages: { speakOnArrival: boolean }
+  /** how big everything is, and whether the seasons may dress the screens */
+  display: { textScale: 'small' | 'medium' | 'large'; decorations: boolean }
   weather: { lat: number; lon: number; label: string } | null
   sleep: { enabled: boolean; start: string; end: string }
   /** dim the screen during these hours (independent of sleep) */
   nightDimming: { enabled: boolean; start: string; end: string; level: number }
-  screensaver: { folder: string | null; idleMinutes: number }
+  screensaver: {
+    folder: string | null
+    idleMinutes: number
+    /** album (subfolder) names to include; empty = every album */
+    albums: string[]
+  }
   launchOnStartup: boolean
   homeLayout: HomeTile[]
   /** LAN companion web app (phones editing lists/meals/chores) */
@@ -590,10 +718,14 @@ export const DEFAULT_SETTINGS: AppSettings = {
   temperatureUnit: 'f',
   theme: 'auto',
   palette: DEFAULT_PALETTE,
+  eventReminders: { enabled: false, minutesBefore: 30, chime: true },
+  countdowns: { leadDays: 90 },
+  messages: { speakOnArrival: false },
+  display: { textScale: 'medium', decorations: true },
   weather: null,
   sleep: { enabled: false, start: '21:30', end: '06:30' },
   nightDimming: { enabled: false, start: '21:00', end: '06:30', level: 40 },
-  screensaver: { folder: null, idleMinutes: 10 },
+  screensaver: { folder: null, idleMinutes: 10, albums: [] },
   launchOnStartup: false,
   homeLayout: DEFAULT_HOME_LAYOUT,
   companion: { enabled: false, port: 8420 },

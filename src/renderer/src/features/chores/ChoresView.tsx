@@ -1,19 +1,35 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { DateTime } from 'luxon'
-import type { DayChoreDto, PersonDto } from '@shared/types'
+import type { DayChoreDto, PersonDto, StreakDto } from '@shared/types'
 import { partOfDay, type DayPart } from '@shared/daypart'
-import { useBalances, useChoreMutations, useChoresDay, usePeople, useSettings } from '../../api/hooks'
+import { useBalances, useChoreMutations, useChoresDay, usePeople, useSettings, useStreaks } from '../../api/hooks'
 import { useUi, ZONE } from '../../stores/uiStore'
 import { isToday, textOn } from '../../lib/format'
 import { Avatar } from '../../components/Avatar'
 import { CheckIcon, CloudSunIcon, MoonIcon, SunIcon } from '../../components/icons'
 import { BigButton, SegmentedControl } from '../../components/ui'
+import { useToasts } from '../../stores/toastStore'
 
 function StarBadge({ count }: { count: number }) {
   return (
     <span className="inline-flex items-center gap-1 rounded-full bg-sun-soft px-2.5 py-1 text-sm font-extrabold text-ember-deep">
       <span aria-hidden>★</span>
       {count}
+    </span>
+  )
+}
+
+/** Lightning bolt: how many days in a row this routine has been finished. */
+function StreakBadge({ streak }: { streak: StreakDto }) {
+  return (
+    <span
+      className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-extrabold ${
+        streak.todayDone ? 'bg-ember/15 text-ember-deep' : 'bg-paper-deep text-ink-soft'
+      }`}
+      title={`${streak.days} day${streak.days === 1 ? '' : 's'} of ${streak.routine} streak`}
+    >
+      <span aria-hidden>⚡</span>
+      {streak.days}
     </span>
   )
 }
@@ -120,9 +136,11 @@ function PersonColumn({
   people,
   chooserFor,
   setChooserFor,
-  onlyPart
+  onlyPart,
+  streaks
 }: {
   person: PersonDto | null
+  streaks: StreakDto[]
   chores: DayChoreDto[]
   date: string
   canCheck: boolean
@@ -133,6 +151,8 @@ function PersonColumn({
 }) {
   const { data: balances = [] } = useBalances()
   const balance = person ? (balances.find((b) => b.personId === person.id)?.balance ?? 0) : 0
+  const mine = person ? streaks.filter((st) => st.personId === person.id) : []
+  const best = mine.reduce<StreakDto | null>((top, st) => (!top || st.days > top.days ? st : top), null)
   const groups = GROUP_META.map((g) => ({
     ...g,
     items: chores.filter((c) => (c.routine ?? 'anytime') === g.key && (onlyPart === null || g.part === null || g.part === onlyPart))
@@ -149,6 +169,7 @@ function PersonColumn({
             {doneCount}/{chores.length} done
           </div>
         </div>
+        {best && <StreakBadge streak={best} />}
         {person && <StarBadge count={balance} />}
       </div>
       <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto">
@@ -158,6 +179,10 @@ function PersonColumn({
               <div className="mt-1 flex items-center gap-1.5 px-1 text-sm font-extrabold tracking-wide text-ink-faint uppercase">
                 {g.Icon && <g.Icon size={15} />}
                 {g.label}
+                {(() => {
+                  const forRoutine = mine.find((st) => st.routine === g.key)
+                  return forRoutine ? <StreakBadge streak={forRoutine} /> : null
+                })()}
               </div>
             )}
             {g.items.map((c) => (
@@ -188,12 +213,27 @@ export function ChoresView() {
   const { data: people = [] } = usePeople()
   const { data: settings } = useSettings()
   const { data: chores = [] } = useChoresDay(focusedDate)
+  const { data: streaks = [] } = useStreaks(focusedDate)
+  const pushToast = useToasts((st) => st.push)
+  const celebrated = useRef(new Set<string>())
   const [chooserFor, setChooserFor] = useState<string | null>(null)
   const [mode, setMode] = useState<'all' | 'current'>(settings?.routinesDisplay ?? 'all')
   const day = DateTime.fromISO(focusedDate, { zone: ZONE })
   // checking off chores for other days is allowed only for today and the past
   const canCheck = focusedDate <= DateTime.now().setZone(ZONE).toISODate()!
   const onlyPart = mode === 'current' && isToday(focusedDate) ? partOfDay(DateTime.now().setZone(ZONE)) : null
+
+  // a streak that just crossed a milestone gets one cheer, not one per render
+  useEffect(() => {
+    for (const streak of streaks) {
+      if (streak.milestone === null) continue
+      const key = `${streak.personId}|${streak.routine}|${streak.milestone}`
+      if (celebrated.current.has(key)) continue
+      celebrated.current.add(key)
+      const who = people.find((p) => p.id === streak.personId)?.name ?? 'Someone'
+      pushToast(`🔥 ${who} is on a ${streak.milestone}-day ${streak.routine} streak!`)
+    }
+  }, [streaks, people, pushToast])
 
   const byPerson = new Map<string, DayChoreDto[]>()
   const grabs: DayChoreDto[] = []
@@ -252,6 +292,7 @@ export function ChoresView() {
                 chooserFor={chooserFor}
                 setChooserFor={setChooserFor}
                 onlyPart={onlyPart}
+                streaks={[]}
               />
             </div>
           )}
@@ -266,6 +307,7 @@ export function ChoresView() {
                 chooserFor={chooserFor}
                 setChooserFor={setChooserFor}
                 onlyPart={onlyPart}
+                streaks={streaks}
               />
             </div>
           ))}
