@@ -9,6 +9,7 @@ import type {
   ChoreDto,
   ChoreUpdateInput,
   DayChoreDto,
+  DueReminderDto,
   EventCreateInput,
   EventDeleteInput,
   EventDto,
@@ -30,6 +31,10 @@ import type {
   ReceiptScanDto,
   ReceiptScanResultDto,
   RedemptionDto,
+  ReminderAckInput,
+  ReminderCreateInput,
+  ReminderDto,
+  ReminderUpdateInput,
   RewardDto,
   ShoppingItemDto,
   StarBalanceDto,
@@ -224,6 +229,16 @@ export type IpcContract = {
   'rewards:redemptions': { req: void; res: RedemptionDto[] }
   'rewards:grant': { req: { redemptionId: string }; res: void }
 
+  'reminders:list': { req: void; res: ReminderDto[] }
+  'reminders:create': { req: ReminderCreateInput; res: ReminderDto }
+  'reminders:update': { req: ReminderUpdateInput; res: ReminderDto }
+  'reminders:delete': { req: { id: string }; res: void }
+  /** Occurrences that have come due and nobody has answered yet. */
+  'reminders:due': { req: { lookbackMinutes?: number }; res: DueReminderDto[] }
+  /** The next occurrences in the week ahead, soonest first. */
+  'reminders:upcoming': { req: { days?: number }; res: DueReminderDto[] }
+  'reminders:ack': { req: ReminderAckInput; res: void }
+
   'camera:list': { req: void; res: { id: string; name: string }[] }
   'camera:add': { req: { name: string; url: string }; res: { id: string; name: string } }
   'camera:remove': { req: { cameraId: string }; res: void }
@@ -395,7 +410,8 @@ export const ALLOWED_CHANNEL_PREFIXES = [
   'backup:',
   'wallnote:',
   'companion:',
-  'birdnet:'
+  'birdnet:',
+  'reminders:'
 ] as const
 
 /** Envelope used for every invoke result so errors cross the bridge cleanly. */

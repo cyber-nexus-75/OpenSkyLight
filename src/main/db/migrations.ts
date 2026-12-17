@@ -280,6 +280,32 @@ const MIGRATIONS: string[] = [
     person_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE,
     PRIMARY KEY (meal_slot_id, person_id)
   );
+  `,
+  // 008 — reminders: a timed nudge, optionally repeating, plus the per-occurrence
+  // answer that stops it firing twice (done, dismissed or snoozed).
+  `
+  CREATE TABLE reminders (
+    id TEXT PRIMARY KEY,
+    title TEXT NOT NULL,
+    person_id TEXT REFERENCES people(id),
+    anchor_date TEXT NOT NULL,
+    at_time TEXT NOT NULL,
+    schedule_rrule TEXT,
+    active INTEGER NOT NULL DEFAULT 1,
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    deleted_at TEXT
+  );
+  CREATE INDEX idx_reminders_active_anchor ON reminders(active, anchor_date);
+  CREATE TABLE reminder_acks (
+    id TEXT PRIMARY KEY,
+    reminder_id TEXT NOT NULL REFERENCES reminders(id) ON DELETE CASCADE,
+    occurrence_start TEXT NOT NULL,
+    status TEXT NOT NULL,
+    snooze_until TEXT,
+    created_at TEXT NOT NULL,
+    UNIQUE (reminder_id, occurrence_start)
+  );
   `
 ]
 

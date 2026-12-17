@@ -179,7 +179,17 @@ export interface EventDeleteInput {
   occurrenceStart?: string
 }
 
-export type CalendarViewKind = 'home' | 'day' | 'week' | 'month' | 'agenda' | 'chores' | 'tasks' | 'lists' | 'groceries'
+export type CalendarViewKind =
+  | 'home'
+  | 'day'
+  | 'week'
+  | 'month'
+  | 'agenda'
+  | 'chores'
+  | 'tasks'
+  | 'lists'
+  | 'groceries'
+  | 'reminders'
 
 export type HomeTileType =
   | 'todayEvents'
@@ -197,6 +207,7 @@ export type HomeTileType =
   | 'timer'
   | 'birthdays'
   | 'wallnote'
+  | 'reminders'
 
 export interface HomeTileConfig {
   /** 'list' tiles: which list to show */
@@ -396,6 +407,61 @@ export interface RedemptionDto {
   starsSpent: number
   redeemedAt: string
   status: 'pending' | 'granted'
+}
+
+export interface ReminderDto {
+  id: string
+  title: string
+  /** null = a reminder for the whole family */
+  personId: string | null
+  /** YYYY-MM-DD: first day it applies, and the only day for a one-off */
+  anchorDate: string
+  /** HH:MM wall-clock time in the device zone */
+  atTime: string
+  /** null = one-off on anchorDate */
+  recurrence: RecurrenceInput | null
+  active: boolean
+}
+
+export interface ReminderCreateInput {
+  title: string
+  personId?: string | null
+  /** defaults to today in the device zone */
+  anchorDate?: string
+  atTime: string
+  recurrence?: RecurrenceInput | null
+}
+
+export interface ReminderUpdateInput {
+  id: string
+  title?: string
+  personId?: string | null
+  anchorDate?: string
+  atTime?: string
+  recurrence?: RecurrenceInput | null
+  active?: boolean
+}
+
+/** One occurrence of a reminder, resolved to the instant it should alert. */
+export interface DueReminderDto {
+  reminderId: string
+  title: string
+  personId: string | null
+  /** UTC ISO instant the occurrence was scheduled for */
+  occurrenceStart: string
+  /** UTC ISO instant it is alerting now — equals occurrenceStart unless snoozed */
+  dueAt: string
+  snoozed: boolean
+}
+
+export type ReminderAckStatus = 'done' | 'dismissed' | 'snoozed'
+
+export interface ReminderAckInput {
+  reminderId: string
+  occurrenceStart: string
+  status: ReminderAckStatus
+  /** only for status 'snoozed' */
+  snoozeMinutes?: number
 }
 
 export type PantrySource = 'manual' | 'receipt' | 'voice'

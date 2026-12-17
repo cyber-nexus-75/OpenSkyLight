@@ -42,7 +42,7 @@ export const useUi = create<UiState>((set, get) => ({
   goToday: () => set({ focusedDate: today() }),
   step: (direction) => {
     const { view, focusedDate } = get()
-    if (view === 'home' || view === 'lists' || view === 'groceries') return
+    if (view === 'home' || view === 'lists' || view === 'groceries' || view === 'reminders') return
     const d = DateTime.fromISO(focusedDate, { zone: ZONE })
     const next =
       view === 'day' || view === 'chores' || view === 'tasks'

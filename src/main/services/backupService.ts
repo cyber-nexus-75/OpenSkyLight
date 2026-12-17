@@ -11,7 +11,12 @@ import { AppError, invalid } from './errors'
  * transplant trust.
  */
 
-export const BACKUP_VERSION = 1
+export const BACKUP_VERSION = 2
+
+/** Versions this build can restore: an older file simply predates some tables,
+ * which restore empty. A newer file is refused — it may hold data this build
+ * does not understand, and silently dropping it would lose family data. */
+const RESTORABLE_VERSIONS = [1, BACKUP_VERSION]
 
 /** Domain tables that make this kiosk the family's. */
 export const BACKUP_TABLES = [
@@ -24,6 +29,8 @@ export const BACKUP_TABLES = [
   'star_ledger',
   'rewards',
   'reward_redemptions',
+  'reminders',
+  'reminder_acks',
   'lists',
   'list_items',
   'recipes',
@@ -57,18 +64,24 @@ const AUTO_INTERVAL_MS = 24 * 60 * 60 * 1000
 export function validateBackupShape(raw: unknown): BackupFile {
   if (raw === null || typeof raw !== 'object') throw invalid('Not a backup file')
   const b = raw as Partial<BackupFile>
-  if (b.version !== BACKUP_VERSION) {
+  if (!RESTORABLE_VERSIONS.includes(b.version as number)) {
     throw new AppError('BACKUP_VERSION', `Unsupported backup version: ${String(b.version)}`)
   }
   if (typeof b.exportedAt !== 'string' || b.tables === null || typeof b.tables !== 'object' || b.settings === null || typeof b.settings !== 'object') {
     throw invalid('Backup file is malformed')
   }
+  const tables: Record<string, unknown[]> = {}
   for (const table of BACKUP_TABLES) {
-    if (!Array.isArray((b.tables as Record<string, unknown>)[table])) {
-      throw invalid(`Backup is missing the ${table} table`)
+    const rows = (b.tables as Record<string, unknown>)[table]
+    // a table added after this file was written restores empty, not as a failure
+    if (rows === undefined && (b.version as number) < BACKUP_VERSION) {
+      tables[table] = []
+      continue
     }
+    if (!Array.isArray(rows)) throw invalid(`Backup is missing the ${table} table`)
+    tables[table] = rows
   }
-  return b as BackupFile
+  return { ...(b as BackupFile), tables }
 }
 
 export function createBackupService(deps: {
@@ -110,7 +123,23 @@ export function createBackupService(deps: {
     const counts: Record<string, number> = {}
     sqlite.transaction(() => {
       // ordering matters only for the wipe; FKs are ON so children first
-      const wipeOrder = ['event_people', 'chore_completions', 'star_ledger', 'reward_redemptions', 'list_items', 'meal_slots', 'events', 'chores', 'rewards', 'lists', 'recipes', 'calendars', 'people']
+      const wipeOrder = [
+        'event_people',
+        'chore_completions',
+        'star_ledger',
+        'reward_redemptions',
+        'reminder_acks',
+        'list_items',
+        'meal_slots',
+        'events',
+        'chores',
+        'rewards',
+        'reminders',
+        'lists',
+        'recipes',
+        'calendars',
+        'people'
+      ]
       for (const table of wipeOrder) sqlite.exec(`DELETE FROM ${table}`)
       for (const table of BACKUP_TABLES) {
         const rows = backup.tables[table] as Record<string, unknown>[]

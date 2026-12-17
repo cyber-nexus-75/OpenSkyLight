@@ -16,6 +16,7 @@ import { createWeatherService } from '../main/services/weatherService'
 import { createAuthService } from '../main/services/authService'
 import { createChoresService } from '../main/services/choresService'
 import { createRewardsService } from '../main/services/rewardsService'
+import { createRemindersService } from '../main/services/remindersService'
 import { createListsService } from '../main/services/listsService'
 import { createMealsService } from '../main/services/mealsService'
 import { createKiosk } from '../main/kiosk/kiosk'
@@ -218,6 +219,7 @@ const services: Services = {
   auth: createAuthService(settings),
   chores: choresService,
   rewards: createRewardsService(db, choresService),
+  reminders: createRemindersService(db, deviceTz),
   lists: listsService,
   meals: createMealsService(db, listsService),
   recipeLibrary: createRecipeService(db),

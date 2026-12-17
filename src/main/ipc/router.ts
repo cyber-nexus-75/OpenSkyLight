@@ -24,6 +24,7 @@ import type { WeatherService } from '../services/weatherService'
 import type { AuthService } from '../services/authService'
 import type { ChoresService } from '../services/choresService'
 import type { RewardsService } from '../services/rewardsService'
+import type { RemindersService } from '../services/remindersService'
 import type { ListsService } from '../services/listsService'
 import type { MealsService } from '../services/mealsService'
 import type { Kiosk } from '../kiosk/kiosk'
@@ -59,6 +60,7 @@ export interface Services {
   auth: AuthService
   chores: ChoresService
   rewards: RewardsService
+  reminders: RemindersService
   lists: ListsService
   meals: MealsService
   kiosk: Kiosk
@@ -111,6 +113,9 @@ const PARENT_GATED: Set<IpcChannel> = new Set([
   'rewards:update',
   'rewards:delete',
   'rewards:grant',
+  'reminders:create',
+  'reminders:update',
+  'reminders:delete',
   'screensaver:pickFolder',
   'camera:add',
   'camera:remove',
@@ -132,7 +137,16 @@ const PARENT_GATED: Set<IpcChannel> = new Set([
 ])
 
 /** Channels that mutate data, mapped to the domain the renderer should refetch. */
-type MutationDomain = 'events' | 'people' | 'calendars' | 'settings' | 'lists' | 'meals' | 'chores' | 'groceries'
+type MutationDomain =
+  | 'events'
+  | 'people'
+  | 'calendars'
+  | 'settings'
+  | 'lists'
+  | 'meals'
+  | 'chores'
+  | 'groceries'
+  | 'reminders'
 const MUTATION_DOMAINS: Partial<Record<IpcChannel, MutationDomain>> = {
   'settings:set': 'settings',
   'people:create': 'people',
@@ -170,6 +184,15 @@ const MUTATION_DOMAINS: Partial<Record<IpcChannel, MutationDomain>> = {
   'chores:delete': 'chores',
   'chores:complete': 'chores',
   'chores:uncomplete': 'chores',
+  'rewards:create': 'chores',
+  'rewards:update': 'chores',
+  'rewards:delete': 'chores',
+  'rewards:redeem': 'chores',
+  'rewards:grant': 'chores',
+  'reminders:create': 'reminders',
+  'reminders:update': 'reminders',
+  'reminders:delete': 'reminders',
+  'reminders:ack': 'reminders',
   'pantry:add': 'groceries',
   'pantry:update': 'groceries',
   'pantry:adjust': 'groceries',
@@ -353,6 +376,14 @@ export function buildChannelTable(services: Services, version: string): ChannelT
   handle('rewards:redeem', s.redeemSchema, (req) => services.rewards.redeem(req.rewardId, req.personId))
   handle('rewards:redemptions', null, () => services.rewards.pendingRedemptions())
   handle('rewards:grant', s.grantSchema, (req) => services.rewards.grant(req.redemptionId))
+
+  handle('reminders:list', null, () => services.reminders.list())
+  handle('reminders:create', s.reminderCreateSchema, (req) => services.reminders.create(req))
+  handle('reminders:update', s.reminderUpdateSchema, (req) => services.reminders.update(req))
+  handle('reminders:delete', s.idSchema, (req) => services.reminders.remove(req.id))
+  handle('reminders:due', s.reminderDueSchema, (req) => services.reminders.due(req.lookbackMinutes))
+  handle('reminders:upcoming', s.reminderUpcomingSchema, (req) => services.reminders.upcoming(req.days))
+  handle('reminders:ack', s.reminderAckSchema, (req) => services.reminders.ack(req))
 
   handle('lists:getAll', null, () => services.lists.getAll())
   handle('lists:create', s.listCreateSchema, (req) => services.lists.create(req))

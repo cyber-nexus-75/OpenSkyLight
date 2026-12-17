@@ -3,7 +3,17 @@ import { DateTime } from 'luxon'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import mpegts from 'mpegts.js'
 import { ipcInvoke } from '../../api/client'
-import { useSettings, usePeople, useOccurrences, useChoresDay, useWeather } from '../../api/hooks'
+import {
+  useSettings,
+  usePeople,
+  useOccurrences,
+  useChoresDay,
+  useWeather,
+  useDueReminders,
+  useReminderMutations
+} from '../../api/hooks'
+import { startAlarm, stopAlarm } from '../../lib/alarm'
+import type { DueReminderDto } from '@shared/types'
 import { ZONE } from '../../stores/uiStore'
 import { useKioskState } from '../../stores/kioskStore'
 
@@ -164,9 +174,15 @@ export function KioskOverlays() {
   const [briefing, setBriefing] = useState(false)
   const overrideTimer = useRef<number | null>(null)
   const setCovered = useKioskState((s) => s.setCovered)
+  const { data: dueReminders = [] } = useDueReminders()
+
+  // a due reminder wakes the screensaver: it is the whole point of a nudge
+  useEffect(() => {
+    if (dueReminders.length > 0) setScreensaver(false)
+  }, [dueReminders.length])
 
   // let expensive tiles (camera streams) pause while a layer covers them
-  const covered = (sleeping && !awakeOverride) || screensaver
+  const covered = (sleeping && !awakeOverride) || screensaver || dueReminders.length > 0
   useEffect(() => {
     setCovered(covered)
   }, [covered, setCovered])
@@ -211,6 +227,7 @@ export function KioskOverlays() {
     )
   }
   if (ringAt) return <DoorbellOverlay ringAt={ringAt} onDismiss={() => setRingAt(null)} />
+  if (dueReminders.length > 0) return <ReminderOverlay items={dueReminders} />
   if (briefing) return <BriefingOverlay onDismiss={() => setBriefing(false)} />
   if (screensaver) return <ScreensaverOverlay onDismiss={() => setScreensaver(false)} />
   return null
@@ -316,4 +333,79 @@ function DoorbellOverlay({ ringAt, onDismiss }: { ringAt: string; onDismiss: () 
       </div>
     </div>
   )
+}
+
+/**
+ * A reminder that has come due: full-screen, chimes, and stays until someone
+ * answers it. A reminder is never auto-dismissed — that is what makes it a
+ * reminder and not a toast.
+ */
+function ReminderOverlay({ items }: { items: DueReminderDto[] }) {
+  const { data: people = [] } = usePeople()
+  const { data: settings } = useSettings()
+  const mutations = useReminderMutations()
+  const timeFormat = settings?.timeFormat ?? '12h'
+
+  useEffect(() => {
+    startAlarm()
+    // chime for half a minute, then stay silent on screen until answered
+    const quiet = window.setTimeout(() => stopAlarm(), 30_000)
+    return () => {
+      window.clearTimeout(quiet)
+      stopAlarm()
+    }
+  }, [items.length])
+
+  const answer = (item: DueReminderDto, status: 'done' | 'snoozed'): void => {
+    mutations.ack.mutate({
+      reminderId: item.reminderId,
+      occurrenceStart: item.occurrenceStart,
+      status,
+      snoozeMinutes: 10
+    })
+  }
+
+  return (
+    <div className="fixed inset-0 z-[65] flex flex-col items-center justify-center gap-4 bg-ink/95 px-8 text-paper">
+      {items.map((item) => {
+        const person = people.find((p) => p.id === item.personId)
+        return (
+          <div
+            key={`${item.reminderId}-${item.occurrenceStart}`}
+            className="animate-pop w-full max-w-3xl rounded-card bg-paper/10 p-8"
+          >
+            <div className="mb-2 text-lg font-extrabold tracking-wide text-paper/60 uppercase">
+              ⏰ Reminder{person ? ` for ${person.name}` : ''}
+              {item.snoozed ? ' · snoozed' : ''}
+            </div>
+            <div className="mb-1 font-display text-5xl font-bold">{item.title}</div>
+            <div className="mb-8 text-2xl font-bold text-paper/70">
+              {formatClockFor(item.dueAt, timeFormat)}
+            </div>
+            <div className="flex gap-4">
+              <button
+                type="button"
+                onClick={() => answer(item, 'done')}
+                className="pressable min-h-16 rounded-2xl bg-ember px-10 text-2xl font-extrabold text-white"
+              >
+                Done
+              </button>
+              <button
+                type="button"
+                onClick={() => answer(item, 'snoozed')}
+                className="pressable min-h-16 rounded-2xl bg-paper/15 px-10 text-2xl font-extrabold"
+              >
+                Snooze 10 min
+              </button>
+            </div>
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+function formatClockFor(iso: string, timeFormat: '12h' | '24h'): string {
+  const d = DateTime.fromISO(iso, { zone: 'utc' }).setZone(ZONE)
+  return timeFormat === '24h' ? d.toFormat('HH:mm') : d.toFormat('h:mm a').toLowerCase()
 }

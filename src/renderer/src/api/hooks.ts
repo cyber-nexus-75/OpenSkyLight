@@ -323,6 +323,51 @@ export function useRewardMutations() {
   }
 }
 
+export function useReminders() {
+  return useQuery({ queryKey: ['reminders'], queryFn: () => ipcInvoke('reminders:list', undefined) })
+}
+
+/** Next occurrence of every reminder in the week ahead — the tile and the page header. */
+export function useUpcomingReminders(days = 7) {
+  return useQuery({
+    queryKey: ['reminderUpcoming', days],
+    queryFn: () => ipcInvoke('reminders:upcoming', { days }),
+    refetchInterval: 60_000
+  })
+}
+
+/**
+ * Occurrences that have come due. Polled, because a reminder has to reach the
+ * kiosk whether or not anyone has touched it this hour.
+ */
+export function useDueReminders(enabled = true) {
+  return useQuery({
+    queryKey: ['reminderDue'],
+    queryFn: () => ipcInvoke('reminders:due', {}),
+    enabled,
+    refetchInterval: 15_000
+  })
+}
+
+export function useReminderMutations() {
+  const defKeys = [['reminders'], ['reminderUpcoming'], ['reminderDue']]
+  return {
+    create: useInvalidatingMutation(
+      (input: Parameters<typeof ipcInvoke<'reminders:create'>>[1]) => ipcInvoke('reminders:create', input),
+      defKeys
+    ),
+    update: useInvalidatingMutation(
+      (input: Parameters<typeof ipcInvoke<'reminders:update'>>[1]) => ipcInvoke('reminders:update', input),
+      defKeys
+    ),
+    remove: useInvalidatingMutation((input: { id: string }) => ipcInvoke('reminders:delete', input), defKeys),
+    ack: useInvalidatingMutation(
+      (input: Parameters<typeof ipcInvoke<'reminders:ack'>>[1]) => ipcInvoke('reminders:ack', input),
+      [['reminderDue'], ['reminderUpcoming']]
+    )
+  }
+}
+
 export function useLists() {
   return useQuery({ queryKey: ['lists'], queryFn: () => ipcInvoke('lists:getAll', undefined) })
 }
@@ -503,6 +548,10 @@ export function usePushInvalidation(): void {
       if (domain === 'events') void queryClient.invalidateQueries({ queryKey: ['occurrences'] })
       else if (domain) void queryClient.invalidateQueries({ queryKey: [domain] })
       if (domain === 'calendars') void queryClient.invalidateQueries({ queryKey: ['occurrences'] })
+      if (domain === 'reminders') {
+        void queryClient.invalidateQueries({ queryKey: ['reminderUpcoming'] })
+        void queryClient.invalidateQueries({ queryKey: ['reminderDue'] })
+      }
       if (domain === 'chores') {
         // chore day views and star balances key off their own roots
         void queryClient.invalidateQueries({ queryKey: ['choresDay'] })

@@ -13,6 +13,7 @@ import {
   useMeals,
   usePeople,
   useSettings,
+  useUpcomingReminders,
   useWeather
 } from '../../api/hooks'
 import { useCalendarData } from '../calendar/useCalendarData'
@@ -23,7 +24,7 @@ import { startAlarm, stopAlarm } from '../../lib/alarm'
 import { weatherIcon } from '../weather/WeatherHeader'
 import { SLOT_META } from '../meals/Meals'
 import { ZONE } from '../../stores/uiStore'
-import { formatTime } from '../../lib/format'
+import { formatTime, local } from '../../lib/format'
 import { Avatar } from '../../components/Avatar'
 import { occurrenceColor } from '../../lib/colors'
 import { CheckIcon } from '../../components/icons'
@@ -243,6 +244,40 @@ export function StarBalancesTile({ compact }: TileProps) {
               </span>
             </div>
           ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+export function RemindersTile({ compact }: TileProps) {
+  const { data: settings } = useSettings()
+  const { data: upcoming = [] } = useUpcomingReminders(7)
+  const timeFormat = settings?.timeFormat ?? '12h'
+  const shown = upcoming.slice(0, compact ? 3 : 6)
+  return (
+    <div className="flex h-full flex-col overflow-hidden">
+      <TileTitle>Reminders</TileTitle>
+      {shown.length === 0 ? (
+        <Placeholder>Nothing coming up</Placeholder>
+      ) : (
+        <div className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-hidden">
+          {shown.map((r) => {
+            const when = local(r.dueAt)
+            return (
+              <div key={`${r.reminderId}-${r.occurrenceStart}`} className="flex items-center gap-2">
+                <span className="shrink-0 text-sm font-extrabold text-ember-deep">
+                  {formatTime(r.dueAt, timeFormat)}
+                </span>
+                <span className="min-w-0 flex-1 truncate text-sm font-bold">{r.title}</span>
+                {!compact && (
+                  <span className="shrink-0 text-xs font-bold text-ink-faint">
+                    {when.hasSame(DateTime.now().setZone(ZONE), 'day') ? '' : when.toFormat('ccc')}
+                  </span>
+                )}
+              </div>
+            )
+          })}
         </div>
       )}
     </div>

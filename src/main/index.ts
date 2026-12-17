@@ -18,6 +18,7 @@ import { AppError } from './services/errors'
 import { createAuthService } from './services/authService'
 import { createChoresService } from './services/choresService'
 import { createRewardsService } from './services/rewardsService'
+import { createRemindersService } from './services/remindersService'
 import { createListsService } from './services/listsService'
 import { createMealsService } from './services/mealsService'
 import { createRecipeService } from './services/recipeService'
@@ -210,6 +211,7 @@ if (!gotLock) {
       auth: createAuthService(settings),
       chores: choresService,
       rewards: createRewardsService(db, choresService),
+      reminders: createRemindersService(db, deviceTz),
       lists: listsService,
       meals: createMealsService(db, listsService),
       recipeLibrary: createRecipeService(db),
