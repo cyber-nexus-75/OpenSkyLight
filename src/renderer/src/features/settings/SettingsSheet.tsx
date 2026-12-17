@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { DateTime } from 'luxon'
 import type { AiEventDraft, CalendarDto, ChoreDto, PersonDto, PersonRole, RecurrenceInput, RecipeDto, RewardDto } from '@shared/types'
 import { PERSON_COLORS } from '@shared/types'
 import { describeRecurrence } from '@shared/recurrence/build'
@@ -45,14 +46,14 @@ import {
 import { PinDialog } from '../../components/PinDialog'
 import { TimeField } from '../../components/DateTimePickers'
 import { ipcInvoke } from '../../api/client'
-import { useUi } from '../../stores/uiStore'
+import { useUi, ZONE } from '../../stores/uiStore'
 import { useToasts } from '../../stores/toastStore'
 import { BigButton, Dialog, FieldLabel, SegmentedControl, Sheet, Toggle } from '../../components/ui'
 import { OskInput } from '../../components/Osk'
 import { CameraIcon, PlusIcon } from '../../components/icons'
 import { EmojiField } from '../../components/EmojiField'
 import { CHORE_EMOJI, REWARD_EMOJI } from '@shared/emoji'
-import { HOLIDAYS } from '@shared/decorations'
+import { HOLIDAYS, dressingWindowLabel } from '@shared/decorations'
 import { VIEWS } from '@shared/views'
 import { Avatar } from '../../components/Avatar'
 import { textOn } from '../../lib/format'
@@ -2495,6 +2496,9 @@ function DisplaySection() {
   const [busy, setBusy] = useState(false)
   if (!settings) return null
   const display = settings.display
+  // the window a holiday dresses the wall in moves with the calendar, so the
+  // picker shows this year's days rather than a fixed-range guess
+  const year = DateTime.now().setZone(ZONE).year
 
   const addHolidays = (): void => {
     setBusy(true)
@@ -2529,8 +2533,8 @@ function DisplaySection() {
         </div>
         <div className="flex items-center gap-3">
           <span className="flex-1 text-base font-semibold text-ink-soft">
-            A holiday frame around the edges and a hat on every face, while that holiday is
-            in season. Pick which ones may.
+            A garland above and below the screens, and a hat on every face, for the few days
+            around each holiday. Pick which ones may.
           </span>
           <Toggle
             checked={display.decorations}
@@ -2562,9 +2566,13 @@ function DisplaySection() {
                   }`}
                 >
                   <span aria-hidden className="text-lg leading-none">
-                    {holiday.emoji}
+                    {holiday.motif}
                   </span>
                   {holiday.title}
+                  {/* the days it actually appears: a bare wall mid-month is not a bug */}
+                  <span className={`font-bold ${on ? 'text-white/70' : 'text-ink-faint'}`}>
+                    {dressingWindowLabel(holiday, year)}
+                  </span>
                 </button>
               )
             })}

@@ -5,9 +5,7 @@ import { useUi } from './stores/uiStore'
 import { isCalendarView } from '@shared/views'
 import { HomeView } from './features/home/HomeView'
 import { Header, Fab } from './features/shell/Header'
-import { HolidayBorder } from './features/shell/HolidayBorder'
-import { decorationsForDisplay } from '@shared/decorations'
-import { useActivePalette } from './lib/useTheme'
+import { HolidayTrim } from './features/shell/HolidayTrim'
 import { Toasts } from './features/shell/Toasts'
 import { UpdateBanner } from './features/shell/UpdateBanner'
 import { WeekView } from './features/calendar/WeekView'
@@ -32,8 +30,6 @@ export default function App() {
   useTheme()
   const view = useUi((s) => s.view)
   const { data: settings } = useSettings()
-  const seasonal = useActivePalette()
-  const decorations = settings ? decorationsForDisplay(settings.display, seasonal?.id ?? 'classic') : null
 
   // Apply the configured default screen once at boot (only if the user
   // hasn't already navigated away from the initial view).
@@ -49,7 +45,8 @@ export default function App() {
 
   return (
     <div className="relative flex h-full flex-col">
-      <HolidayBorder decorations={decorations} />
+      {/* Its own height, so the trim frames the screens instead of covering them */}
+      <HolidayTrim display={settings?.display} />
       <Header />
       <CountdownBar />
       <main className="min-h-0 flex-1">

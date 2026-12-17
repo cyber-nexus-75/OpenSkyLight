@@ -1,4 +1,4 @@
-import type { HolidayId } from '../decorations'
+import { DEFAULT_HOLIDAYS, type HolidayId } from '../decorations'
 
 export type { HolidayId } from '../decorations'
 
@@ -725,9 +725,10 @@ export interface AppSettings {
   /** messages: read them out loud when they arrive, or leave that to a tap */
   messages: { speakOnArrival: boolean }
   /**
-   * How big everything is, whether the seasons may dress the screens at all, and
-   * which holidays are allowed to: a house with an Advent garland up in January
-   * does not want a heart border in February.
+   * How big everything is, whether the holidays may dress the screens at all, and
+   * which ones are allowed to: a house with an Advent garland up in January does
+   * not want a heart garland in February. Which holiday is dressing the wall
+   * today is the calendar's answer, not this record's — see @shared/decorations.
    */
   display: {
     textScale: 'small' | 'medium' | 'large'
@@ -776,7 +777,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   display: {
     textScale: 'medium',
     decorations: true,
-    holidays: ['blossom', 'fireworks', 'spooky', 'harvest', 'festive']
+    holidays: DEFAULT_HOLIDAYS
   },
   updates: { auto: true },
   weather: null,
