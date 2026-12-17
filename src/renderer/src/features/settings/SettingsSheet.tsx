@@ -2247,6 +2247,57 @@ function PaletteOption({
   )
 }
 
+/** Lead times offered for event nudges, in minutes (0 = as it starts). */
+const LEAD_OPTIONS = [0, 5, 10, 15, 30, 60, 120]
+
+function EventReminderSection() {
+  const { data: settings } = useSettings()
+  const mutation = useSettingsMutation()
+  if (!settings) return null
+  const config = settings.eventReminders
+  return (
+    <div>
+      <FieldLabel>Event reminders</FieldLabel>
+      <div className="flex items-center gap-4">
+        <Toggle
+          checked={config.enabled}
+          onChange={(enabled) => mutation.mutate({ eventReminders: { ...config, enabled } })}
+          label="Nudge before an event"
+        />
+        <Toggle
+          checked={config.chime}
+          onChange={(chime) => mutation.mutate({ eventReminders: { ...config, chime } })}
+          label="Chime"
+        />
+      </div>
+      {config.enabled && (
+        <>
+          <div className="mt-3 flex flex-wrap gap-2">
+            {LEAD_OPTIONS.map((minutes) => {
+              const on = config.minutesBefore === minutes
+              return (
+                <button
+                  key={minutes}
+                  type="button"
+                  onClick={() => mutation.mutate({ eventReminders: { ...config, minutesBefore: minutes } })}
+                  className={`pressable min-h-11 rounded-full px-4 text-sm font-extrabold ${
+                    on ? 'bg-ember text-white' : 'bg-paper-deep text-ink-soft'
+                  }`}
+                >
+                  {minutes === 0 ? 'At start' : `${minutes} min`}
+                </button>
+              )
+            })}
+          </div>
+          <p className="mt-2 text-sm font-semibold text-ink-faint">
+            The family default. Any single event can override it or turn it off.
+          </p>
+        </>
+      )}
+    </div>
+  )
+}
+
 /**
  * The colours under light/dark. 'Automatic' follows the seasons in
  * @shared/themes, so October is pumpkin without anyone remembering to switch.
@@ -2308,6 +2359,7 @@ function GeneralTab() {
         )}
       </div>
       <PaletteSection />
+      <EventReminderSection />
       <WeatherSection />
       <ScreensaverSection />
       <WebdavPhotosSection />

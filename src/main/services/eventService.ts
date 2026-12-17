@@ -126,6 +126,7 @@ export function createEventService(db: AppDb) {
     if (changes.location !== undefined) patch.location = changes.location
     if (changes.tz !== undefined) patch.tz = changes.tz
     if (changes.allDay !== undefined) patch.allDay = changes.allDay
+    if (changes.reminderMinutes !== undefined) patch.reminderMinutes = changes.reminderMinutes
     return patch
   }
 
@@ -147,7 +148,8 @@ export function createEventService(db: AppDb) {
       originalStartAt: row.originalStartAt,
       status: row.status,
       readOnly: cal.readOnly,
-      personIds
+      personIds,
+      reminderMinutes: row.reminderMinutes ?? null
     }
   }
 
@@ -229,7 +231,8 @@ export function createEventService(db: AppDb) {
           isRecurring: master.rrule !== null,
           readOnly: readOnlyByCal.get(row.calendarId) ?? false,
           occurrenceStart: occ.occurrenceStart,
-          personIds
+          personIds,
+          reminderMinutes: row.reminderMinutes ?? null
         })
       }
     }
@@ -269,6 +272,7 @@ export function createEventService(db: AppDb) {
           tz: input.tz,
           allDay: input.allDay,
           rrule: input.recurrence ? buildRRuleString(input.recurrence, input.tz) : null,
+          reminderMinutes: input.reminderMinutes ?? null,
           status: 'confirmed',
           dirty: true,
           createdAt: ts,

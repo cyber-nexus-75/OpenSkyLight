@@ -20,6 +20,7 @@ import { createAuthService } from './services/authService'
 import { createChoresService } from './services/choresService'
 import { createRewardsService } from './services/rewardsService'
 import { createRemindersService } from './services/remindersService'
+import { createEventRemindersService } from './services/eventRemindersService'
 import { createAssistantService } from './services/assistantService'
 import { createListsService } from './services/listsService'
 import { createMealsService } from './services/mealsService'
@@ -165,6 +166,11 @@ app.whenReady().then(() => {
     const mealsService = createMealsService(db, listsService)
     const rewardsService = createRewardsService(db, choresService)
     const remindersService = createRemindersService(db, deviceTz)
+    const eventRemindersService = createEventRemindersService({
+      db,
+      events: eventService,
+      settings
+    })
     const assistantService = createAssistantService({
       ai: aiService,
       readers: {
@@ -246,6 +252,7 @@ app.whenReady().then(() => {
       chores: choresService,
       rewards: rewardsService,
       reminders: remindersService,
+    eventReminders: eventRemindersService,
       assistant: assistantService,
       lists: listsService,
       meals: mealsService,

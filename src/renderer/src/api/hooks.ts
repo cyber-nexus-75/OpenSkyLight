@@ -7,6 +7,7 @@ import type {
   CalendarUpdateInput,
   EventCreateInput,
   EventDeleteInput,
+  EventReminderAckInput,
   EventUpdateInput,
   PersonCreateInput,
   PersonUpdateInput,
@@ -358,6 +359,26 @@ export function useDueReminders(enabled = true) {
     enabled,
     refetchInterval: 15_000
   })
+}
+
+/**
+ * Event lead-time reminders. Polled like due reminders: nothing in the main
+ * process owns a timer, so the kiosk's tick is what makes a nudge appear.
+ */
+export function useDueEventReminders(enabled = true) {
+  return useQuery({
+    queryKey: ['eventReminderDue'],
+    queryFn: () => ipcInvoke('events:dueReminders', undefined),
+    enabled,
+    refetchInterval: 15_000
+  })
+}
+
+export function useEventReminderAck() {
+  return useInvalidatingMutation(
+    (input: EventReminderAckInput) => ipcInvoke('events:ackReminder', input),
+    [['eventReminderDue']]
+  )
 }
 
 export function useReminderMutations() {

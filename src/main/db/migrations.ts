@@ -306,6 +306,22 @@ const MIGRATIONS: string[] = [
     created_at TEXT NOT NULL,
     UNIQUE (reminder_id, occurrence_start)
   );
+  `,
+  // 009 — event reminders: a lead time on the family default (or per event,
+  // including 'off'), and the answer that stops the same occurrence nagging
+  // twice. Keyed by occurrence instant like reminder_acks, so a repeating
+  // event is answered once per occurrence rather than once per series.
+  `
+  ALTER TABLE events ADD COLUMN reminder_minutes INTEGER;
+  CREATE TABLE event_reminder_acks (
+    id TEXT PRIMARY KEY,
+    event_id TEXT NOT NULL,
+    occurrence_start TEXT NOT NULL,
+    status TEXT NOT NULL,
+    snooze_until TEXT,
+    created_at TEXT NOT NULL,
+    UNIQUE (event_id, occurrence_start)
+  );
   `
 ]
 

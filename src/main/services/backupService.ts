@@ -24,6 +24,7 @@ export const BACKUP_TABLES = [
   'calendars',
   'events',
   'event_people',
+  'event_reminder_acks',
   'chores',
   'chore_completions',
   'star_ledger',

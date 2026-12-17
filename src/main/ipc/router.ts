@@ -25,6 +25,7 @@ import type { AuthService } from '../services/authService'
 import type { ChoresService } from '../services/choresService'
 import type { RewardsService } from '../services/rewardsService'
 import type { RemindersService } from '../services/remindersService'
+import type { EventRemindersService } from '../services/eventRemindersService'
 import type { AssistantService } from '../services/assistantService'
 import type { ListsService } from '../services/listsService'
 import type { MealsService } from '../services/mealsService'
@@ -62,6 +63,7 @@ export interface Services {
   chores: ChoresService
   rewards: RewardsService
   reminders: RemindersService
+  eventReminders: EventRemindersService
   assistant: AssistantService
   lists: ListsService
   meals: MealsService
@@ -162,6 +164,7 @@ const MUTATION_DOMAINS: Partial<Record<IpcChannel, MutationDomain>> = {
   'events:create': 'events',
   'events:update': 'events',
   'events:delete': 'events',
+  'events:ackReminder': 'events',
   'google:connect': 'calendars',
   'google:disconnect': 'calendars',
   'google:setCalendarSelected': 'calendars',
@@ -379,6 +382,9 @@ export function buildChannelTable(services: Services, version: string): ChannelT
   handle('rewards:redemptions', null, () => services.rewards.pendingRedemptions())
   handle('rewards:grant', s.grantSchema, (req) => services.rewards.grant(req.redemptionId))
   handle('rewards:history', s.rewardHistorySchema, (req) => services.rewards.history(req.limit))
+
+  handle('events:dueReminders', null, () => services.eventReminders.due())
+  handle('events:ackReminder', s.eventReminderAckSchema, (req) => services.eventReminders.ack(req))
 
   handle('reminders:list', null, () => services.reminders.list())
   handle('reminders:create', s.reminderCreateSchema, (req) => services.reminders.create(req))
