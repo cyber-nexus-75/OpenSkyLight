@@ -1,64 +1,110 @@
 /**
- * Seasonal trimmings: a small emoji hat on each face, and a frame of the same
- * motif around the edges of the display.
+ * Seasonal trimmings: a garland above and below the screens, and a hat on every
+ * face.
  *
- * Deliberately tiny and switchable. A wall display that grows pumpkins in
- * October should be a setting, not a surprise — and which holidays are allowed
- * to dress the wall is a setting too, because a house that keeps a garland up
- * from December into February is not a house that wants a heart border.
+ * Two things keep it from being wallpaper. It belongs to a *day*, not to a
+ * theme: each holiday owns a short window around the date it actually falls on,
+ * so the trim arrives when the holiday does and leaves when it goes — the
+ * palette keeps its own, longer season (all of October, all of November) and no
+ * longer decides whether the wall is dressed, so a house that likes the paper
+ * planner still gets its pumpkins. And the trim is drawn, not tiled: the frame is
+ * a strip with a height of its own, so no glyph ever lands on a calendar cell.
  */
-import type { PaletteId } from './themes'
+import { DateTime } from 'luxon'
+import { nthWeekdayOfMonth } from './usHolidays'
 
-/** The holidays that can dress the wall: the seasonal palettes, one each. */
+/** The holidays that can dress the wall. */
 export type HolidayId = 'blossom' | 'fireworks' | 'spooky' | 'harvest' | 'festive'
 
-export const HOLIDAY_IDS: readonly HolidayId[] = [
-  'blossom',
-  'fireworks',
-  'spooky',
-  'harvest',
-  'festive'
-]
-
-/** What a picker offers, and what the settings row shows. */
-export const HOLIDAYS: readonly { id: HolidayId; title: string; emoji: string }[] = [
-  { id: 'blossom', title: "Valentine's", emoji: '💗' },
-  { id: 'fireworks', title: 'The Fourth', emoji: '🎆' },
-  { id: 'spooky', title: 'Halloween', emoji: '🎃' },
-  { id: 'harvest', title: 'Thanksgiving', emoji: '🦃' },
-  { id: 'festive', title: 'Holidays', emoji: '🎄' }
-]
-
-export interface Decorations {
+/** A holiday, the day it falls on, and how long it is allowed to dress the wall. */
+export interface Holiday {
   id: HolidayId
+  title: string
+  /** the day itself in `year`, as a local `YYYY-MM-DD` */
+  dayOf: (year: number) => string
+  /** days before `dayOf` that the wall starts dressing */
+  lead: number
+  /** and days after it that it stops */
+  tail: number
   /** worn by every profile picture */
   hat: string
-  /** the edge pattern, repeated along all four borders */
-  frame: string
-  /** what sits in each corner, bigger than the frame */
-  corner: string
-  /** the tint the frame takes, so it belongs to the season it is in */
+  /** the one glyph the trim hangs at each end */
+  motif: string
+  /** the tint of the garland */
   accent: string
 }
 
-export const SEASONAL_DECORATIONS: Record<HolidayId, Decorations> = {
-  spooky: { id: 'spooky', hat: '🎃', frame: '🕸️', corner: '🕷️', accent: '#8E4EC6' },
-  harvest: { id: 'harvest', hat: '🍂', frame: '🍁', corner: '🦃', accent: '#B45309' },
-  festive: { id: 'festive', hat: '🎅', frame: '🎄', corner: '⭐', accent: '#B91C1C' },
-  blossom: { id: 'blossom', hat: '💗', frame: '🌸', corner: '💕', accent: '#D6336C' },
-  fireworks: { id: 'fireworks', hat: '🎆', frame: '🇺🇸', corner: '✨', accent: '#1B4B8F' }
+/** The holidays that keep the same day every year. */
+function fixedDay(month: number, day: number): (year: number) => string {
+  return (year) => DateTime.fromObject({ year, month, day }).toISODate()!
 }
 
-/** The holiday a palette dresses for, or null for the everyday palettes. */
-export function holidayOf(paletteId: PaletteId): HolidayId | null {
-  return (HOLIDAY_IDS as readonly string[]).includes(paletteId) ? (paletteId as HolidayId) : null
-}
+/**
+ * In date order, because a settings row reads as a year and the trim takes the
+ * first holiday whose window is open.
+ *
+ * The windows are deliberately uneven. A house puts the tree up for the whole of
+ * December and wants it gone by the second, while the Fourth is over the morning
+ * after; either side is counted from the holiday itself, so Thanksgiving follows
+ * the fourth Thursday wherever that lands instead of sitting on a fixed date.
+ */
+export const HOLIDAYS: readonly Holiday[] = [
+  {
+    id: 'blossom',
+    title: "Valentine's",
+    dayOf: fixedDay(2, 14),
+    lead: 13,
+    tail: 1,
+    hat: '💗',
+    motif: '🌸',
+    accent: '#D6336C'
+  },
+  {
+    id: 'fireworks',
+    title: 'The Fourth',
+    dayOf: fixedDay(7, 4),
+    lead: 6,
+    tail: 2,
+    hat: '🎆',
+    motif: '🇺🇸',
+    accent: '#1B4B8F'
+  },
+  {
+    id: 'spooky',
+    title: 'Halloween',
+    dayOf: fixedDay(10, 31),
+    lead: 7,
+    tail: 1,
+    hat: '🎃',
+    motif: '🕷️',
+    accent: '#8E4EC6'
+  },
+  {
+    id: 'harvest',
+    title: 'Thanksgiving',
+    dayOf: (year) => nthWeekdayOfMonth(year, 11, 4, 4).toISODate()!,
+    lead: 7,
+    tail: 1,
+    hat: '🦃',
+    motif: '🍂',
+    accent: '#B45309'
+  },
+  {
+    id: 'festive',
+    title: 'Holidays',
+    dayOf: fixedDay(12, 25),
+    lead: 24,
+    tail: 8,
+    hat: '🎅',
+    motif: '🎄',
+    accent: '#B91C1C'
+  }
+]
 
-/** The trimmings for whatever palette is in season, ignoring the settings. */
-export function decorationsFor(paletteId: PaletteId): Decorations | null {
-  const id = holidayOf(paletteId)
-  return id ? SEASONAL_DECORATIONS[id] : null
-}
+export const HOLIDAY_IDS: readonly HolidayId[] = HOLIDAYS.map((h) => h.id)
+
+/** Every holiday may dress the wall until someone says otherwise. */
+export const DEFAULT_HOLIDAYS: HolidayId[] = [...HOLIDAY_IDS]
 
 /** What the display setting says about dressing the wall. */
 export interface DecorationSetting {
@@ -68,16 +114,56 @@ export interface DecorationSetting {
   holidays: readonly HolidayId[]
 }
 
+/** What dresses the wall, once the day has picked the holiday. */
+export interface Decorations {
+  id: HolidayId
+  title: string
+  hat: string
+  motif: string
+  accent: string
+}
+
+/** The days a holiday dresses the wall in `year`, both ends included. */
+export function dressingWindow(holiday: Holiday, year: number): { from: string; to: string } {
+  const day = DateTime.fromISO(holiday.dayOf(year))
+  return {
+    from: day.minus({ days: holiday.lead }).toISODate()!,
+    to: day.plus({ days: holiday.tail }).toISODate()!
+  }
+}
+
 /**
- * Whether the wall is dressed right now: in season, switched on, and that
- * holiday chosen. One answer for the hat, the frame and the settings row, so
- * the switch and the thing it draws cannot disagree.
+ * Whether `isoDate` falls in the holiday's window. The year before `isoDate` is
+ * asked as well, because December's window runs into January: on the 1st, the
+ * garland still up is last year's.
+ */
+export function isDressing(holiday: Holiday, isoDate: string): boolean {
+  const year = Number(isoDate.slice(0, 4))
+  return [year - 1, year].some((candidate) => {
+    const { from, to } = dressingWindow(holiday, candidate)
+    return isoDate >= from && isoDate <= to
+  })
+}
+
+/** "Oct 24 – Nov 1": why the wall is bare in the middle of the month. */
+export function dressingWindowLabel(holiday: Holiday, year: number): string {
+  const { from, to } = dressingWindow(holiday, year)
+  const short = (iso: string): string => DateTime.fromISO(iso).toFormat('LLL d')
+  return `${short(from)} – ${short(to)}`
+}
+
+/**
+ * What dresses the wall on `isoDate`, or null: switched off, that holiday not
+ * chosen, or simply not its week. No palette in sight — the theme says what the
+ * wall is made of, the calendar says whether it is dressed.
  */
 export function decorationsForDisplay(
   display: DecorationSetting,
-  paletteId: PaletteId
+  isoDate: string
 ): Decorations | null {
-  const id = holidayOf(paletteId)
-  if (!id || !display.decorations || !display.holidays.includes(id)) return null
-  return SEASONAL_DECORATIONS[id]
+  if (!display.decorations) return null
+  const holiday = HOLIDAYS.find((h) => display.holidays.includes(h.id) && isDressing(h, isoDate))
+  if (!holiday) return null
+  const { id, title, hat, motif, accent } = holiday
+  return { id, title, hat, motif, accent }
 }

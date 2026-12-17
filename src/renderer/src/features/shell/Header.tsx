@@ -1,4 +1,3 @@
-import { useEffect, useState } from 'react'
 import { DateTime } from 'luxon'
 import { usePeople, useSettings } from '../../api/hooks'
 import { useUi, ZONE } from '../../stores/uiStore'
@@ -7,18 +6,9 @@ import { ChevronLeftIcon, ChevronRightIcon, GearIcon, PlusIcon } from '../../com
 import { WeatherButton } from '../weather/WeatherHeader'
 import { Avatar } from '../../components/Avatar'
 import { decorationsForDisplay } from '@shared/decorations'
+import { useNow } from '../../lib/useNow'
 import { VIEWS, viewHasPeriod, viewMovement } from '@shared/views'
-import { useActivePalette } from '../../lib/useTheme'
 import type { CalendarViewKind } from '@shared/types'
-
-function useNow(): DateTime {
-  const [now, setNow] = useState(() => DateTime.now().setZone(ZONE))
-  useEffect(() => {
-    const t = setInterval(() => setNow(DateTime.now().setZone(ZONE)), 20_000)
-    return () => clearInterval(t)
-  }, [])
-  return now
-}
 
 /**
  * The period the header shows, for the screens that have one. How far the arrows
@@ -59,10 +49,9 @@ export function Header() {
   const togglePerson = useUi((s) => s.togglePerson)
   const setSettingsOpen = useUi((s) => s.setSettingsOpen)
   const weekStartsOn = settings?.weekStartsOn ?? 0
-  const seasonal = useActivePalette()
-  // a hat in season, when that holiday is allowed to dress the wall
+  // a hat for the holiday whose week it is, whatever palette the wall is wearing
   const hat = settings
-    ? (decorationsForDisplay(settings.display, seasonal?.id ?? 'classic')?.hat ?? null)
+    ? (decorationsForDisplay(settings.display, now.toISODate() ?? '1970-01-01')?.hat ?? null)
     : null
   const timeFormat = settings?.timeFormat ?? '12h'
   return (

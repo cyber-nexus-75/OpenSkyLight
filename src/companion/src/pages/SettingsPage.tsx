@@ -1,8 +1,9 @@
 import { useState } from 'react'
+import { DateTime } from 'luxon'
 import type { AppSettings } from '@shared/types'
 import { THEMES } from '@shared/themes'
 import { VIEWS } from '@shared/views'
-import { HOLIDAYS } from '@shared/decorations'
+import { HOLIDAYS, dressingWindowLabel } from '@shared/decorations'
 import { useSettings, useSettingsPatch } from '../api/hooks'
 import { rpc } from '../api/client'
 import { Card, ChipRow, GhostButton, PrimaryButton, SectionLabel, TextInput, TimeInput, Toggle } from '../components/ui'
@@ -35,6 +36,8 @@ export function SettingsPage() {
 
   const set = (next: Partial<AppSettings>): void => patch.mutate(next)
   const display = settings.display
+  // the same window the wall uses, so the phone says which days it will show
+  const year = DateTime.now().year
 
   const savePin = (value: string | null): void => {
     setPinNote(null)
@@ -89,7 +92,8 @@ export function SettingsPage() {
           checked={display.decorations}
           onChange={(decorations) => set({ display: { ...display, decorations } })}
           label="Dress the wall for the season"
-          hint="A frame around the edges and a hat on every face."
+          hint="A garland above and below the screens, and a hat on every face, for the days
+            around each holiday."
         />
         {display.decorations && (
           <div className="mt-3 flex flex-wrap gap-2">
@@ -114,8 +118,12 @@ export function SettingsPage() {
                     on ? 'bg-ember text-white' : 'bg-paper-deep text-ink-soft'
                   }`}
                 >
-                  <span aria-hidden>{holiday.emoji}</span>
+                  <span aria-hidden>{holiday.motif}</span>
                   {holiday.title}
+                  {/* the days it actually appears: a bare wall mid-month is not a bug */}
+                  <span className={`font-bold ${on ? 'text-white/70' : 'text-ink-faint'}`}>
+                    {dressingWindowLabel(holiday, year)}
+                  </span>
                 </button>
               )
             })}

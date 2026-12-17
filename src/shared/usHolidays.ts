@@ -15,7 +15,7 @@ export interface UsHoliday {
 }
 
 /** The `n`th `weekday` (1 = Monday … 7 = Sunday) of a month. */
-function nthWeekday(year: number, month: number, weekday: number, n: number): DateTime {
+export function nthWeekdayOfMonth(year: number, month: number, weekday: number, n: number): DateTime {
   const first = DateTime.fromObject({ year, month, day: 1 })
   const offset = (weekday - first.weekday + 7) % 7
   return first.plus({ days: offset + (n - 1) * 7 })
@@ -35,15 +35,15 @@ const fixed = (year: number, month: number, day: number): DateTime =>
 export function usHolidays(year: number): UsHoliday[] {
   const days: Array<[DateTime, string]> = [
     [fixed(year, 1, 1), "New Year's Day"],
-    [nthWeekday(year, 1, 1, 3), 'Martin Luther King Jr. Day'],
-    [nthWeekday(year, 2, 1, 3), "Presidents' Day"],
+    [nthWeekdayOfMonth(year, 1, 1, 3), 'Martin Luther King Jr. Day'],
+    [nthWeekdayOfMonth(year, 2, 1, 3), "Presidents' Day"],
     [lastWeekday(year, 5, 1), 'Memorial Day'],
     [fixed(year, 6, 19), 'Juneteenth'],
     [fixed(year, 7, 4), 'Independence Day'],
-    [nthWeekday(year, 9, 1, 1), 'Labor Day'],
-    [nthWeekday(year, 10, 1, 2), 'Indigenous Peoples’ Day'],
+    [nthWeekdayOfMonth(year, 9, 1, 1), 'Labor Day'],
+    [nthWeekdayOfMonth(year, 10, 1, 2), 'Indigenous Peoples’ Day'],
     [fixed(year, 11, 11), 'Veterans Day'],
-    [nthWeekday(year, 11, 4, 4), 'Thanksgiving'],
+    [nthWeekdayOfMonth(year, 11, 4, 4), 'Thanksgiving'],
     [fixed(year, 12, 25), 'Christmas Day']
   ]
   return days
