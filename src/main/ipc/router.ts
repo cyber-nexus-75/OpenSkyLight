@@ -283,6 +283,10 @@ export function buildChannelTable(services: Services, version: string): ChannelT
   }))
   handle('app:installUpdate', null, () => services.updater.installNow())
   handle('app:checkForUpdates', null, () => services.updater.checkNow())
+  handle('app:copyText', s.copyTextSchema, (req) => {
+    clipboard.writeText(req.text)
+  })
+  handle('app:readClipboard', null, () => ({ text: clipboard.readText() }))
 
   handle('settings:getAll', null, () => services.settings.getAll())
   handle('settings:set', s.settingsPatchSchema, (req) => {

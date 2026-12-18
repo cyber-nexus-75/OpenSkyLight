@@ -109,8 +109,21 @@ export const dialog = {
   }
 }
 
+/**
+ * Server mode has no OS clipboard of its own to write: the page that asked is a
+ * browser, and its own clipboard is the real one (the renderer routes copy and
+ * paste there when it installed the web bridge). Keeping the last value makes a
+ * pasted-in value round-trip for a client that has no clipboard permission.
+ */
+let lastClipboardText = ''
+
 export const clipboard = {
-  writeText(_text: string): void {}
+  writeText(text: string): void {
+    lastClipboardText = text
+  },
+  readText(): string {
+    return lastClipboardText
+  }
 }
 
 export const shell = {

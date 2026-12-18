@@ -21,7 +21,11 @@ export const COMPANION_REFUSED: ReadonlySet<IpcChannel> = new Set<IpcChannel>([
   'backup:exportToFile',
   'backup:restoreFromFile',
   // replaces the wall's own AppImage; that happens at the wall or overnight
-  'app:installUpdate'
+  'app:installUpdate',
+  // the wall's clipboard is the wall's: a phone already has its own, and one
+  // that could read this one would be able to read whatever was pasted there
+  'app:copyText',
+  'app:readClipboard'
 ])
 
 /**

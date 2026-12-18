@@ -46,6 +46,11 @@ export function installWebBridge(): void {
     for (const cb of listeners.get(msg.channel) ?? []) cb(payload)
   }
 
+  // A page that had to install this bridge is a browser talking to a server,
+  // not the kiosk's own window: its clipboard is the browser's, so copy and
+  // paste must not be routed to the server's (see lib/clipboard.ts).
+  window.oslTransport = 'web'
+
   window.osl = {
     async invoke(channel, payload) {
       if (!ALLOWED_CHANNEL_PREFIXES.some((p) => channel.startsWith(p))) {

@@ -515,6 +515,8 @@ export const scanIdSchema = z.object({ scanId: id })
 
 export const openFrysSchema = z.object({ query: z.string().trim().max(200).optional() })
 export const copyListSchema = z.object({ format: z.enum(['text', 'csv']) })
+/** upper bound matches the receipt scan payload: a pasted flyer is still text */
+export const copyTextSchema = z.object({ text: z.string().max(20_000_000) })
 
 export const citySearchSchema = z.object({ query: z.string().trim().min(2).max(80) })
 

@@ -154,7 +154,9 @@ which seeds demo data through the app's real IPC layer — so they stay honest.
   ranges supported), the display power-save blocker is released so the OS can
   power the panel down, and a tap wakes it for five minutes
 - Launch-on-startup toggle, single-instance lock, crash auto-relaunch
-- Built-in on-screen keyboard (no reliance on the Windows touch keyboard)
+- Built-in on-screen keyboard (no reliance on the Windows touch keyboard), with
+  **Copy** and **Paste** keys: a webhook URL, a CalDAV password or an API key
+  pasted on the wall goes in one tap instead of being typed out on glass
 - Warm "paper planner" visual design (Fraunces + Nunito, linen + ember palette)
 - **Dark mode that follows the sun**: by default the display switches to a warm
   dark palette at sunset and back at sunrise — sun times computed locally from
@@ -255,6 +257,14 @@ mobile/web access.
 Installed apps check GitHub Releases every 6 hours (and shortly after boot).
 Updates download in the background, show a "Restart now" pill on the display,
 and install themselves silently at 03:30 if nobody taps it.
+
+Each step is written to the journal as `[updater] …` (check result, download,
+the 03:30 it is waiting for, install), so a wall that did not update can be
+asked why:
+
+```bash
+journalctl --user -u openskylight-kiosk.service | grep '\[updater\]'
+```
 
 To ship a release:
 
