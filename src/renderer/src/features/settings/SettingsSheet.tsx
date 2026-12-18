@@ -1123,6 +1123,28 @@ function ChoresTab() {
         open={editingChore !== null}
         onClose={() => setEditingChore(null)}
         title={editingChore === 'new' ? 'Add chore' : 'Edit chore'}
+        footer={
+          <>
+            {editingChore !== 'new' && editingChore && (
+              <BigButton
+                variant="danger"
+                onClick={() => {
+                  choreMutations.remove.mutate({ id: editingChore.id })
+                  setEditingChore(null)
+                }}
+              >
+                Delete
+              </BigButton>
+            )}
+            <div className="flex-1" />
+            <BigButton variant="ghost" onClick={() => setEditingChore(null)}>
+              Cancel
+            </BigButton>
+            <BigButton onClick={saveChore} disabled={!choreTitle.trim() || (!choreGrabs && !chorePerson)}>
+              Save
+            </BigButton>
+          </>
+        }
       >
         <div className="flex flex-col gap-4">
           <div>
@@ -1304,26 +1326,6 @@ function ChoresTab() {
               </div>
             </div>
           )}
-          <div className="mt-1 flex gap-3">
-            {editingChore !== 'new' && editingChore && (
-              <BigButton
-                variant="danger"
-                onClick={() => {
-                  choreMutations.remove.mutate({ id: editingChore.id })
-                  setEditingChore(null)
-                }}
-              >
-                Delete
-              </BigButton>
-            )}
-            <div className="flex-1" />
-            <BigButton variant="ghost" onClick={() => setEditingChore(null)}>
-              Cancel
-            </BigButton>
-            <BigButton onClick={saveChore} disabled={!choreTitle.trim() || (!choreGrabs && !chorePerson)}>
-              Save
-            </BigButton>
-          </div>
         </div>
       </Dialog>
 
@@ -1331,23 +1333,8 @@ function ChoresTab() {
         open={editingReward !== null}
         onClose={() => setEditingReward(null)}
         title={editingReward === 'new' ? 'Add reward' : 'Edit reward'}
-      >
-        <div className="flex flex-col gap-4">
-          <div>
-            <FieldLabel>Reward</FieldLabel>
-            <OskInput value={rewardTitle} onChange={setRewardTitle} placeholder="e.g. Movie night pick" autoFocus={editingReward === 'new'} />
-          </div>
-          <EmojiField
-            label="Picture — for the ones who read with their eyes"
-            value={rewardIcon}
-            onChange={setRewardIcon}
-            choices={REWARD_EMOJI}
-          />
-          <div>
-            <FieldLabel>Cost in stars</FieldLabel>
-            <Stepper value={rewardCost} onChange={setRewardCost} min={1} max={999} />
-          </div>
-          <div className="mt-1 flex gap-3">
+        footer={
+          <>
             {editingReward !== 'new' && editingReward && (
               <BigButton
                 variant="danger"
@@ -1366,6 +1353,23 @@ function ChoresTab() {
             <BigButton onClick={saveReward} disabled={!rewardTitle.trim()}>
               Save
             </BigButton>
+          </>
+        }
+      >
+        <div className="flex flex-col gap-4">
+          <div>
+            <FieldLabel>Reward</FieldLabel>
+            <OskInput value={rewardTitle} onChange={setRewardTitle} placeholder="e.g. Movie night pick" autoFocus={editingReward === 'new'} />
+          </div>
+          <EmojiField
+            label="Picture — for the ones who read with their eyes"
+            value={rewardIcon}
+            onChange={setRewardIcon}
+            choices={REWARD_EMOJI}
+          />
+          <div>
+            <FieldLabel>Cost in stars</FieldLabel>
+            <Stepper value={rewardCost} onChange={setRewardCost} min={1} max={999} />
           </div>
         </div>
       </Dialog>

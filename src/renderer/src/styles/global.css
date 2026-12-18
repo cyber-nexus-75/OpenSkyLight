@@ -123,6 +123,22 @@ body::before {
   }
 }
 
+/* a star from a checked-off chore: up a little, then down and away */
+@keyframes star-fall {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0) rotate(0deg) scale(0.6);
+  }
+  20% {
+    opacity: 1;
+    transform: translate(calc(var(--dx) * 0.25), -18px) rotate(calc(var(--rot) * 0.2)) scale(1.15);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--dx), var(--dy)) rotate(var(--rot)) scale(0.85);
+  }
+}
+
 /* fill-mode "backwards", never "both": a retained transform would make these
    elements the containing block for fixed-position children (dialogs, OSK) */
 @utility animate-rise {
@@ -136,6 +152,11 @@ body::before {
 }
 @utility animate-pop {
   animation: pop 0.18s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+/* "forwards" (not "both"): the star keeps its end state until the store drops
+   it, but never holds a transform before its delay has elapsed */
+@utility animate-star-fall {
+  animation: star-fall 1.35s cubic-bezier(0.3, 0.8, 0.4, 1) forwards;
 }
 
 /* on-screen keyboard theme */

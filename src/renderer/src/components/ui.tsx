@@ -187,12 +187,16 @@ export function Dialog({
   open,
   onClose,
   children,
-  title
+  title,
+  footer
 }: {
   open: boolean
   onClose: () => void
   children: ReactNode
   title?: string
+  /** Actions that must stay reachable however tall the body gets — the chore
+   * editor is taller than the wall's screen, and Save sat below the fold. */
+  footer?: ReactNode
 }) {
   // shift above the on-screen keyboard while an input inside is focused
   const oskOpen = useOsk((s) => s.target !== null)
@@ -206,12 +210,17 @@ export function Dialog({
     <div className={`fixed inset-0 z-50 flex justify-center p-6 ${oskOpen ? 'items-start pt-4' : 'items-center'}`}>
       <div className="animate-fade-in absolute inset-0 bg-ink/35 backdrop-blur-[3px]" onClick={onClose} />
       <div
-        className={`animate-pop relative w-full max-w-md overflow-y-auto rounded-3xl bg-card p-6 shadow-float ${
+        className={`animate-pop relative flex w-full max-w-md flex-col overflow-hidden rounded-3xl bg-card shadow-float ${
           oskOpen ? 'max-h-[52vh]' : 'max-h-[90vh]'
         }`}
       >
-        {title && <h3 className="font-display mb-4 text-2xl font-semibold">{title}</h3>}
-        {children}
+        <div className="min-h-0 flex-1 overflow-y-auto p-6">
+          {title && <h3 className="font-display mb-4 text-2xl font-semibold">{title}</h3>}
+          {children}
+        </div>
+        {footer && (
+          <div className="flex shrink-0 items-center gap-3 border-t border-line/60 bg-card px-6 py-4">{footer}</div>
+        )}
       </div>
     </div>
   )

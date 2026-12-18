@@ -256,7 +256,26 @@ export function RewardsView() {
         </section>
       </div>
 
-      <Dialog open={editing !== null} onClose={() => setEditing(null)} title={editing === 'new' ? 'New reward' : 'Edit reward'}>
+      <Dialog
+        open={editing !== null}
+        onClose={() => setEditing(null)}
+        title={editing === 'new' ? 'New reward' : 'Edit reward'}
+        footer={
+          <>
+            <BigButton onClick={save} disabled={!title.trim()}>
+              Save
+            </BigButton>
+            {editing && editing !== 'new' && (
+              <BigButton
+                variant="danger"
+                onClick={() => mutations.remove.mutate({ id: editing.id }, { onSuccess: () => setEditing(null) })}
+              >
+                Delete
+              </BigButton>
+            )}
+          </>
+        }
+      >
         <div className="flex flex-col gap-4">
           <div>
             <FieldLabel>What</FieldLabel>
@@ -293,19 +312,6 @@ export function RewardsView() {
                 </button>
               ))}
             </div>
-          </div>
-          <div className="flex items-center gap-3">
-            <BigButton onClick={save} disabled={!title.trim()}>
-              Save
-            </BigButton>
-            {editing && editing !== 'new' && (
-              <BigButton
-                variant="danger"
-                onClick={() => mutations.remove.mutate({ id: editing.id }, { onSuccess: () => setEditing(null) })}
-              >
-                Delete
-              </BigButton>
-            )}
           </div>
         </div>
       </Dialog>

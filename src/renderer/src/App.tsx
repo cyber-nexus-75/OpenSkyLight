@@ -6,6 +6,7 @@ import { isCalendarView } from '@shared/views'
 import { HomeView } from './features/home/HomeView'
 import { Header, Fab } from './features/shell/Header'
 import { Toasts } from './features/shell/Toasts'
+import { StarShower } from './components/StarShower'
 import { UpdateBanner } from './features/shell/UpdateBanner'
 import { WeekView } from './features/calendar/WeekView'
 import { DayView } from './features/calendar/DayView'
@@ -66,6 +67,7 @@ export default function App() {
       <SettingsSheet />
       <OskTray />
       <Toasts />
+      <StarShower />
       <UpdateBanner />
       <KioskOverlays />
     </div>
