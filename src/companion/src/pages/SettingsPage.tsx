@@ -15,6 +15,7 @@ import {
   UnifiCard,
   WebdavCard
 } from './settings/Integrations'
+import { HomeScreenCard } from './settings/HomeScreen'
 
 /**
  * The kiosk's settings, from the sofa.
@@ -125,6 +126,8 @@ export function SettingsPage() {
           </div>
         </div>
       </Card>
+
+      <HomeScreenCard />
 
       <Card>
         <SectionLabel>Quiet hours</SectionLabel>

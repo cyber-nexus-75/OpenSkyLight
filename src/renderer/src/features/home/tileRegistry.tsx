@@ -1,5 +1,6 @@
 import type { ComponentType } from 'react'
 import type { CalendarViewKind, HomeTileType } from '@shared/types'
+import { TILE_CATALOG } from '@shared/home'
 import {
   BirdNetTile,
   CameraTile,
@@ -32,115 +33,27 @@ export interface TileMeta {
   navTarget?: CalendarViewKind
 }
 
+/** The words come from `TILE_CATALOG`, the drawing from here: the phone's
+ * editor shows the same labels without a renderer to import. */
 export const TILE_REGISTRY: Record<HomeTileType, TileMeta> = {
-  todayEvents: {
-    label: "Today's events",
-    description: 'Everything on the calendar today',
-    component: TodayEventsTile,
-    navTarget: 'day'
-  },
-  weekAgenda: {
-    label: 'This week',
-    description: 'A compact 7-day agenda',
-    component: WeekAgendaTile,
-    navTarget: 'agenda'
-  },
-  weather: {
-    label: 'Weather',
-    description: 'Current conditions and forecast',
-    component: WeatherTile
-  },
-  choresProgress: {
-    label: 'Chores progress',
-    description: "Each person's chores for today",
-    component: ChoresProgressTile,
-    navTarget: 'chores'
-  },
-  starBalances: {
-    label: 'Star balances',
-    description: 'Stars earned by each child',
-    component: StarBalancesTile,
-    navTarget: 'chores'
-  },
-  list: {
-    label: 'List',
-    description: 'Unchecked items from a list you pick',
-    component: ListTile,
-    navTarget: 'lists'
-  },
-  meals: {
-    label: 'Meals today',
-    description: "Today's meal plan",
-    component: MealsTile,
-    navTarget: 'week'
-  },
-  clock: {
-    label: 'Clock',
-    description: 'Time and date',
-    component: ClockTile
-  },
-  photo: {
-    label: 'Photo',
-    description: 'Cycling photos from your screensaver folder',
-    component: PhotoTile
-  },
-  news: {
-    label: 'News headlines',
-    description: 'Top stories from a news feed you pick',
-    component: NewsTile
-  },
-  camera: {
-    label: 'Camera',
-    description: 'Live view from an IP camera (RTSP)',
-    component: CameraTile
-  },
-  birdnet: {
-    label: 'Birds',
-    description: 'Recent detections from your BirdNET-Go',
-    component: BirdNetTile
-  },
-  timer: {
-    label: 'Timers',
-    description: 'Countdown timers — set by tap or voice',
-    component: TimerTile
-  },
-  birthdays: {
-    label: 'Birthdays',
-    description: 'Upcoming birthdays with countdowns',
-    component: BirthdaysTile
-  },
-  wallnote: {
-    label: 'Note',
-    description: 'A shared family whiteboard — editable here and from the phone',
-    component: WallNoteTile
-  },
-  whiteboard: {
-    label: 'Whiteboard',
-    description: 'A drawing surface — colours, three pen sizes, eraser, undo',
-    component: WhiteboardTile
-  },
-  rewards: {
-    label: 'Rewards',
-    description: 'The rewards stars buy, cheapest first',
-    component: RewardsTile,
-    navTarget: 'rewards'
-  },
-  groceries: {
-    label: 'Groceries',
-    description: 'What is on the shopping list',
-    component: GroceriesTile,
-    navTarget: 'groceries'
-  },
-  tasks: {
-    label: 'Chores left today',
-    description: 'Every chore still open today, across the family',
-    component: TasksTile,
-    navTarget: 'tasks'
-  },
-  reminders: {
-    label: 'Reminders',
-    description: 'What is coming up — and a nudge when it is time',
-    component: RemindersTile,
-    navTarget: 'reminders'
-  }
+  todayEvents: { ...TILE_CATALOG.todayEvents, component: TodayEventsTile, navTarget: 'day' },
+  weekAgenda: { ...TILE_CATALOG.weekAgenda, component: WeekAgendaTile, navTarget: 'agenda' },
+  weather: { ...TILE_CATALOG.weather, component: WeatherTile },
+  choresProgress: { ...TILE_CATALOG.choresProgress, component: ChoresProgressTile, navTarget: 'chores' },
+  starBalances: { ...TILE_CATALOG.starBalances, component: StarBalancesTile, navTarget: 'chores' },
+  list: { ...TILE_CATALOG.list, component: ListTile, navTarget: 'lists' },
+  meals: { ...TILE_CATALOG.meals, component: MealsTile, navTarget: 'week' },
+  clock: { ...TILE_CATALOG.clock, component: ClockTile },
+  photo: { ...TILE_CATALOG.photo, component: PhotoTile },
+  news: { ...TILE_CATALOG.news, component: NewsTile },
+  camera: { ...TILE_CATALOG.camera, component: CameraTile },
+  birdnet: { ...TILE_CATALOG.birdnet, component: BirdNetTile },
+  timer: { ...TILE_CATALOG.timer, component: TimerTile },
+  birthdays: { ...TILE_CATALOG.birthdays, component: BirthdaysTile },
+  wallnote: { ...TILE_CATALOG.wallnote, component: WallNoteTile },
+  whiteboard: { ...TILE_CATALOG.whiteboard, component: WhiteboardTile },
+  rewards: { ...TILE_CATALOG.rewards, component: RewardsTile, navTarget: 'rewards' },
+  groceries: { ...TILE_CATALOG.groceries, component: GroceriesTile, navTarget: 'groceries' },
+  tasks: { ...TILE_CATALOG.tasks, component: TasksTile, navTarget: 'tasks' },
+  reminders: { ...TILE_CATALOG.reminders, component: RemindersTile, navTarget: 'reminders' }
 }

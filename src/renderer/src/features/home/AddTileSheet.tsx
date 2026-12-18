@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { HomeTile, HomeTileType } from '@shared/types'
-import { findFreeSpot, TILE_SPECS } from '@shared/home'
+import { placeTile, TILE_SPECS } from '@shared/home'
 import { PRESET_FEEDS } from '@shared/rss'
 import { uuidv7 } from '@shared/uuid'
 import { ipcInvoke } from '../../api/client'
@@ -32,23 +32,12 @@ export function AddTileSheet({
   const [picker, setPicker] = useState<PickerStep>(null)
 
   const place = (type: HomeTileType, config?: HomeTile['config']): void => {
-    const spec = TILE_SPECS[type]
-    const spot =
-      findFreeSpot(layout, spec.defaultW, spec.defaultH) ?? findFreeSpot(layout, spec.minW, spec.minH)
-    if (!spot) {
+    const next = placeTile(layout, type, uuidv7(), config)
+    if (!next) {
       pushToast('No room on the grid — remove or shrink a tile first')
       return
     }
-    const fitsDefault = findFreeSpot(layout, spec.defaultW, spec.defaultH) !== null
-    onAdd({
-      id: uuidv7(),
-      type,
-      x: spot.x,
-      y: spot.y,
-      w: fitsDefault ? spec.defaultW : spec.minW,
-      h: fitsDefault ? spec.defaultH : spec.minH,
-      ...(config ? { config } : {})
-    })
+    onAdd(next[next.length - 1])
     setPicker(null)
     onClose()
   }
