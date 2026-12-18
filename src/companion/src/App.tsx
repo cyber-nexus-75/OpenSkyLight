@@ -9,18 +9,8 @@ import { GroceriesPage } from './pages/GroceriesPage'
 import { MessagesPage } from './pages/MessagesPage'
 import { SettingsPage } from './pages/SettingsPage'
 import { PairScreen } from './pages/PairScreen'
+import { TABS, type TabId } from '@shared/companionTabs'
 
-type TabId = 'lists' | 'meals' | 'chores' | 'calendar' | 'groceries' | 'messages' | 'settings'
-
-const TABS: { id: TabId; label: string; icon: string }[] = [
-  { id: 'lists', label: 'Lists', icon: '✓' },
-  { id: 'meals', label: 'Meals', icon: '🍽' },
-  { id: 'chores', label: 'Chores', icon: '★' },
-  { id: 'calendar', label: 'Calendar', icon: '\u25a4' },
-  { id: 'groceries', label: 'Groceries', icon: '\U0001F6D2' },
-  { id: 'messages', label: 'Message', icon: '\U0001F4AC' },
-  { id: 'settings', label: 'Settings', icon: '\u2699' }
-]
 
 export default function App() {
   const [paired, setPaired] = useState(() => getToken() !== null)
@@ -61,12 +51,17 @@ export default function App() {
             key={t.id}
             type="button"
             onClick={() => setTab(t.id)}
-            className={`pressable flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 text-xs font-extrabold ${
+            aria-current={tab === t.id ? 'page' : undefined}
+            className={`pressable flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-0.5 font-extrabold ${
               tab === t.id ? 'text-ember' : 'text-ink-faint'
             }`}
           >
-            <span className="text-lg leading-none">{t.icon}</span>
-            {t.label}
+            <span aria-hidden className="text-lg leading-none">
+              {t.icon}
+            </span>
+            <span className="w-full truncate text-center text-[11px] leading-none whitespace-nowrap">
+              {t.label}
+            </span>
           </button>
         ))}
       </nav>
