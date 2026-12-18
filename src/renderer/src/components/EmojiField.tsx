@@ -24,7 +24,9 @@ export function EmojiField({
   return (
     <div>
       <FieldLabel>{label}</FieldLabel>
-      <div className="flex flex-wrap gap-2">
+      {/* capped: thirty-two pictures at finger size would push a dialog's own
+          actions off the wall's screen */}
+      <div className="flex max-h-44 flex-wrap gap-2 overflow-y-auto pr-1">
         {choices.map((choice) => {
           const on = value === choice.emoji
           return (

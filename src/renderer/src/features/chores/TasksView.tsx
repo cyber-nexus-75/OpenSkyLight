@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type MouseEvent } from 'react'
 import { DateTime } from 'luxon'
 import type { PersonDto, TaskItemDto } from '@shared/types'
 import { useChoreMutations, useChoresTasks, usePeople } from '../../api/hooks'
@@ -7,6 +7,8 @@ import { isToday, textOn } from '../../lib/format'
 import { Avatar } from '../../components/Avatar'
 import { CheckIcon } from '../../components/icons'
 import { OskInput } from '../../components/Osk'
+import { burstFromElement, starsForChore } from '../../components/StarShower'
+import { ChoreCelebration, useChoreCelebrations } from './Celebration'
 
 function TaskRow({
   task,
@@ -29,14 +31,18 @@ function TaskRow({
 }) {
   const mutations = useChoreMutations()
   const color = person?.color ?? '#8E4EC6'
-  const toggle = (): void => {
+  const toggle = (event: MouseEvent<HTMLButtonElement>): void => {
     if (!canCheck || !task.dueToday) return
     if (task.upForGrabs && !task.completedToday) {
       setChooserFor(chooserFor === task.choreId ? null : task.choreId)
       return
     }
-    if (task.completedToday) mutations.uncomplete.mutate({ choreId: task.choreId, date })
-    else mutations.complete.mutate({ choreId: task.choreId, date, personId: person?.id })
+    if (task.completedToday) {
+      mutations.uncomplete.mutate({ choreId: task.choreId, date })
+      return
+    }
+    burstFromElement(event.currentTarget, starsForChore(task.starsValue))
+    mutations.complete.mutate({ choreId: task.choreId, date, personId: person?.id })
   }
   const claiming = chooserFor === task.choreId
   return (
@@ -93,7 +99,8 @@ function TaskRow({
               key={p.id}
               type="button"
               aria-label={`Claim for ${p.name}`}
-              onClick={() => {
+              onClick={(event) => {
+                burstFromElement(event.currentTarget, starsForChore(task.starsValue))
                 mutations.complete.mutate({ choreId: task.choreId, date, personId: p.id })
                 setChooserFor(null)
               }}
@@ -132,6 +139,10 @@ export function TasksView() {
   }
   const columns = people.filter((p) => byPerson.has(p.id))
   const empty = visible.length === 0
+  const celebration = useChoreCelebrations(
+    tasks.filter((t) => t.dueToday).map((t) => ({ choreId: t.choreId, routine: t.routine, completed: t.completedToday })),
+    isToday(focusedDate)
+  )
 
   return (
     <div className="flex h-full flex-col px-6 pb-6">
@@ -202,6 +213,8 @@ export function TasksView() {
           ))}
         </div>
       )}
+
+      <ChoreCelebration celebration={celebration} />
     </div>
   )
 }

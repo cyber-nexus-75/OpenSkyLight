@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type MouseEvent } from 'react'
 import { DateTime } from 'luxon'
 import type { DayChoreDto, PersonDto, StreakDto } from '@shared/types'
 import { partOfDay, type DayPart } from '@shared/daypart'
@@ -9,6 +9,8 @@ import { Avatar } from '../../components/Avatar'
 import { CheckIcon, CloudSunIcon, MoonIcon, SunIcon } from '../../components/icons'
 import { BigButton, SegmentedControl } from '../../components/ui'
 import { useToasts } from '../../stores/toastStore'
+import { burstFromElement, starsForChore } from '../../components/StarShower'
+import { ChoreCelebration, useChoreCelebrations } from './Celebration'
 
 function StarBadge({ count }: { count: number }) {
   return (
@@ -55,14 +57,18 @@ function ChoreRow({
 }) {
   const mutations = useChoreMutations()
   const color = person?.color ?? '#8E4EC6'
-  const toggle = (): void => {
+  const toggle = (event: MouseEvent<HTMLButtonElement>): void => {
     if (!canCheck) return
     if (chore.upForGrabs && !chore.completed) {
       setChooserFor(chooserFor === chore.choreId ? null : chore.choreId)
       return
     }
-    if (chore.completed) mutations.uncomplete.mutate({ choreId: chore.choreId, date })
-    else mutations.complete.mutate({ choreId: chore.choreId, date, personId: person?.id })
+    if (chore.completed) {
+      mutations.uncomplete.mutate({ choreId: chore.choreId, date })
+      return
+    }
+    burstFromElement(event.currentTarget, starsForChore(chore.starsValue))
+    mutations.complete.mutate({ choreId: chore.choreId, date, personId: person?.id })
   }
   const claiming = chooserFor === chore.choreId
   return (
@@ -110,7 +116,8 @@ function ChoreRow({
               key={p.id}
               type="button"
               aria-label={`Claim for ${p.name}`}
-              onClick={() => {
+              onClick={(event) => {
+                burstFromElement(event.currentTarget, starsForChore(chore.starsValue))
                 mutations.complete.mutate({ choreId: chore.choreId, date, personId: p.id })
                 setChooserFor(null)
               }}
@@ -227,6 +234,10 @@ export function ChoresView() {
   // checking off chores for other days is allowed only for today and the past
   const canCheck = focusedDate <= DateTime.now().setZone(ZONE).toISODate()!
   const onlyPart = mode === 'current' && isToday(focusedDate) ? partOfDay(DateTime.now().setZone(ZONE)) : null
+  const celebration = useChoreCelebrations(
+    chores.map((c) => ({ choreId: c.choreId, routine: c.routine, completed: c.completed })),
+    isToday(focusedDate)
+  )
 
   // a streak that just crossed a milestone gets one cheer, not one per render
   useEffect(() => {
@@ -319,6 +330,7 @@ export function ChoresView() {
         </div>
       )}
 
+      <ChoreCelebration celebration={celebration} />
     </div>
   )
 }

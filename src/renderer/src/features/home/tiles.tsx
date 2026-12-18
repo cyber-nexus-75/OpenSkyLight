@@ -1,13 +1,14 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type MouseEvent } from 'react'
 import { DateTime } from 'luxon'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import mpegts from 'mpegts.js'
-import type { HomeTile } from '@shared/types'
+import type { DayChoreDto, HomeTile } from '@shared/types'
 import { presetById } from '@shared/rss'
 import { agendaRange, dayRange, eachDay } from '@shared/dates'
 import { ipcInvoke } from '../../api/client'
 import {
   useBalances,
+  useChoreMutations,
   useChoresDay,
   useChoresTasks,
   useGroceries,
@@ -31,10 +32,12 @@ import { startAlarm, stopAlarm } from '../../lib/alarm'
 import { weatherIcon } from '../weather/WeatherHeader'
 import { SLOT_META } from '../meals/Meals'
 import { ZONE } from '../../stores/uiStore'
-import { formatTime, local } from '../../lib/format'
+import { formatTime, local, textOn } from '../../lib/format'
 import { Avatar } from '../../components/Avatar'
 import { occurrenceColor } from '../../lib/colors'
 import { CheckIcon } from '../../components/icons'
+import { burstFromElement, starsForChore } from '../../components/StarShower'
+import { ChoreCelebration, useChoreCelebrations } from '../chores/Celebration'
 
 export interface TileProps {
   tile: HomeTile
@@ -169,63 +172,124 @@ export function WeatherTile({ tile, compact }: TileProps) {
   )
 }
 
+function HomeChoreRow({
+  chore,
+  date,
+  color,
+  compact
+}: {
+  chore: DayChoreDto
+  date: string
+  color: string
+  compact: boolean
+}) {
+  const mutations = useChoreMutations()
+  const tick = (event: MouseEvent<HTMLButtonElement>): void => {
+    // the tile itself is a button that navigates to the Chores screen: a tick
+    // must not also open that screen
+    event.stopPropagation()
+    // an up-for-grabs chore needs a name before it can be checked off, and a
+    // tile has no room to ask — that one is claimed on the Chores screen
+    if (chore.upForGrabs) return
+    if (chore.completed) {
+      mutations.uncomplete.mutate({ choreId: chore.choreId, date })
+      return
+    }
+    burstFromElement(event.currentTarget, starsForChore(chore.starsValue))
+    mutations.complete.mutate({ choreId: chore.choreId, date, personId: chore.personId ?? undefined })
+  }
+  return (
+    <button
+      type="button"
+      onClick={tick}
+      disabled={chore.upForGrabs}
+      aria-label={`${chore.completed ? 'Uncheck' : 'Check off'} ${chore.title}`}
+      className="pressable flex w-full items-center gap-1.5 rounded-lg px-1 py-0.5 text-left disabled:opacity-70"
+    >
+      <span
+        className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2"
+        style={{ borderColor: color, backgroundColor: chore.completed ? color : 'transparent' }}
+      >
+        {chore.completed && <CheckIcon size={12} className="animate-pop" style={{ color: textOn(color) }} />}
+      </span>
+      {chore.icon && (
+        <span aria-hidden className="shrink-0 text-sm leading-none">
+          {chore.icon}
+        </span>
+      )}
+      <span
+        className={`min-w-0 flex-1 truncate text-xs font-bold ${chore.completed ? 'text-ink-faint line-through' : ''}`}
+      >
+        {chore.title}
+      </span>
+      {!compact && chore.starsValue > 0 && (
+        <span className="shrink-0 text-[10px] font-extrabold text-ember-deep">★ {chore.starsValue}</span>
+      )}
+    </button>
+  )
+}
+
+/** The chores tile: what the Chores screen shows, and the same tick. */
 export function ChoresProgressTile({ compact }: TileProps) {
-  const { data: chores = [] } = useChoresDay(today())
+  const date = today()
+  const { data: chores = [] } = useChoresDay(date)
   const { data: people = [] } = usePeople()
+  const celebration = useChoreCelebrations(
+    chores.map((c) => ({ choreId: c.choreId, routine: c.routine, completed: c.completed })),
+    true
+  )
   const withChores = people.filter((p) => chores.some((c) => !c.upForGrabs && c.personId === p.id))
   const grabs = chores.filter((c) => c.upForGrabs)
-  const grabDone = grabs.filter((c) => c.completed).length
-  const grabPct = grabs.length === 0 ? 0 : Math.round((grabDone / grabs.length) * 100)
+  // a tile is a few inches of glass: show the first few, count the rest
+  const perPerson = compact ? 2 : 4
   return (
     <div className="flex h-full flex-col overflow-hidden">
       <TileTitle>Chores today</TileTitle>
       {withChores.length === 0 && grabs.length === 0 ? (
         <Placeholder>No chores today</Placeholder>
       ) : (
-        <div className="flex min-h-0 flex-1 flex-col justify-center gap-2 overflow-hidden">
-          {grabs.length > 0 && (
-            <div className="flex items-center gap-2">
-              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-paper-deep text-[10px] font-extrabold text-ink-soft">
-                ★
-              </span>
-              <span className="min-w-0 flex-1">
-                {!compact && <span className="block truncate text-xs font-bold">Up for grabs</span>}
-                <span className="block h-2.5 overflow-hidden rounded-full bg-paper-deep">
-                  <span
-                    className="block h-full rounded-full bg-[#8E4EC6] transition-all"
-                    style={{ width: `${grabPct}%` }}
-                  />
-                </span>
-              </span>
-              <span className="shrink-0 text-xs font-extrabold text-ink-soft">
-                {grabDone === grabs.length ? <CheckIcon size={16} className="text-[#46A758]" /> : `${grabDone}/${grabs.length}`}
-              </span>
-            </div>
-          )}
+        <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden">
           {withChores.map((p) => {
             const mine = chores.filter((c) => !c.upForGrabs && c.personId === p.id)
             const done = mine.filter((c) => c.completed).length
-            const pct = mine.length === 0 ? 0 : Math.round((done / mine.length) * 100)
+            const shown = mine.slice(0, perPerson)
             return (
-              <div key={p.id} className="flex items-center gap-2">
-                <Avatar person={p} className="h-7 w-7 shrink-0 rounded-full text-[10px]" />
-                <span className="min-w-0 flex-1">
-                  {!compact && <span className="block truncate text-xs font-bold">{p.name}</span>}
-                  <span className="block h-2.5 overflow-hidden rounded-full bg-paper-deep">
-                    <span
-                      className="block h-full rounded-full transition-all"
-                      style={{ width: `${pct}%`, backgroundColor: p.color }}
-                    />
+              <div key={p.id} className="flex flex-col gap-0.5">
+                <div className="flex items-center gap-1.5 px-1">
+                  <Avatar person={p} className="h-5 w-5 shrink-0 rounded-full text-[9px]" />
+                  <span className="min-w-0 flex-1 truncate text-xs font-extrabold">{p.name}</span>
+                  <span className="shrink-0 text-[10px] font-extrabold text-ink-soft">
+                    {done === mine.length ? (
+                      <CheckIcon size={13} className="text-[#46A758]" />
+                    ) : (
+                      `${done}/${mine.length}`
+                    )}
                   </span>
-                </span>
-                <span className="shrink-0 text-xs font-extrabold text-ink-soft">
-                  {done === mine.length ? <CheckIcon size={16} className="text-[#46A758]" /> : `${done}/${mine.length}`}
-                </span>
+                </div>
+                {shown.map((c) => (
+                  <HomeChoreRow key={c.choreId} chore={c} date={date} color={p.color} compact={compact} />
+                ))}
+                {mine.length > shown.length && (
+                  <span className="px-1 text-[10px] font-bold text-ink-faint">
+                    +{mine.length - shown.length} more
+                  </span>
+                )}
               </div>
             )
           })}
+          {grabs.length > 0 && (
+            <div className="flex flex-col gap-0.5">
+              <div className="flex items-center gap-1.5 px-1 text-xs font-extrabold text-[#8E4EC6]">
+                Up for grabs
+              </div>
+              {grabs.slice(0, perPerson).map((c) => (
+                <HomeChoreRow key={c.choreId} chore={c} date={date} color="#8E4EC6" compact={compact} />
+              ))}
+            </div>
+          )}
         </div>
       )}
+      <ChoreCelebration celebration={celebration} />
     </div>
   )
 }

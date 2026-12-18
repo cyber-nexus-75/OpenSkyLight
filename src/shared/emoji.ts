@@ -28,6 +28,7 @@ export const CHORE_EMOJI: readonly EmojiChoice[] = [
   { emoji: '🧺', label: 'Laundry' },
   { emoji: '🚿', label: 'Shower' },
   { emoji: '🦷', label: 'Brush teeth' },
+  { emoji: '🪥', label: 'Toothbrush' },
   { emoji: '🐕', label: 'Feed the dog' },
   { emoji: '🐈', label: 'Feed the cat' },
   { emoji: '🪴', label: 'Water the plants' },
