@@ -67,12 +67,8 @@ which seeds demo data through the app's real IPC layer — so they stay honest.
   from a text file beside each photo (or typed in Settings), and subfolders as
   albums you can switch off one by one.
 - **Display options**: text size (small / medium / large, which scales every
-  view), holiday decorations — a scalloped garland above and below the screens
-  and a hat on every face, each for the few days around the holiday itself
-  (Halloween from Oct 24, the tree up for December and down by Jan 3, the turkey
-  following the fourth Thursday) and independent of which palette the wall is
-  wearing — and one-tap **US holidays** as a normal local calendar, computed
-  rather than downloaded.
+  view) and one-tap **US holidays** as a normal local calendar, computed rather
+  than downloaded.
 - **Themes** (Settings → Theme): the warm paper planner it ships with, a
   quieter sage, and five holiday palettes — Blossom for Valentine's, Fireworks
   for the long Fourth of July weekend, Spooky for October, Harvest for

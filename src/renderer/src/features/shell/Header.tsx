@@ -5,7 +5,6 @@ import { SegmentedControl, IconButton } from '../../components/ui'
 import { ChevronLeftIcon, ChevronRightIcon, GearIcon, PlusIcon } from '../../components/icons'
 import { WeatherButton } from '../weather/WeatherHeader'
 import { Avatar } from '../../components/Avatar'
-import { decorationsForDisplay } from '@shared/decorations'
 import { useNow } from '../../lib/useNow'
 import { VIEWS, viewHasPeriod, viewMovement } from '@shared/views'
 import type { CalendarViewKind } from '@shared/types'
@@ -49,10 +48,6 @@ export function Header() {
   const togglePerson = useUi((s) => s.togglePerson)
   const setSettingsOpen = useUi((s) => s.setSettingsOpen)
   const weekStartsOn = settings?.weekStartsOn ?? 0
-  // a hat for the holiday whose week it is, whatever palette the wall is wearing
-  const hat = settings
-    ? (decorationsForDisplay(settings.display, now.toISODate() ?? '1970-01-01')?.hat ?? null)
-    : null
   const timeFormat = settings?.timeFormat ?? '12h'
   return (
     // Two rows: the day, the weather, the period you are looking at and who is on
@@ -127,17 +122,7 @@ export function Header() {
                     hidden ? 'opacity-35 grayscale' : 'shadow-card'
                   }`}
                 >
-                  <span className="relative">
-                    <Avatar person={p} className="h-11 w-11 rounded-full text-sm" />
-                    {hat && (
-                      <span
-                        aria-hidden
-                        className="pointer-events-none absolute -top-2 -right-1 text-base leading-none"
-                      >
-                        {hat}
-                      </span>
-                    )}
-                  </span>
+                  <Avatar person={p} className="h-11 w-11 rounded-full text-sm" />
                 </button>
               )
             })}

@@ -1,7 +1,3 @@
-import { DEFAULT_HOLIDAYS, type HolidayId } from '../decorations'
-
-export type { HolidayId } from '../decorations'
-
 export type PersonRole = 'parent' | 'child'
 
 export interface PersonDto {
@@ -724,16 +720,9 @@ export interface AppSettings {
   countdowns: { leadDays: number | null }
   /** messages: read them out loud when they arrive, or leave that to a tap */
   messages: { speakOnArrival: boolean }
-  /**
-   * How big everything is, whether the holidays may dress the screens at all, and
-   * which ones are allowed to: a house with an Advent garland up in January does
-   * not want a heart garland in February. Which holiday is dressing the wall
-   * today is the calendar's answer, not this record's — see @shared/decorations.
-   */
+  /** How big everything is: one number scales every view. */
   display: {
     textScale: 'small' | 'medium' | 'large'
-    decorations: boolean
-    holidays: HolidayId[]
   }
   /** install updates automatically (checks every 6h, installs at 03:30) */
   updates: { auto: boolean }
@@ -774,11 +763,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   eventReminders: { enabled: false, minutesBefore: 30, chime: true },
   countdowns: { leadDays: 90 },
   messages: { speakOnArrival: false },
-  display: {
-    textScale: 'medium',
-    decorations: true,
-    holidays: DEFAULT_HOLIDAYS
-  },
+  display: { textScale: 'medium' },
   updates: { auto: true },
   weather: null,
   sleep: { enabled: false, start: '21:30', end: '06:30' },

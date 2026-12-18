@@ -193,13 +193,7 @@ export const settingsPatchSchema = z.object({
       palette: z.enum([...PALETTE_SETTINGS] as [PaletteSetting, ...PaletteSetting[]]).optional(),
       countdowns: z.object({ leadDays: z.number().int().min(0).max(365).nullable() }).optional(),
       messages: z.object({ speakOnArrival: z.boolean() }).optional(),
-      display: z
-        .object({
-          textScale: z.enum(['small', 'medium', 'large']),
-          decorations: z.boolean(),
-          holidays: z.array(z.enum(['blossom', 'fireworks', 'spooky', 'harvest', 'festive'])).max(5)
-        })
-        .optional(),
+      display: z.object({ textScale: z.enum(['small', 'medium', 'large']) }).optional(),
       updates: z.object({ auto: z.boolean() }).optional(),
       eventReminders: z
         .object({
