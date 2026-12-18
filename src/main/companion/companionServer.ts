@@ -6,6 +6,7 @@ import { companionChannelAllowed } from '@shared/ipc/companionChannels'
 import type { ReceiptScanResultDto } from '@shared/types'
 import type { SettingsService } from '../services/settingsService'
 import type { CompanionTokens } from './companionTokens'
+import { createPairCodes } from './pairCodes'
 import { pickLanAddresses } from './lanAddress'
 import { AppError } from '../services/errors'
 
@@ -61,6 +62,9 @@ export function createCompanionServer(deps: CompanionServerDeps) {
   let boundPortValue: number | null = null
   let lastError: string | null = null
   const authFails = new Map<string, { count: number; windowStart: number }>()
+  // the code store lives with the routes that spend it; a restart forgets it,
+  // which is the right lifetime for something good for five minutes
+  const pairCodes = createPairCodes()
 
   function rateLimited(ip: string): boolean {
     const now = Date.now()
@@ -131,6 +135,45 @@ export function createCompanionServer(deps: CompanionServerDeps) {
       req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')))
       req.on('error', () => resolve(null))
     })
+  }
+
+  /**
+   * Trade six digits from the wall's screen for a bearer token.
+   *
+   * The one route that takes a credential in the body rather than a header,
+   * because the caller has no token yet. Failures count against the same per-IP
+   * limiter as a wrong bearer token, so guessing is bounded by the code's life
+   * rather than by patience.
+   */
+  async function handlePair(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    const ip = req.socket.remoteAddress ?? 'unknown'
+    if (rateLimited(ip)) {
+      sendJson(res, 429, { ok: false, error: { code: 'RATE_LIMITED', message: 'Too many attempts — wait a minute' } })
+      return
+    }
+    const body = await readBody(req)
+    if (body === null) {
+      sendJson(res, 413, { ok: false, error: { code: 'TOO_LARGE', message: 'Request too large' } })
+      return
+    }
+    let code: unknown
+    try {
+      const parsed = JSON.parse(body || '{}') as { code?: unknown }
+      code = parsed.code
+    } catch {
+      sendJson(res, 400, { ok: false, error: { code: 'INVALID', message: 'Body must be JSON' } })
+      return
+    }
+    const verdict = pairCodes.take(code)
+    if (verdict !== 'paired') {
+      if (verdict === 'wrong') recordAuthFail(ip)
+      sendJson(res, 401, {
+        ok: false,
+        error: { code: 'BAD_CODE', message: 'That code is wrong or has expired — ask the display for a new one' }
+      })
+      return
+    }
+    sendJson(res, 200, { token: deps.tokens.issue() })
   }
 
   async function handleRpc(req: IncomingMessage, res: ServerResponse, channelRaw: string): Promise<void> {
@@ -213,6 +256,14 @@ export function createCompanionServer(deps: CompanionServerDeps) {
     const url = req.url ?? '/'
     if (url === '/api/health' && req.method === 'GET') {
       sendJson(res, 200, { app: 'openskylight', version: deps.version })
+      return
+    }
+    if (url.split('?')[0] === '/api/pair') {
+      if (req.method !== 'POST') {
+        sendJson(res, 405, { ok: false, error: { code: 'METHOD', message: 'POST only' } })
+        return
+      }
+      void handlePair(req, res)
       return
     }
     const rpcMatch = url.match(/^\/api\/rpc\/([^/?]+)$/)
@@ -456,11 +507,19 @@ export function createCompanionServer(deps: CompanionServerDeps) {
     return { url: `http://${best ?? 'localhost'}:${boundPortValue ?? port}/#t=${token}` }
   }
 
+  /** Mint a code for a computer to type; the URL is what it types it into. */
+  function issuePairCode(): { code: string; expiresAt: string; urls: string[] } {
+    const { port } = deps.settings.getAll().companion
+    const { code, expiresAt } = pairCodes.issue()
+    const base = boundPortValue ?? port
+    return { code, expiresAt, urls: pickLanAddresses().map((ip) => `http://${ip}:${base}/`) }
+  }
+
   function unpairAll(): void {
     deps.tokens.revokeAll()
   }
 
-  return { applySettings, getStatus, boundPort, issueToken, unpairAll, stop, shutdown: stop }
+  return { applySettings, getStatus, boundPort, issueToken, issuePairCode, unpairAll, stop, shutdown: stop }
 }
 
 export type CompanionServer = ReturnType<typeof createCompanionServer>

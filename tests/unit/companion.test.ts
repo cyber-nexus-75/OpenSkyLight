@@ -60,6 +60,111 @@ describe('companionTokens', () => {
   })
 })
 
+describe('pairing a computer with a code', () => {
+  it('trades six digits from the wall for a token that then works', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'osl-companion-'))
+    writeFileSync(join(root, 'index.html'), '<!doctype html>')
+    const settings = settingsStub({ enabled: true, port: 0 })
+    const tokens = createCompanionTokens(settings)
+    const dispatched: string[] = []
+    const srv = createCompanionServer({
+      settings,
+      tokens,
+      dispatch: async (channel) => {
+        dispatched.push(channel)
+        return { ok: true, data: [] }
+      },
+      version: '0.0.0-test',
+      staticRoot: root,
+      avatarBytes: () => null,
+      uploadPhoto: async () => undefined,
+      scanReceipt: async () => {
+        throw new Error('not used in these tests')
+      },
+      setAvatar: async () => undefined,
+      acceptDoorbellRing: () => 'invalid' as const,
+      verifyDoorbellToken: () => false,
+      onDoorbellRing: () => undefined
+    })
+    srv.applySettings()
+    for (let i = 0; i < 100 && !srv.getStatus().running; i++) await new Promise((r) => setTimeout(r, 10))
+    const base = `http://127.0.0.1:${Number(new URL(srv.issueToken().url).port)}`
+
+    const { code, urls } = srv.issuePairCode()
+    expect(code).toMatch(/^\d{6}$/)
+    expect(urls[0]).toMatch(/^http:\/\//)
+    expect(tokens.count()).toBe(1) // the QR token; a code is not a pairing yet
+
+    const wrong = await fetch(`${base}/api/pair`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code: code === '000000' ? '111111' : '000000' })
+    })
+    expect(wrong.status).toBe(401)
+
+    const paired = await fetch(`${base}/api/pair`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code })
+    })
+    expect(paired.status).toBe(200)
+    const { token } = (await paired.json()) as { token: string }
+    expect(tokens.verify(token)).toBe(true)
+
+    // the new token is a real one: it can call the allowlisted RPC surface
+    const rpc = await fetch(`${base}/api/rpc/people:list`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` }
+    })
+    expect(rpc.status).toBe(200)
+    expect(dispatched).toContain('people:list')
+
+    // and the code it came from is spent
+    const again = await fetch(`${base}/api/pair`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code })
+    })
+    expect(again.status).toBe(401)
+
+    srv.stop()
+    rmSync(root, { recursive: true, force: true })
+  })
+
+  it('refuses a GET, and a body that is not JSON', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'osl-companion-'))
+    writeFileSync(join(root, 'index.html'), '<!doctype html>')
+    const settings = settingsStub({ enabled: true, port: 0 })
+    const srv = createCompanionServer({
+      settings,
+      tokens: createCompanionTokens(settings),
+      dispatch: async () => ({ ok: true, data: null }),
+      version: '0.0.0-test',
+      staticRoot: root,
+      avatarBytes: () => null,
+      uploadPhoto: async () => undefined,
+      scanReceipt: async () => {
+        throw new Error('not used in these tests')
+      },
+      setAvatar: async () => undefined,
+      acceptDoorbellRing: () => 'invalid' as const,
+      verifyDoorbellToken: () => false,
+      onDoorbellRing: () => undefined
+    })
+    srv.applySettings()
+    for (let i = 0; i < 100 && !srv.getStatus().running; i++) await new Promise((r) => setTimeout(r, 10))
+    const base = `http://127.0.0.1:${Number(new URL(srv.issueToken().url).port)}`
+    srv.issuePairCode()
+
+    expect((await fetch(`${base}/api/pair`)).status).toBe(405)
+    const garbage = await fetch(`${base}/api/pair`, { method: 'POST', body: 'not json' })
+    expect(garbage.status).toBe(400)
+
+    srv.stop()
+    rmSync(root, { recursive: true, force: true })
+  })
+})
+
 describe('pickLanAddresses', () => {
   const iface = (
     address: string,

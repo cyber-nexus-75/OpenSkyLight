@@ -20,6 +20,9 @@ export const COMPANION_REFUSED: ReadonlySet<IpcChannel> = new Set<IpcChannel>([
   'screensaver:pickFolder',
   'backup:exportToFile',
   'backup:restoreFromFile',
+  // pairing a NEW device is minted at the wall: a code a phone could mint would
+  // let a paired phone add devices nobody standing at the display approved
+  'companion:pairCode',
   // replaces the wall's own AppImage; that happens at the wall or overnight
   'app:installUpdate',
   // the wall's clipboard is the wall's: a phone already has its own, and one
