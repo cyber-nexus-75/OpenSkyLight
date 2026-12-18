@@ -26,9 +26,14 @@ export function createMainWindow(): BrowserWindow {
   win.once('ready-to-show', () => win.show())
   // Pinch-zoom on a touchscreen must not scale the kiosk UI
   win.webContents.setVisualZoomLevelLimits(1, 1)
-  // The groceries view uses the camera for receipt photos — allow 'media' only
+  // The groceries view uses the camera for receipt photos — allow 'media' only,
+  // plus the clipboard pair the renderer needs for its Copy buttons: Chromium
+  // asks for 'clipboard-sanitized-write' before a write and 'clipboard-read'
+  // before a read, and a handler that answers only 'media' makes every copy on
+  // the wall fail with nothing shown.
+  const ALLOWED_PERMISSIONS = new Set(['media', 'clipboard-read', 'clipboard-sanitized-write'])
   win.webContents.session.setPermissionRequestHandler((_wc, permission, callback) => {
-    callback(permission === 'media')
+    callback(ALLOWED_PERMISSIONS.has(permission))
   })
   // Any external link goes to the system browser, never inside the kiosk
   win.webContents.setWindowOpenHandler(({ url }) => {

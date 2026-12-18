@@ -55,6 +55,7 @@ import { CHORE_EMOJI, REWARD_EMOJI } from '@shared/emoji'
 import { VIEWS } from '@shared/views'
 import { Avatar } from '../../components/Avatar'
 import { textOn } from '../../lib/format'
+import { copyText } from '../../lib/clipboard'
 import QRCode from 'qrcode'
 
 type Tab = 'family' | 'calendars' | 'chores' | 'meals' | 'general'
@@ -1779,6 +1780,7 @@ function UpdatesSection() {
 }
 
 function DoorbellSection() {
+  const pushToast = useToasts((s) => s.push)
   const queryClient = useQueryClient()
   const { data: cameras = [] } = useQuery({ queryKey: ['cameras'], queryFn: () => ipcInvoke('camera:list', undefined) })
   const status = useQuery({ queryKey: ['doorbellStatus'], queryFn: () => ipcInvoke('doorbell:getStatus', undefined) })
@@ -1820,10 +1822,22 @@ function DoorbellSection() {
         <div>
           <span className="mb-1 block text-xs font-extrabold text-ink-faint">WEBHOOK URL (paste into Protect)</span>
           <div className="flex items-center gap-2">
-            <code className="min-w-0 flex-1 overflow-x-auto rounded-xl bg-card p-3 text-sm font-bold">
+            <code
+              data-selectable
+              className="min-w-0 flex-1 overflow-x-auto rounded-xl bg-card p-3 text-sm font-bold"
+            >
               {st.webhookUrl}
             </code>
-            <BigButton variant="ghost" onClick={() => void navigator.clipboard?.writeText(st.webhookUrl!)}>
+            <BigButton
+              variant="ghost"
+              onClick={() => {
+                // through main: the renderer's own clipboard write is a
+                // permission the kiosk window does not grant, and it fails quietly
+                void copyText(st.webhookUrl!)
+                  .then(() => pushToast('Webhook URL copied'))
+                  .catch(() => pushToast('Could not copy the URL'))
+              }}
+            >
               Copy
             </BigButton>
           </div>

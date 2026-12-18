@@ -2,6 +2,9 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { create } from 'zustand'
 import Keyboard from 'react-simple-keyboard'
 import 'react-simple-keyboard/build/css/index.css'
+import { insertAtSelection, singleLine } from '@shared/clipboardText'
+import { copyText, readClipboardText } from '../lib/clipboard'
+import { useToasts } from '../stores/toastStore'
 
 interface OskTarget {
   id: string
@@ -77,15 +80,15 @@ const LAYOUTS = {
     'q w e r t y u i o p',
     'a s d f g h j k l',
     "{shift} z x c v b n m ' {bksp}",
-    '{numbers} {space} {done}'
+    '{numbers} {copy} {paste} {space} {done}'
   ],
   shift: [
     'Q W E R T Y U I O P',
     'A S D F G H J K L',
     '{shift} Z X C V B N M ! {bksp}',
-    '{numbers} {space} {done}'
+    '{numbers} {copy} {paste} {space} {done}'
   ],
-  numbers: ['1 2 3 4 5 6 7 8 9 0', '- / : ; ( ) $ & @ "', '{shift} . , ? ! # % + {bksp}', '{abc} {space} {done}']
+  numbers: ['1 2 3 4 5 6 7 8 9 0', '- / : ; ( ) $ & @ "', '{shift} . , ? ! # % + {bksp}', '{abc} {copy} {paste} {space} {done}']
 }
 
 const DISPLAY = {
@@ -94,7 +97,9 @@ const DISPLAY = {
   '{space}': ' ',
   '{done}': 'Done',
   '{numbers}': '123',
-  '{abc}': 'ABC'
+  '{abc}': 'ABC',
+  '{copy}': 'Copy',
+  '{paste}': 'Paste'
 }
 
 /** Bottom-anchored on-screen keyboard, shown whenever an OskInput has focus. */
@@ -102,6 +107,7 @@ export function OskTray() {
   const { target, close, echo } = useOsk()
   const keyboardRef = useRef<{ setInput: (v: string) => void } | null>(null)
   const [layout, setLayout] = useState<'default' | 'shift' | 'numbers'>('default')
+  const pushToast = useToasts((s) => s.push)
 
   useEffect(() => {
     if (target) keyboardRef.current?.setInput(target.get())
@@ -122,6 +128,43 @@ export function OskTray() {
     return () => document.removeEventListener('click', onClick, true)
   }, [target, close])
 
+  /**
+   * Copy and paste for a wall that has no keyboard: without these two keys a
+   * pasted webhook URL or API key has to be typed out character by character on
+   * the touchscreen, which is the reason the fields never got filled in.
+   */
+  const copyField = (): void => {
+    const text = target?.get() ?? ''
+    if (!text) {
+      pushToast('Nothing to copy')
+      return
+    }
+    void copyText(text)
+      .then(() => pushToast('Copied'))
+      .catch(() => pushToast('Could not reach the clipboard'))
+  }
+
+  const pasteField = (): void => {
+    if (!target) return
+    void readClipboardText()
+      .then((raw) => {
+        // a URL or a token arrives from an email or a phone: one line, no indent
+        const text = singleLine(raw)
+        if (!text) {
+          pushToast('The clipboard is empty')
+          return
+        }
+        const el = document.activeElement
+        const caret = el instanceof HTMLInputElement ? el.selectionStart : null
+        const caretEnd = el instanceof HTMLInputElement ? el.selectionEnd : null
+        const next = insertAtSelection(target.get(), text, caret, caretEnd)
+        target.set(next)
+        keyboardRef.current?.setInput(next)
+        pushToast('Pasted')
+      })
+      .catch(() => pushToast('Could not read the clipboard'))
+  }
+
   if (!target) return null
 
   return (
@@ -140,6 +183,8 @@ export function OskTray() {
             if (button === '{shift}') setLayout((l) => (l === 'shift' ? 'default' : 'shift'))
             else if (button === '{numbers}') setLayout('numbers')
             else if (button === '{abc}') setLayout('default')
+            else if (button === '{copy}') copyField()
+            else if (button === '{paste}') pasteField()
             else if (button === '{done}') {
               ;(document.activeElement as HTMLElement | null)?.blur()
               close()

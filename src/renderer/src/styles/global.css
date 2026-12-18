@@ -28,6 +28,21 @@ body {
   cursor: default;
 }
 
+/*
+ * A wall with no physical keyboard still has to get text in and out of the app:
+ * the fields take a caret and a drag-select, and anything marked `selectable`
+ * (a webhook URL, a pairing code) can be selected and copied by hand. Everything
+ * else stays unselectable, so a stray drag on the calendar selects nothing.
+ */
+input,
+textarea,
+[contenteditable='true'],
+[data-selectable] {
+  -webkit-user-select: text;
+  user-select: text;
+  cursor: auto;
+}
+
 /* faint paper grain over everything */
 body::after {
   content: '';

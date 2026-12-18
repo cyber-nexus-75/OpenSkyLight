@@ -64,6 +64,14 @@ export type IpcContract = {
   'app:getInfo': { req: void; res: { version: string; platform: string; zone: string } }
   'app:installUpdate': { req: void; res: UpdateInstallDto }
   'app:checkForUpdates': { req: void; res: UpdateCheckDto }
+  /**
+   * The wall's clipboard, through main. The display is a touchscreen with no
+   * physical keyboard: a copy is a tap on a button, and a paste is a key on the
+   * on-screen keyboard, so both go where the OS clipboard already lives instead
+   * of depending on what the sandboxed renderer is allowed to reach.
+   */
+  'app:copyText': { req: { text: string }; res: void }
+  'app:readClipboard': { req: void; res: { text: string } }
 
   'settings:getAll': { req: void; res: AppSettings }
   'settings:set': { req: { patch: Partial<AppSettings> }; res: AppSettings }
