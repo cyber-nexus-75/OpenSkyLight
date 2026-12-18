@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { PALETTE_SETTINGS, type PaletteSetting } from '../themes'
+import { HOME_TILE_TYPES } from '../home'
 import { isEmoji } from '../emoji'
 
 const isoInstant = z.string().refine((s) => !Number.isNaN(Date.parse(s)), 'invalid ISO datetime')
@@ -122,25 +123,9 @@ export const occurrenceQuerySchema = z.object({
 
 const homeTileSchema = z.object({
   id: z.string().min(1).max(80),
-  type: z.enum([
-    'todayEvents',
-    'weekAgenda',
-    'weather',
-    'choresProgress',
-    'starBalances',
-    'list',
-    'meals',
-    'clock',
-    'photo',
-    'news',
-    'camera',
-    'birdnet',
-    'timer',
-    'birthdays',
-    'wallnote',
-    'whiteboard',
-    'reminders'
-  ]),
+  // every type TILE_SPECS knows, so a tile the wall can draw is a tile it can
+  // save — the two lists drifting apart silently dropped whole layouts
+  type: z.enum(HOME_TILE_TYPES),
   x: z.number().int().min(0).max(11),
   y: z.number().int().min(0).max(5),
   w: z.number().int().min(1).max(12),

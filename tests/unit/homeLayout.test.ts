@@ -5,11 +5,19 @@ import {
   findFreeSpot,
   HOME_COLS,
   HOME_ROWS,
+  HOME_TILE_TYPES,
   inBounds,
+  placeTile,
   rectsOverlap,
+  resizeTile,
   sanitizeLayout,
+  sizeFor,
+  sizePresetOf,
+  TILE_CATALOG,
+  TILE_SIZE_PRESETS,
   TILE_SPECS
 } from '../../src/shared/home'
+import { settingsPatchSchema } from '../../src/shared/ipc/schemas'
 import type { HomeTile } from '../../src/shared/types'
 
 describe('rectsOverlap / inBounds', () => {
@@ -152,5 +160,116 @@ describe('DEFAULT_HOME_LAYOUT invariants', () => {
   it('covers the grid completely (72 cells)', () => {
     const area = DEFAULT_HOME_LAYOUT.reduce((acc, t) => acc + t.w * t.h, 0)
     expect(area).toBe(HOME_COLS * HOME_ROWS)
+  })
+})
+
+describe('the tile catalogue', () => {
+  it('names every type TILE_SPECS knows, and nothing else', () => {
+    expect(Object.keys(TILE_CATALOG).sort()).toEqual(Object.keys(TILE_SPECS).sort())
+    expect([...HOME_TILE_TYPES].sort()).toEqual(Object.keys(TILE_SPECS).sort())
+  })
+  it('gives every tile a label and a description', () => {
+    for (const type of HOME_TILE_TYPES) {
+      expect(TILE_CATALOG[type].label.length).toBeGreaterThan(0)
+      expect(TILE_CATALOG[type].description.length).toBeGreaterThan(0)
+    }
+  })
+  it('is the enum the save schema accepts, so a drawable tile is a saveable one', () => {
+    for (const type of HOME_TILE_TYPES) {
+      const parsed = settingsPatchSchema.safeParse({
+        patch: { homeLayout: [{ id: 'x', type, x: 0, y: 0, w: 1, h: 1 }] }
+      })
+      expect(parsed.success, `${type} should be saveable`).toBe(true)
+    }
+  })
+})
+
+describe('sizeFor / sizePresetOf', () => {
+  it('never goes under a type minimum, and fits the grid', () => {
+    for (const type of HOME_TILE_TYPES) {
+      const spec = TILE_SPECS[type]
+      for (const { value } of TILE_SIZE_PRESETS) {
+        const { w, h } = sizeFor(type, value)
+        expect(w).toBeGreaterThanOrEqual(spec.minW)
+        expect(h).toBeGreaterThanOrEqual(spec.minH)
+        expect(inBounds({ x: 0, y: 0, w, h })).toBe(true)
+      }
+    }
+  })
+  it('reports a preset that sizes back to the same tile', () => {
+    // a preset that cannot grow (a tile already at the grid's height) reports as
+    // the preset it already is — the invariant is the size, not the name
+    for (const type of HOME_TILE_TYPES) {
+      for (const { value } of TILE_SIZE_PRESETS) {
+        const { w, h } = sizeFor(type, value)
+        const reported = sizePresetOf({ id: 'x', type, x: 0, y: 0, w, h })
+        expect(reported).not.toBeNull()
+        expect(sizeFor(type, reported!)).toEqual({ w, h })
+      }
+    }
+  })
+  it('reports null for a tile sized by hand', () => {
+    expect(sizePresetOf({ id: 'x', type: 'clock', x: 0, y: 0, w: 5, h: 5 })).toBeNull()
+  })
+})
+
+describe('placeTile', () => {
+  it('lands at the default size where the grid has room', () => {
+    const layout = DEFAULT_HOME_LAYOUT.filter((t) => t.type !== 'meals')
+    const next = placeTile(layout, 'meals', 'new')
+    expect(next).not.toBeNull()
+    const added = next![next!.length - 1]
+    expect(added).toMatchObject({ id: 'new', type: 'meals', x: 9, y: 0, w: 3, h: 2 })
+  })
+  it('shrinks to the minimum size when only a hole that small is left', () => {
+    // a 3-wide hole on the left: rewards' default 4x3 does not fit, its 3x2 does
+    const layout: HomeTile[] = [{ id: 'big', type: 'whiteboard', x: 3, y: 0, w: 9, h: 6 }]
+    const next = placeTile(layout, 'rewards', 'r')
+    expect(next).not.toBeNull()
+    const added = next![next!.length - 1]
+    expect({ x: added.x, y: added.y, w: added.w, h: added.h }).toEqual({
+      x: 0,
+      y: 0,
+      w: TILE_SPECS.rewards.minW,
+      h: TILE_SPECS.rewards.minH
+    })
+  })
+  it('returns null when the grid is full', () => {
+    expect(placeTile(DEFAULT_HOME_LAYOUT, 'clock', 'c')).toBeNull()
+  })
+  it('keeps the config it was handed', () => {
+    // two tiles' worth of hole, enough for the list tile's 3x4 default
+    const layout = DEFAULT_HOME_LAYOUT.filter((t) => t.type !== 'meals' && t.type !== 'choresProgress')
+    const next = placeTile(layout, 'list', 'l', { listId: 'abc' })
+    expect(next![next!.length - 1]).toMatchObject({ id: 'l', type: 'list', x: 9, y: 0, w: 3, h: 4 })
+    expect(next![next!.length - 1].config).toEqual({ listId: 'abc' })
+  })
+})
+
+describe('resizeTile', () => {
+  it('keeps its corner when the new size still fits', () => {
+    const layout = DEFAULT_HOME_LAYOUT.filter((t) => t.type === 'todayEvents')
+    const next = resizeTile(layout, 'default-todayEvents', 'compact')
+    expect(next[0]).toMatchObject({ x: 0, y: 0, w: TILE_SPECS.todayEvents.minW, h: TILE_SPECS.todayEvents.minH })
+  })
+  it('moves to a free spot when its own corner is blocked', () => {
+    // a photo below the tile blocks growing in place; the same size fits further right
+    const layout: HomeTile[] = [
+      { id: 'a', type: 'photo', x: 0, y: 0, w: 2, h: 2 },
+      { id: 'wall', type: 'whiteboard', x: 0, y: 2, w: 4, h: 2 }
+    ]
+    const next = resizeTile(layout, 'a', 'normal')
+    const a = next.find((t) => t.id === 'a')!
+    expect(a).toMatchObject({ id: 'a', type: 'photo', x: 4, y: 0, w: 3, h: 4 })
+    expect(next.every((t) => t.id === 'a' || !rectsOverlap(t, a))).toBe(true)
+  })
+  it('returns the layout untouched when the bigger size has nowhere to go', () => {
+    const layout: HomeTile[] = [{ id: 'a', type: 'clock', x: 0, y: 0, w: 2, h: 2 }]
+    expect(resizeTile(layout, 'a', 'compact')).toBe(layout)
+    // the default layout fills the grid, so nothing can grow
+    expect(resizeTile(DEFAULT_HOME_LAYOUT, 'default-meals', 'wide')).toBe(DEFAULT_HOME_LAYOUT)
+  })
+  it('ignores an unknown id', () => {
+    expect(resizeTile(DEFAULT_HOME_LAYOUT, 'nope', 'wide')).toBe(DEFAULT_HOME_LAYOUT)
   })
 })

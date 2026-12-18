@@ -43,6 +43,36 @@ export const TILE_SPECS: Record<HomeTileType, TileSpec> = {
   tasks: { minW: 3, minH: 2, defaultW: 3, defaultH: 3, allowMultiple: false, configKeys: [] }
 }
 
+/** Every tile type in catalogue order. The save schema, the wall's add sheet and
+ * the phone's editor all read this list, so a new tile cannot be added to
+ * TILE_SPECS and then be impossible to save. */
+export const HOME_TILE_TYPES = Object.keys(TILE_SPECS) as [HomeTileType, ...HomeTileType[]]
+
+/** What a tile is called and what it shows — the identity both surfaces list.
+ * The wall adds the component; the phone has nothing to draw but the words. */
+export const TILE_CATALOG: Record<HomeTileType, { label: string; description: string }> = {
+  todayEvents: { label: "Today's events", description: 'Everything on the calendar today' },
+  weekAgenda: { label: 'This week', description: 'A compact 7-day agenda' },
+  weather: { label: 'Weather', description: 'Current conditions and forecast' },
+  choresProgress: { label: 'Chores progress', description: "Each person's chores for today" },
+  starBalances: { label: 'Star balances', description: 'Stars earned by each child' },
+  list: { label: 'List', description: 'Unchecked items from a list you pick' },
+  meals: { label: 'Meals today', description: "Today's meal plan" },
+  clock: { label: 'Clock', description: 'Time and date' },
+  photo: { label: 'Photo', description: 'Cycling photos from your screensaver folder' },
+  news: { label: 'News headlines', description: 'Top stories from a news feed you pick' },
+  camera: { label: 'Camera', description: 'Live view from an IP camera (RTSP)' },
+  birdnet: { label: 'Birds', description: 'Recent detections from your BirdNET-Go' },
+  timer: { label: 'Timers', description: 'Countdown timers — set by tap or voice' },
+  birthdays: { label: 'Birthdays', description: 'Upcoming birthdays with countdowns' },
+  wallnote: { label: 'Note', description: 'A shared family whiteboard — editable here and from the phone' },
+  whiteboard: { label: 'Whiteboard', description: 'A drawing surface — colours, three pen sizes, eraser, undo' },
+  rewards: { label: 'Rewards', description: 'The rewards stars buy, cheapest first' },
+  groceries: { label: 'Groceries', description: 'What is on the shopping list' },
+  tasks: { label: 'Chores left today', description: 'Every chore still open today, across the family' },
+  reminders: { label: 'Reminders', description: 'What is coming up — and a nudge when it is time' }
+}
+
 /** Tiles the full 12x6 grid with no gaps. Clock/weather tiles are NOT placed by
  * default — the header already shows both — but stay in the Add Tile sheet. */
 export const DEFAULT_HOME_LAYOUT: HomeTile[] = [
@@ -82,6 +112,76 @@ export function findFreeSpot(layout: HomeTile[], w: number, h: number): { x: num
     }
   }
   return null
+}
+
+/** The sizes the phone offers, where a finger cannot drag an edge. Each one is
+ * derived from the type's spec, so a preset can never violate a minimum. */
+export type TileSizePreset = 'compact' | 'normal' | 'wide' | 'tall'
+
+export const TILE_SIZE_PRESETS: { value: TileSizePreset; label: string }[] = [
+  { value: 'compact', label: 'Small' },
+  { value: 'normal', label: 'Normal' },
+  { value: 'wide', label: 'Wide' },
+  { value: 'tall', label: 'Tall' }
+]
+
+export function sizeFor(type: HomeTileType, preset: TileSizePreset): { w: number; h: number } {
+  const spec = TILE_SPECS[type]
+  switch (preset) {
+    case 'compact':
+      return { w: spec.minW, h: spec.minH }
+    case 'wide':
+      return { w: Math.min(HOME_COLS, spec.defaultW + 3), h: spec.defaultH }
+    case 'tall':
+      return { w: spec.defaultW, h: Math.min(HOME_ROWS, spec.defaultH + 2) }
+    default:
+      return { w: spec.defaultW, h: spec.defaultH }
+  }
+}
+
+/** Which preset a tile currently matches, or null for a hand-sized tile. */
+export function sizePresetOf(tile: HomeTile): TileSizePreset | null {
+  const match = TILE_SIZE_PRESETS.find((p) => {
+    const { w, h } = sizeFor(tile.type, p.value)
+    return w === tile.w && h === tile.h
+  })
+  return match ? match.value : null
+}
+
+/** Add a tile at the first spot it fits, shrinking to its minimum size if that
+ * is all the grid has left. Null when the grid is full. */
+export function placeTile(
+  layout: HomeTile[],
+  type: HomeTileType,
+  id: string,
+  config?: HomeTileConfig
+): HomeTile[] | null {
+  const spec = TILE_SPECS[type]
+  const extras = config ? { config } : {}
+  const roomy = findFreeSpot(layout, spec.defaultW, spec.defaultH)
+  if (roomy) {
+    return [...layout, { id, type, x: roomy.x, y: roomy.y, w: spec.defaultW, h: spec.defaultH, ...extras }]
+  }
+  const tight = findFreeSpot(layout, spec.minW, spec.minH)
+  if (!tight) return null
+  return [...layout, { id, type, x: tight.x, y: tight.y, w: spec.minW, h: spec.minH, ...extras }]
+}
+
+/** Resize a tile to a preset, keeping its corner when it still fits and moving
+ * it to the first free spot when it does not. Returns the layout unchanged when
+ * the bigger size has nowhere to go, so a tap can never lose a tile. */
+export function resizeTile(layout: HomeTile[], id: string, preset: TileSizePreset): HomeTile[] {
+  const tile = layout.find((t) => t.id === id)
+  if (!tile) return layout
+  const size = sizeFor(tile.type, preset)
+  if (size.w === tile.w && size.h === tile.h) return layout
+  const others = layout.filter((t) => t.id !== id)
+  // its own corner while it still fits, else the first hole that does
+  const spot = canPlace(others, { x: tile.x, y: tile.y, ...size })
+    ? { x: tile.x, y: tile.y }
+    : findFreeSpot(others, size.w, size.h)
+  if (!spot) return layout
+  return layout.map((t) => (t.id === id ? { ...t, ...spot, ...size } : t))
 }
 
 const TILE_TYPES = new Set<string>(Object.keys(TILE_SPECS))
