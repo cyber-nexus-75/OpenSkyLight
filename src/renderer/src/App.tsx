@@ -5,7 +5,6 @@ import { useUi } from './stores/uiStore'
 import { isCalendarView } from '@shared/views'
 import { HomeView } from './features/home/HomeView'
 import { Header, Fab } from './features/shell/Header'
-import { HolidayTrim } from './features/shell/HolidayTrim'
 import { Toasts } from './features/shell/Toasts'
 import { UpdateBanner } from './features/shell/UpdateBanner'
 import { WeekView } from './features/calendar/WeekView'
@@ -45,8 +44,6 @@ export default function App() {
 
   return (
     <div className="relative flex h-full flex-col">
-      {/* Its own height, so the trim frames the screens instead of covering them */}
-      <HolidayTrim display={settings?.display} />
       <Header />
       <CountdownBar />
       <main className="min-h-0 flex-1">

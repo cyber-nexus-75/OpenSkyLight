@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { DateTime } from 'luxon'
 import type { AiEventDraft, CalendarDto, ChoreDto, PersonDto, PersonRole, RecurrenceInput, RecipeDto, RewardDto } from '@shared/types'
 import { PERSON_COLORS } from '@shared/types'
 import { describeRecurrence } from '@shared/recurrence/build'
@@ -46,14 +45,13 @@ import {
 import { PinDialog } from '../../components/PinDialog'
 import { TimeField } from '../../components/DateTimePickers'
 import { ipcInvoke } from '../../api/client'
-import { useUi, ZONE } from '../../stores/uiStore'
+import { useUi } from '../../stores/uiStore'
 import { useToasts } from '../../stores/toastStore'
 import { BigButton, Dialog, FieldLabel, SegmentedControl, Sheet, Toggle } from '../../components/ui'
 import { OskInput } from '../../components/Osk'
 import { CameraIcon, PlusIcon } from '../../components/icons'
 import { EmojiField } from '../../components/EmojiField'
 import { CHORE_EMOJI, REWARD_EMOJI } from '@shared/emoji'
-import { HOLIDAYS, dressingWindowLabel } from '@shared/decorations'
 import { VIEWS } from '@shared/views'
 import { Avatar } from '../../components/Avatar'
 import { textOn } from '../../lib/format'
@@ -2496,9 +2494,6 @@ function DisplaySection() {
   const [busy, setBusy] = useState(false)
   if (!settings) return null
   const display = settings.display
-  // the window a holiday dresses the wall in moves with the calendar, so the
-  // picker shows this year's days rather than a fixed-range guess
-  const year = DateTime.now().setZone(ZONE).year
 
   const addHolidays = (): void => {
     setBusy(true)
@@ -2531,53 +2526,6 @@ function DisplaySection() {
             ]}
           />
         </div>
-        <div className="flex items-center gap-3">
-          <span className="flex-1 text-base font-semibold text-ink-soft">
-            A garland above and below the screens, and a hat on every face, for the few days
-            around each holiday. Pick which ones may.
-          </span>
-          <Toggle
-            checked={display.decorations}
-            onChange={(decorations) => mutation.mutate({ display: { ...display, decorations } })}
-            label="Decorations"
-          />
-        </div>
-        {display.decorations && (
-          <div className="flex flex-wrap gap-2">
-            {HOLIDAYS.map((holiday) => {
-              const on = display.holidays.includes(holiday.id)
-              return (
-                <button
-                  key={holiday.id}
-                  type="button"
-                  aria-pressed={on}
-                  onClick={() =>
-                    mutation.mutate({
-                      display: {
-                        ...display,
-                        holidays: on
-                          ? display.holidays.filter((id) => id !== holiday.id)
-                          : [...display.holidays, holiday.id]
-                      }
-                    })
-                  }
-                  className={`pressable flex items-center gap-2 rounded-full px-3 py-2 text-sm font-extrabold ${
-                    on ? 'bg-ember text-white' : 'bg-card text-ink-soft'
-                  }`}
-                >
-                  <span aria-hidden className="text-lg leading-none">
-                    {holiday.motif}
-                  </span>
-                  {holiday.title}
-                  {/* the days it actually appears: a bare wall mid-month is not a bug */}
-                  <span className={`font-bold ${on ? 'text-white/70' : 'text-ink-faint'}`}>
-                    {dressingWindowLabel(holiday, year)}
-                  </span>
-                </button>
-              )
-            })}
-          </div>
-        )}
         <div className="flex items-center gap-3">
           <span className="flex-1 text-base font-semibold text-ink-soft">
             A US holidays calendar you can hide like any other — no download, no account.
