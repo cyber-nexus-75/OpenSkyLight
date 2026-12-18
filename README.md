@@ -23,7 +23,7 @@ swapped in):
 | --- | --- | --- |
 | ![Month view](docs/screenshots/month.png) | ![Chores](docs/screenshots/chores.png) | ![Lists](docs/screenshots/lists.png) |
 
-The phone companion app (pair by QR, served by the display itself — no cloud):
+The companion app (pair by QR or six digits, served by the display itself — no cloud):
 
 | Lists on your phone | Chores on your phone |
 | --- | --- |
@@ -142,9 +142,9 @@ which seeds demo data through the app's real IPC layer — so they stay honest.
   parsed items are reviewed and confirmed before they update the pantry — and
   **voice commands** on both the display and the phone ("add 2 gallons of milk",
   "we're out of eggs", "what's low", "send the list to Fry's", "scan the receipt")
-- **Phone companion app**: scan a QR code to pair, then edit lists, meals, and
-  chores from any phone on your Wi-Fi — served by the display itself, no cloud
-  (see "Companion app" below)
+- **Companion app** for phones and computers: pair with a QR code or six digits,
+  then edit anything the display can from any browser on your Wi-Fi — served by
+  the display itself, no cloud (see "Companion app" below)
 - **Meal planning**: breakfast/lunch/dinner/snack per day, edited from a tap on
   the meal strip in the Week and Day views
 - **Photo screensaver**: point it at a folder of family photos; after the
@@ -163,25 +163,33 @@ which seeds demo data through the app's real IPC layer — so they stay honest.
   your weather location (no network), falling back to 7pm–7am without one.
   Settings → General → Appearance also offers always-Light / always-Dark.
 
-### Companion app (phones)
+### Companion app (phones and computers)
 
-Phones on your home Wi-Fi can edit **lists, meals, and chores** (and see a
-read-only week agenda) without walking to the display:
+Anything on your home Wi-Fi — a phone, a laptop, a desktop — can edit the family
+without walking to the display. It is the same web app and the same data:
 
 1. On the display: Settings → General → **Companion app** → enable
-2. Tap **Pair a phone** and scan the QR code with the phone's camera
-3. On the phone, use the browser's **Add to Home Screen** — it installs like an
-   app with its own icon
+2. Pair the device, whichever is easier for what is in your hand:
+   - **Pair a phone** — scan the QR code with the phone's camera
+   - **Pair a computer** — the display shows six digits for five minutes; open
+     the address shown on the computer and type them in
+3. On a phone, use the browser's **Add to Home Screen** — it installs like an
+   app with its own icon. A computer just keeps the address in a tab.
 
 How it works and what to know:
 
 - The display itself serves the app on your network (default port 8420) — no
-  cloud, no accounts; everything stays in your house. Each QR scan pairs one
-  device; **Unpair all devices** in settings revokes every phone at once.
-- Pairing lives behind the parental PIN, and a paired phone gets parent-level
-  editing of lists/meals/chores only — it can never reach settings, sync
-  credentials, or cameras.
-- If a phone can't connect, allow OpenSkyLight through **Windows Firewall**
+  cloud, no accounts; everything stays in your house. Each pairing is one
+  device; **Unpair all devices** in settings revokes every one at once.
+- Pairing is minted at the wall behind the parental PIN and is good for one
+  device: a QR scan immediately, a code once it is typed. A paired device holds
+  parent-level access to everything the PIN unlocks — the exception is the
+  handful of things that need someone standing at the display (the native file
+  pickers, the update install) or belong to the wall itself (its clipboard).
+- It is plain HTTP on your LAN, so it is meant for your side of the router. To
+  reach it from away from home, put the kiosk machine on a VPN such as Tailscale
+  and use its VPN address — do not forward the port.
+- If a device can't connect, allow OpenSkyLight through **Windows Firewall**
   (Private networks) on the kiosk machine.
 - Away-from-home access: run [Tailscale](https://tailscale.com) on the kiosk
   and your phone and it works from anywhere, unchanged. (Traffic on your LAN is

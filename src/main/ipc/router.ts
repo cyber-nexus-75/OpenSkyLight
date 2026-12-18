@@ -145,6 +145,7 @@ const PARENT_GATED: Set<IpcChannel> = new Set([
   'recipes:importUrl',
   'recipes:delete',
   'companion:issueToken',
+  'companion:pairCode',
   'companion:unpairAll'
 ])
 
@@ -629,6 +630,7 @@ export function buildChannelTable(services: Services, version: string): ChannelT
 
   handle('companion:getStatus', null, () => services.companion.getStatus())
   handle('companion:issueToken', null, () => services.companion.issueToken())
+  handle('companion:pairCode', null, () => services.companion.issuePairCode())
   handle('companion:unpairAll', null, () => services.companion.unpairAll())
 
   handle('auth:getStatus', null, () => ({

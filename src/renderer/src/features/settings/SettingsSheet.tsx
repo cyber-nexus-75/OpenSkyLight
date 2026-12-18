@@ -1507,6 +1507,8 @@ function CompanionSection() {
   const { data: status } = useCompanionStatus()
   const companionMutations = useCompanionMutations()
   const [qr, setQr] = useState<{ url: string; dataUrl: string } | null>(null)
+  const [code, setCode] = useState<{ code: string; expiresAt: string; urls: string[] } | null>(null)
+  const [now, setNow] = useState(() => Date.now())
   const [portDraft, setPortDraft] = useState<string | null>(null)
   if (!settings) return null
   const companion = settings.companion
@@ -1516,6 +1518,19 @@ function CompanionSection() {
     const dataUrl = await QRCode.toDataURL(url, { width: 480, margin: 1 })
     setQr({ url, dataUrl })
   }
+
+  const pairComputer = async (): Promise<void> => {
+    setCode(await companionMutations.pairCode.mutateAsync(undefined))
+    setNow(Date.now())
+  }
+
+  // the digits on screen are only good for five minutes; count them down
+  const secondsLeft = code === null ? 0 : Math.max(0, Math.round((Date.parse(code.expiresAt) - now) / 1000))
+  useEffect(() => {
+    if (code === null) return
+    const timer = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(timer)
+  }, [code])
 
   const draftPort = portDraft === null ? companion.port : Number(portDraft)
   const portValid = Number.isInteger(draftPort) && draftPort >= 1024 && draftPort <= 65535
@@ -1569,6 +1584,9 @@ function CompanionSection() {
               <BigButton onClick={() => void pair()} disabled={!status?.running}>
                 Pair a phone
               </BigButton>
+              <BigButton variant="ghost" onClick={() => void pairComputer()} disabled={!status?.running}>
+                Pair a computer
+              </BigButton>
               {(status?.pairedCount ?? 0) > 0 && (
                 <BigButton variant="danger" onClick={() => companionMutations.unpairAll.mutate(undefined)}>
                   Unpair all devices ({status?.pairedCount})
@@ -1581,6 +1599,39 @@ function CompanionSection() {
           </>
         )}
       </div>
+
+      <Dialog
+        open={code !== null}
+        onClose={() => setCode(null)}
+        title="Pair a computer"
+        footer={<BigButton onClick={() => setCode(null)}>Done</BigButton>}
+      >
+        {code && secondsLeft > 0 ? (
+          <div className="flex flex-col items-center gap-3 text-center">
+            <p className="max-w-sm text-base font-semibold text-ink-soft">
+              On that computer, open{' '}
+              <span className="font-extrabold break-all text-ink">{code.urls[0] ?? 'the display’s address'}</span>{' '}
+              and type this code:
+            </p>
+            <div className="font-display text-6xl font-semibold tracking-[0.25em] tabular-nums">{code.code}</div>
+            <p className="text-sm font-bold text-ink-faint">
+              Good for {Math.floor(secondsLeft / 60)}:{String(secondsLeft % 60).padStart(2, '0')} — one device, used once.
+            </p>
+            {(code.urls.length ?? 0) > 1 && (
+              <p className="max-w-sm text-xs font-semibold text-ink-faint">
+                Wrong network? That computer may also reach the display at{' '}
+                {code.urls.slice(1).map((u) => new URL(u).hostname).join(', ')}
+              </p>
+            )}
+          </div>
+        ) : (
+          <div className="flex flex-col items-center gap-3 text-center">
+            <p className="max-w-sm text-base font-semibold text-ink-soft">
+              That code has expired. Close this and ask for a new one.
+            </p>
+          </div>
+        )}
+      </Dialog>
 
       <Dialog open={qr !== null} onClose={() => setQr(null)} title="Scan with the phone's camera">
         {qr && (

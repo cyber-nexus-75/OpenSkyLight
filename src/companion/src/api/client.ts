@@ -60,6 +60,26 @@ export async function rpc<K extends IpcChannel>(
   return json.data
 }
 
+/**
+ * Pair this browser with a six-digit code from the wall's screen.
+ *
+ * The only call made without a token: it IS how a token is obtained. A wrong or
+ * expired code comes back 401 like an unpaired request, so the caller must
+ * distinguish it from "storage was cleared" by showing the server's message.
+ */
+export async function pairWithCode(code: string): Promise<string> {
+  const res = await fetch('/api/pair', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ code })
+  })
+  const json = (await res.json()) as { token?: string; error?: { code: string; message: string } }
+  if (!res.ok || !json.token) {
+    throw new RpcError(json.error?.code ?? 'BAD_CODE', json.error?.message ?? 'That code did not work')
+  }
+  return json.token
+}
+
 /** Avatar upload bypasses the 64 KB RPC limit via the dedicated large-body route. */
 export async function uploadAvatar(personId: string, bytes: ArrayBuffer): Promise<void> {
   const res = await fetch(`/api/avatar-upload?personId=${encodeURIComponent(personId)}`, {

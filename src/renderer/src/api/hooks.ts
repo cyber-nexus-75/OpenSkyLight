@@ -623,6 +623,7 @@ export function useCompanionMutations() {
   const keys = [['companionStatus']]
   return {
     issueToken: useInvalidatingMutation(() => ipcInvoke('companion:issueToken', undefined), keys),
+    pairCode: useInvalidatingMutation(() => ipcInvoke('companion:pairCode', undefined), keys),
     unpairAll: useInvalidatingMutation(() => ipcInvoke('companion:unpairAll', undefined), keys)
   }
 }

@@ -393,6 +393,8 @@ export type IpcContract = {
   }
   /** Mints a fresh pairing token (parent-gated); the token only ever lives in the URL fragment. */
   'companion:issueToken': { req: void; res: { url: string } }
+  /** Six digits a computer types to pair, minted at the wall. */
+  'companion:pairCode': { req: void; res: { code: string; expiresAt: string; urls: string[] } }
   'companion:unpairAll': { req: void; res: void }
 
   'auth:getStatus': { req: void; res: { pinSet: boolean; unlocked: boolean } }

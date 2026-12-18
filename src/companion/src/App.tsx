@@ -25,13 +25,16 @@ export default function App() {
 
   return (
     <div className="flex h-full flex-col">
-      <header className="flex items-baseline gap-2 px-5 pt-5 pb-3" style={{ paddingTop: 'max(1.25rem, env(safe-area-inset-top))' }}>
+      <header
+        className="mx-auto flex w-full max-w-3xl items-baseline gap-2 px-5 pt-5 pb-3"
+        style={{ paddingTop: 'max(1.25rem, env(safe-area-inset-top))' }}
+      >
         <h1 className="font-display text-2xl font-semibold">{TABS.find((t) => t.id === tab)?.label}</h1>
         <span className="text-sm font-bold text-ink-faint">{DateTime.now().toFormat('ccc, LLL d')}</span>
       </header>
 
       <main className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">
-        <div key={tab} className="animate-rise">
+        <div key={tab} className="animate-rise mx-auto w-full max-w-3xl">
           {tab === 'lists' && <ListsPage />}
           {tab === 'meals' && <MealsPage />}
           {tab === 'chores' && <ChoresPage />}
