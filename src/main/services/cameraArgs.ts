@@ -33,6 +33,22 @@ export function ffmpegInputUrl(url: string): string {
   }
 }
 
+/** ffmpeg 7 verifies TLS by default; a Protect console's cert is self-signed. */
+export function tlsArgs(url: string): string[] {
+  return /^rtsps:\/\//i.test(ffmpegInputUrl(url)) ? ['-tls_verify', '0'] : []
+}
+
+/** The codec ffmpeg names in its stream banner, e.g. "Video: hevc (Main)" → hevc. */
+export function parseVideoCodec(stderr: string): string | null {
+  const match = /Video:\s*([a-z0-9_]+)/i.exec(stderr)
+  return match ? match[1].toLowerCase() : null
+}
+
+/** A browser can decode H.264; anything else has to be transcoded on the wall. */
+export function needsTranscode(codec: string | null): boolean {
+  return codec !== null && codec !== 'h264'
+}
+
 /**
  * Remux-only pipeline: copy the camera's H.264 video into MPEG-TS on stdout.
  * No transcode = near-zero CPU. SPS/PPS repeated on keyframes so a tile can
@@ -40,17 +56,49 @@ export function ffmpegInputUrl(url: string): string {
  */
 export function buildFfmpegArgs(url: string): string[] {
   const input = ffmpegInputUrl(url)
-  // a Protect console's certificate is self-signed by design; ffmpeg 7 verifies
-  // by default and would otherwise refuse the camera on the LAN it was given
-  const tls = /^rtsps:\/\//i.test(input) ? ['-tls_verify', '0'] : []
   return [
-    ...tls,
+    ...tlsArgs(url),
     '-rtsp_transport', 'tcp',
     '-fflags', 'nobuffer',
     '-flags', 'low_delay',
     '-i', input,
     '-map', '0:v:0',
     '-c:v', 'copy',
+    '-bsf:v', 'dump_extra=freq=keyframe',
+    '-an',
+    '-f', 'mpegts',
+    '-mpegts_flags', 'resend_headers',
+    'pipe:1'
+  ]
+}
+
+/**
+ * The same stream, re-encoded to H.264 because the display cannot decode what
+ * the camera sends.
+ *
+ * UniFi Protect serves H.265 from cameras configured for it, and mpegts.js on
+ * Chromium plays H.264 only — copying an HEVC stream produces a tile that never
+ * shows a frame. `ultrafast`/`zerolatency` keeps the delay and the CPU low in a
+ * low-resolution stream; the header is repeated on every keyframe so a tile that
+ * joins late still starts.
+ */
+export function buildTranscodeArgs(url: string): string[] {
+  return [
+    ...tlsArgs(url),
+    '-rtsp_transport', 'tcp',
+    '-fflags', 'nobuffer',
+    '-flags', 'low_delay',
+    '-i', ffmpegInputUrl(url),
+    '-map', '0:v:0',
+    '-c:v', 'libx264',
+    '-preset', 'ultrafast',
+    '-tune', 'zerolatency',
+    '-profile:v', 'main',
+    '-pix_fmt', 'yuv420p',
+    '-g', '48',
+    '-b:v', '2500k',
+    '-maxrate', '2500k',
+    '-bufsize', '4000k',
     '-bsf:v', 'dump_extra=freq=keyframe',
     '-an',
     '-f', 'mpegts',
