@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { buildFfmpegArgs, ffmpegInputUrl, isValidRtspUrl } from '../../src/main/services/cameraArgs'
+import {
+  buildFfmpegArgs,
+  buildTranscodeArgs,
+  ffmpegInputUrl,
+  isValidRtspUrl,
+  needsTranscode,
+  parseVideoCodec
+} from '../../src/main/services/cameraArgs'
 import { sanitizeLayout, TILE_SPECS } from '../../src/shared/home'
 
 describe('isValidRtspUrl', () => {
@@ -68,5 +75,45 @@ describe('the URL ffmpeg is actually given', () => {
     const plain = buildFfmpegArgs('rtsp://cam/stream')
     expect(plain).not.toContain('-tls_verify')
     expect(plain[plain.indexOf('-i') + 1]).toBe('rtsp://cam/stream')
+  })
+})
+
+describe('what the camera is sending', () => {
+  it('reads the codec out of the stream banner', () => {
+    expect(parseVideoCodec('  Stream #0:2: Video: hevc (Main), yuvj420p(pc, bt709), 960x720')).toBe('hevc')
+    expect(parseVideoCodec('  Stream #0:0: Video: h264 (High), yuv420p, 1920x1080')).toBe('h264')
+    expect(parseVideoCodec('  Stream #0:1: Video: mjpeg, yuvj422p')).toBe('mjpeg')
+    expect(parseVideoCodec('Error opening input file rtsp://nope')).toBeNull()
+  })
+
+  it('transcodes anything a browser cannot decode, and copies h264', () => {
+    expect(needsTranscode('hevc')).toBe(true)
+    expect(needsTranscode('mjpeg')).toBe(true)
+    expect(needsTranscode('h264')).toBe(false)
+    // an unreadable probe is not a reason to transcode every camera
+    expect(needsTranscode(null)).toBe(false)
+  })
+})
+
+describe('the transcode pipeline', () => {
+  const args = buildTranscodeArgs('rtsps://192.168.1.1:7441/abc?enableSrtp')
+
+  it('re-encodes to H.264 and keeps the stream browser-friendly', () => {
+    expect(args[args.indexOf('-c:v') + 1]).toBe('libx264')
+    expect(args[args.indexOf('-preset') + 1]).toBe('ultrafast')
+    expect(args[args.indexOf('-pix_fmt') + 1]).toBe('yuv420p')
+    expect(args[args.indexOf('-profile:v') + 1]).toBe('main')
+    expect(args[args.indexOf('-map') + 1]).toBe('0:v:0')
+  })
+
+  it('still drops audio and writes MPEG-TS to stdout', () => {
+    expect(args).toContain('-an')
+    expect(args[args.indexOf('-f') + 1]).toBe('mpegts')
+    expect(args[args.length - 1]).toBe('pipe:1')
+  })
+
+  it('opens the same URL shape the copy pipeline does', () => {
+    expect(args[0]).toBe('-tls_verify')
+    expect(args[args.indexOf('-i') + 1]).toBe('rtsps://192.168.1.1:7441/abc')
   })
 })

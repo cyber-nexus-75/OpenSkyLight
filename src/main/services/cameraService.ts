@@ -7,7 +7,7 @@ import { uuidv7 } from '@shared/uuid'
 import type { CameraDto } from '@shared/types'
 import type { SettingsService } from './settingsService'
 import { AppError, invalid, notFound } from './errors'
-import { buildFfmpegArgs, isValidRtspUrl } from './cameraArgs'
+import { buildFfmpegArgs, buildTranscodeArgs, isValidRtspUrl, needsTranscode, parseVideoCodec } from './cameraArgs'
 
 const KEY_CAMERAS = 'cameras.v1'
 const MAX_CLIENT_BUFFER = 8 * 1024 * 1024 // drop clients that fall this far behind
@@ -88,6 +88,60 @@ export function createCameraService(
     settings.setRaw(KEY_CAMERAS, JSON.stringify(cameras))
   }
 
+  /** Codec per camera, so a stream is probed once and not on every retry. */
+  const codecs = new Map<string, string | null>()
+  const PROBE_TIMEOUT_MS = 8_000
+
+  /**
+   * Ask ffmpeg what the camera is sending, without keeping the stream open: the
+   * stream banner appears as soon as the SDP is read, so the first line that
+   * names a codec ends the probe.
+   */
+  function probeCodec(ffmpeg: string, url: string): Promise<string | null> {
+    return new Promise((resolve) => {
+      const args = [
+        ...(url.trim().toLowerCase().startsWith('rtsps://') ? ['-tls_verify', '0'] : []),
+        '-hide_banner',
+        '-rtsp_transport', 'tcp',
+        '-i', url,
+        '-t', '0.1',
+        '-f', 'null',
+        '-'
+      ]
+      const proc = spawn(ffmpeg, args, { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true })
+      let seen = ''
+      let settled = false
+      const finish = (codec: string | null): void => {
+        if (settled) return
+        settled = true
+        try {
+          proc.kill()
+        } catch {
+          // already gone
+        }
+        resolve(codec)
+      }
+      proc.stderr!.on('data', (chunk: Buffer) => {
+        seen += chunk.toString()
+        const codec = parseVideoCodec(seen)
+        if (codec) finish(codec)
+      })
+      proc.on('error', () => finish(null))
+      proc.on('exit', () => finish(parseVideoCodec(seen)))
+      setTimeout(() => finish(parseVideoCodec(seen)), PROBE_TIMEOUT_MS)
+    })
+  }
+
+  async function shouldTranscode(cameraId: string, url: string): Promise<boolean> {
+    if (codecs.has(cameraId)) return needsTranscode(codecs.get(cameraId) ?? null)
+    const ffmpeg = resolveFfmpegPath()
+    if (!ffmpeg) return false
+    const codec = await probeCodec(ffmpeg, url)
+    codecs.set(cameraId, codec)
+    console.error(`[camera] ${cameraId} sends ${codec ?? 'an unknown codec'} — ${needsTranscode(codec) ? 'transcoding to h264' : 'copying'}`)
+    return needsTranscode(codec)
+  }
+
   /** Why a camera last failed, so a wall can say it instead of "unavailable". */
   const lastErrors = new Map<string, { message: string; at: string }>()
 
@@ -115,6 +169,7 @@ export function createCameraService(
     const next = encryptUrl(url.trim())
     if (target.urlEnc === next) return
     target.urlEnc = next
+    codecs.delete(cameraId)
     saveCameras(cameras)
     const stream = streams.get(cameraId)
     if (stream) killStream(stream) // the running stream is on the old URL
@@ -138,6 +193,8 @@ export function createCameraService(
     if (!cameras.some((c) => c.id === cameraId)) throw notFound('Camera')
     const stream = streams.get(cameraId)
     if (stream) killStream(stream)
+    codecs.delete(cameraId)
+    lastErrors.delete(cameraId)
     saveCameras(cameras.filter((c) => c.id !== cameraId))
   }
 
@@ -232,11 +289,12 @@ export function createCameraService(
     }
   }
 
-  function spawnStream(cameraId: string, rtspUrl: string): ActiveStream {
+  function spawnStream(cameraId: string, rtspUrl: string, transcode: boolean): ActiveStream {
     const ffmpeg = resolveFfmpegPath()
     if (!ffmpeg) throw new AppError('FFMPEG_MISSING', 'ffmpeg binary not found — reinstall the app')
     lastErrors.delete(cameraId)
-    const proc = spawn(ffmpeg, buildFfmpegArgs(rtspUrl), { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true })
+    const args = transcode ? buildTranscodeArgs(rtspUrl) : buildFfmpegArgs(rtspUrl)
+    const proc = spawn(ffmpeg, args, { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true })
     const stream: ActiveStream = { cameraId, proc, clients: new Set(), sessions: new Set(), stderrTail: '', graceTimer: null }
 
     proc.stdout!.on('data', (chunk: Buffer) => {
@@ -277,7 +335,8 @@ export function createCameraService(
     const port = await ensureServer()
     let stream = streams.get(cameraId)
     if (!stream) {
-      stream = spawnStream(cameraId, decryptUrl(camera.urlEnc))
+      const url = decryptUrl(camera.urlEnc)
+      stream = spawnStream(cameraId, url, await shouldTranscode(cameraId, url))
     }
     const sessionId = uuidv7()
     stream.sessions.add(sessionId)
