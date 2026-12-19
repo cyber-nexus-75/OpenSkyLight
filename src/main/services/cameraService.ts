@@ -1,4 +1,4 @@
-import { spawn, type ChildProcess } from 'node:child_process'
+import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { app, safeStorage } from 'electron'
 import { WebSocketServer, WebSocket } from 'ws'
@@ -7,7 +7,14 @@ import { uuidv7 } from '@shared/uuid'
 import type { CameraDto } from '@shared/types'
 import type { SettingsService } from './settingsService'
 import { AppError, invalid, notFound } from './errors'
-import { buildFfmpegArgs, buildTranscodeArgs, isValidRtspUrl, needsTranscode, parseVideoCodec } from './cameraArgs'
+import {
+  buildFfmpegArgs,
+  buildTranscodeArgs,
+  isValidRtspUrl,
+  needsTranscode,
+  parseVideoCodec,
+  supportsTlsVerify
+} from './cameraArgs'
 
 const KEY_CAMERAS = 'cameras.v1'
 const MAX_CLIENT_BUFFER = 8 * 1024 * 1024 // drop clients that fall this far behind
@@ -88,6 +95,25 @@ export function createCameraService(
     settings.setRaw(KEY_CAMERAS, JSON.stringify(cameras))
   }
 
+  /** Null until asked: does this ffmpeg know `-tls_verify`? (7.0 does not.) */
+  let tlsVerifyFlag: boolean | null = null
+
+  function canDisableTlsVerify(ffmpeg: string): boolean {
+    if (tlsVerifyFlag !== null) return tlsVerifyFlag
+    try {
+      const help = spawnSync(ffmpeg, ['-hide_banner', '-h', 'protocol=tls'], {
+        encoding: 'utf8',
+        timeout: 5_000,
+        windowsHide: true
+      })
+      tlsVerifyFlag = supportsTlsVerify(`${help.stdout ?? ''}${help.stderr ?? ''}`)
+    } catch {
+      tlsVerifyFlag = false
+    }
+    if (!tlsVerifyFlag) console.error('[camera] this ffmpeg has no -tls_verify; not passing it')
+    return tlsVerifyFlag
+  }
+
   /** Codec per camera, so a stream is probed once and not on every retry. */
   const codecs = new Map<string, string | null>()
   const PROBE_TIMEOUT_MS = 8_000
@@ -100,7 +126,9 @@ export function createCameraService(
   function probeCodec(ffmpeg: string, url: string): Promise<string | null> {
     return new Promise((resolve) => {
       const args = [
-        ...(url.trim().toLowerCase().startsWith('rtsps://') ? ['-tls_verify', '0'] : []),
+        ...(canDisableTlsVerify(ffmpeg) && url.trim().toLowerCase().startsWith('rtsps://')
+          ? ['-tls_verify', '0']
+          : []),
         '-hide_banner',
         '-rtsp_transport', 'tcp',
         '-i', url,
@@ -289,11 +317,10 @@ export function createCameraService(
     }
   }
 
-  function spawnStream(cameraId: string, rtspUrl: string, transcode: boolean): ActiveStream {
+  function spawnStream(cameraId: string, args: string[]): ActiveStream {
     const ffmpeg = resolveFfmpegPath()
     if (!ffmpeg) throw new AppError('FFMPEG_MISSING', 'ffmpeg binary not found — reinstall the app')
     lastErrors.delete(cameraId)
-    const args = transcode ? buildTranscodeArgs(rtspUrl) : buildFfmpegArgs(rtspUrl)
     const proc = spawn(ffmpeg, args, { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true })
     const stream: ActiveStream = { cameraId, proc, clients: new Set(), sessions: new Set(), stderrTail: '', graceTimer: null }
 
@@ -336,7 +363,14 @@ export function createCameraService(
     let stream = streams.get(cameraId)
     if (!stream) {
       const url = decryptUrl(camera.urlEnc)
-      stream = spawnStream(cameraId, url, await shouldTranscode(cameraId, url))
+      const ffmpeg = resolveFfmpegPath()
+      if (!ffmpeg) throw new AppError('FFMPEG_MISSING', 'ffmpeg binary not found — reinstall the app')
+      const tls = canDisableTlsVerify(ffmpeg)
+      const transcode = await shouldTranscode(cameraId, url)
+      stream = spawnStream(
+        cameraId,
+        transcode ? buildTranscodeArgs(url, tls) : buildFfmpegArgs(url, tls)
+      )
     }
     const sessionId = uuidv7()
     stream.sessions.add(sessionId)
