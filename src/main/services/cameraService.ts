@@ -88,6 +88,38 @@ export function createCameraService(
     settings.setRaw(KEY_CAMERAS, JSON.stringify(cameras))
   }
 
+  /** Why a camera last failed, so a wall can say it instead of "unavailable". */
+  const lastErrors = new Map<string, { message: string; at: string }>()
+
+  function noteError(cameraId: string, message: string): void {
+    const trimmed = message.replace(/\s+/g, ' ').trim()
+    lastErrors.set(cameraId, {
+      // the tail is where ffmpeg puts the reason; keep enough of it to name a
+      // certificate, a refusal or a missing stream
+      message: trimmed.slice(-240),
+      at: new Date().toISOString()
+    })
+  }
+
+  function status(): { cameraId: string; message: string; at: string }[] {
+    return [...lastErrors.entries()].map(([cameraId, e]) => ({ cameraId, ...e }))
+  }
+
+  /** Point an existing camera at a new stream URL — a console can hand out a new
+   * alias for the same camera, and the old one fails at the RTSP handshake. */
+  function setUrl(cameraId: string, url: string): void {
+    if (!isValidRtspUrl(url)) throw invalid('Must be an rtsp:// or rtsps:// URL')
+    const cameras = loadCameras()
+    const target = cameras.find((c) => c.id === cameraId)
+    if (!target) throw notFound('Camera')
+    const next = encryptUrl(url.trim())
+    if (target.urlEnc === next) return
+    target.urlEnc = next
+    saveCameras(cameras)
+    const stream = streams.get(cameraId)
+    if (stream) killStream(stream) // the running stream is on the old URL
+  }
+
   function list(): CameraDto[] {
     return loadCameras().map((c) => ({ id: c.id, name: c.name }))
   }
@@ -203,6 +235,7 @@ export function createCameraService(
   function spawnStream(cameraId: string, rtspUrl: string): ActiveStream {
     const ffmpeg = resolveFfmpegPath()
     if (!ffmpeg) throw new AppError('FFMPEG_MISSING', 'ffmpeg binary not found — reinstall the app')
+    lastErrors.delete(cameraId)
     const proc = spawn(ffmpeg, buildFfmpegArgs(rtspUrl), { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true })
     const stream: ActiveStream = { cameraId, proc, clients: new Set(), sessions: new Set(), stderrTail: '', graceTimer: null }
 
@@ -222,6 +255,8 @@ export function createCameraService(
     const onGone = (reason: string): void => {
       if (streams.get(cameraId) === stream) {
         console.error(`[camera] ffmpeg ${reason} for ${cameraId}:`, stream.stderrTail.slice(-500))
+        const tail = stream.stderrTail.trim().split('\n').filter(Boolean).slice(-2).join(' — ')
+        noteError(cameraId, tail || `ffmpeg ${reason}`)
       }
       killStream(stream) // idempotent; also purges this generation's sessions
     }
@@ -270,7 +305,7 @@ export function createCameraService(
     wss?.close()
   }
 
-  return { list, add, remove, start, stop, shutdown, handleUpgrade }
+  return { list, add, remove, setUrl, start, stop, status, shutdown, handleUpgrade }
 }
 
 export type CameraService = ReturnType<typeof createCameraService>

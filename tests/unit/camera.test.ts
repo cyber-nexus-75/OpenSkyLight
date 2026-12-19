@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildFfmpegArgs, isValidRtspUrl } from '../../src/main/services/cameraArgs'
+import { buildFfmpegArgs, ffmpegInputUrl, isValidRtspUrl } from '../../src/main/services/cameraArgs'
 import { sanitizeLayout, TILE_SPECS } from '../../src/shared/home'
 
 describe('isValidRtspUrl', () => {
@@ -42,5 +42,31 @@ describe('camera tile config', () => {
     ])
     expect(tile.type).toBe('camera')
     expect(tile.config).toEqual({ cameraId: 'cam-123' })
+  })
+})
+
+describe('the URL ffmpeg is actually given', () => {
+  it('drops Protect\'s enableSrtp, which ffmpeg cannot negotiate', () => {
+    expect(ffmpegInputUrl('rtsps://192.168.1.1:7441/abc123?enableSrtp')).toBe(
+      'rtsps://192.168.1.1:7441/abc123'
+    )
+    // other query parameters are the user's business, not ours
+    expect(ffmpegInputUrl('rtsps://cam/x?foo=1&enableSrtp&bar=2')).toBe('rtsps://cam/x?foo=1&bar=2')
+  })
+
+  it('leaves plain rtsp alone', () => {
+    expect(ffmpegInputUrl('rtsp://cam/stream?enableSrtp')).toBe('rtsp://cam/stream?enableSrtp')
+    expect(ffmpegInputUrl('  rtsp://cam/stream  ')).toBe('rtsp://cam/stream')
+  })
+
+  it('turns certificate verification off only for rtsps', () => {
+    // a Protect console's certificate is self-signed; ffmpeg 7 refuses it
+    const secure = buildFfmpegArgs('rtsps://192.168.1.1:7441/abc?enableSrtp')
+    expect(secure.slice(0, 2)).toEqual(['-tls_verify', '0'])
+    expect(secure[secure.indexOf('-i') + 1]).toBe('rtsps://192.168.1.1:7441/abc')
+
+    const plain = buildFfmpegArgs('rtsp://cam/stream')
+    expect(plain).not.toContain('-tls_verify')
+    expect(plain[plain.indexOf('-i') + 1]).toBe('rtsp://cam/stream')
   })
 })

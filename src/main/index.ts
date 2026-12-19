@@ -129,7 +129,8 @@ app.whenReady().then(() => {
     const unifiService = createUnifiService({
       settings,
       addCamera: (name, url) => cameraService.add(name, url).id,
-      hasCamera: (cameraId) => cameraService.list().some((c) => c.id === cameraId)
+      hasCamera: (cameraId) => cameraService.list().some((c) => c.id === cameraId),
+      setCameraUrl: (cameraId, url) => cameraService.setUrl(cameraId, url)
     })
     app.on('will-quit', () => cameraService.shutdown())
     const choresService = createChoresService(db, deviceTz)

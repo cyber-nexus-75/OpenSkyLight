@@ -486,6 +486,7 @@ export function buildChannelTable(services: Services, version: string): ChannelT
   handle('birdnet:getDetections', s.birdnetUrlSchema, (req) => services.birdnet.getDetections(req.url))
 
   handle('camera:list', null, () => services.camera.list())
+  handle('camera:status', null, () => services.camera.status())
   handle('camera:add', s.cameraAddSchema, (req) => services.camera.add(req.name, req.url))
   handle('camera:remove', s.cameraIdSchema, (req) => services.camera.remove(req.cameraId))
   handle('camera:start', s.cameraIdSchema, (req) => services.camera.start(req.cameraId))
