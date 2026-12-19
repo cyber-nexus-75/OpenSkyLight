@@ -5,7 +5,8 @@ import {
   ffmpegInputUrl,
   isValidRtspUrl,
   needsTranscode,
-  parseVideoCodec
+  parseVideoCodec,
+  supportsTlsVerify
 } from '../../src/main/services/cameraArgs'
 import { sanitizeLayout, TILE_SPECS } from '../../src/shared/home'
 
@@ -115,5 +116,25 @@ describe('the transcode pipeline', () => {
   it('opens the same URL shape the copy pipeline does', () => {
     expect(args[0]).toBe('-tls_verify')
     expect(args[args.indexOf('-i') + 1]).toBe('rtsps://192.168.1.1:7441/abc')
+  })
+})
+
+describe('asking ffmpeg what it can do', () => {
+  it('reads -tls_verify support out of the protocol help', () => {
+    // ffmpeg 9.x lists it; the 7.x build shipped in the AppImage does not, and
+    // passing it there aborts the whole command line
+    expect(supportsTlsVerify('  ca_file ...\n  tls_verify <boolean> ...')).toBe(true)
+    expect(supportsTlsVerify('Protocol tls:\n  ca_file <string>\n  cert_file <string>')).toBe(false)
+    expect(supportsTlsVerify('')).toBe(false)
+  })
+
+  it('omits the flag when the binary cannot take it', () => {
+    const modern = buildFfmpegArgs('rtsps://cam/x', true)
+    expect(modern.slice(0, 2)).toEqual(['-tls_verify', '0'])
+    const legacy = buildFfmpegArgs('rtsps://cam/x', false)
+    expect(legacy).not.toContain('-tls_verify')
+    expect(legacy[legacy.indexOf('-i') + 1]).toBe('rtsps://cam/x')
+    // the transcode pipeline follows the same rule
+    expect(buildTranscodeArgs('rtsps://cam/x', false)).not.toContain('-tls_verify')
   })
 })

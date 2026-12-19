@@ -33,9 +33,22 @@ export function ffmpegInputUrl(url: string): string {
   }
 }
 
-/** ffmpeg 7 verifies TLS by default; a Protect console's cert is self-signed. */
-export function tlsArgs(url: string): string[] {
-  return /^rtsps:\/\//i.test(ffmpegInputUrl(url)) ? ['-tls_verify', '0'] : []
+/**
+ * The TLS bypass, when this ffmpeg both understands it and needs it.
+ *
+ * ffmpeg only started verifying TLS by default in 8.x, and `-tls_verify` is a
+ * protocol option, not a demuxer one: a build without it rejects the whole
+ * command line with "Option tls_verify not found" — which is how a camera that
+ * had been quietly working stops entirely. So the caller passes what the binary
+ * reports, and a build that predates the option gets a command line it accepts.
+ */
+export function tlsArgs(url: string, canDisableVerify = true): string[] {
+  return canDisableVerify && /^rtsps:\/\//i.test(ffmpegInputUrl(url)) ? ['-tls_verify', '0'] : []
+}
+
+/** Does this ffmpeg know `-tls_verify`? Read from `ffmpeg -h protocol=tls`. */
+export function supportsTlsVerify(help: string): boolean {
+  return /\btls_verify\b/.test(help)
 }
 
 /** The codec ffmpeg names in its stream banner, e.g. "Video: hevc (Main)" → hevc. */
@@ -54,10 +67,10 @@ export function needsTranscode(codec: string | null): boolean {
  * No transcode = near-zero CPU. SPS/PPS repeated on keyframes so a tile can
  * join an already-running stream.
  */
-export function buildFfmpegArgs(url: string): string[] {
+export function buildFfmpegArgs(url: string, canDisableVerify = true): string[] {
   const input = ffmpegInputUrl(url)
   return [
-    ...tlsArgs(url),
+    ...tlsArgs(url, canDisableVerify),
     '-rtsp_transport', 'tcp',
     '-fflags', 'nobuffer',
     '-flags', 'low_delay',
@@ -82,9 +95,9 @@ export function buildFfmpegArgs(url: string): string[] {
  * low-resolution stream; the header is repeated on every keyframe so a tile that
  * joins late still starts.
  */
-export function buildTranscodeArgs(url: string): string[] {
+export function buildTranscodeArgs(url: string, canDisableVerify = true): string[] {
   return [
-    ...tlsArgs(url),
+    ...tlsArgs(url, canDisableVerify),
     '-rtsp_transport', 'tcp',
     '-fflags', 'nobuffer',
     '-flags', 'low_delay',
