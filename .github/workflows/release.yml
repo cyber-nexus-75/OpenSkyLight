@@ -1,7 +1,11 @@
 name: Release
 
 # Publishes a GitHub Release with the Windows installers plus the Linux
-# AppImage and .deb, from this fork (publish target: cyber-nexus-75/OpenSkyLight).
+# AppImage, from this fork (publish target: cyber-nexus-75/OpenSkyLight).
+#
+# Linux ships the AppImage alone on purpose: a release that also carries a .deb
+# lists both in `latest-linux.yml`, and the updater then installs the .deb over
+# the running AppImage, which the launcher cannot exec. See electron-builder.yml.
 #
 # Triggers:
 #   - Push to main: publishes/overwrites the release tagged v<version> from
@@ -82,7 +86,7 @@ jobs:
           npm run typecheck
           npm test
 
-      - name: Build the Linux AppImage and .deb
+      - name: Build the Linux AppImage
         run: |
           npm run build
           npx electron-builder --linux --publish never

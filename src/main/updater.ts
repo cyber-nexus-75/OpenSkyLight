@@ -1,7 +1,8 @@
+import { basename, dirname, join } from 'node:path'
 import { app } from 'electron'
 import { autoUpdater } from 'electron-updater'
 import type { UpdateDownloadedEvent } from 'electron-updater'
-import { swapAppImage } from './appImageInstall'
+import { pickAppImage, swapAppImage } from './appImageInstall'
 import type { UpdateCheckDto, UpdateInstallDto } from '@shared/types'
 import { isQuietInstallDue, nextQuietInstall } from '@shared/quietInstall'
 import type { SettingsService } from './services/settingsService'
@@ -21,6 +22,22 @@ const CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000
 const QUIET_TICK_MS = 30 * 1000
 
 /**
+ * Every file an update left in the updater's cache.
+ *
+ * `downloadedFile` is the one artifact electron-updater resolved to, and on
+ * Linux that is sometimes the release's Debian package rather than its AppImage
+ * — both are listed in `latest-linux.yml`, and the updater does not care which
+ * of them it is handing back. `files` is the same list, so the AppImage's cache
+ * path can be named beside it and the install can choose.
+ */
+function downloadedPaths(info: UpdateDownloadedEvent): string[] {
+  const paths = [info.downloadedFile]
+  const dir = dirname(info.downloadedFile)
+  for (const file of info.files) paths.push(join(dir, basename(file.url)))
+  return paths
+}
+
+/**
  * Auto-update from GitHub Releases. Updates download in the background;
  * the kiosk installs them either when the user taps "Restart now" or
  * automatically during the quiet hours (03:30), so a wall display stays
@@ -36,8 +53,8 @@ export function createUpdater(deps: {
   settings: SettingsService
 }) {
   let downloadedVersion: string | null = null
-  /** where electron-updater put the new AppImage; the file this replaces itself with */
-  let downloadedFile: string | null = null
+  /** everything electron-updater fetched; only one of them is runnable */
+  let downloadedFiles: string[] = []
   /** the 3:30am this download is waiting for; null when nothing is waiting */
   let quietAt: Date | null = null
 
@@ -62,8 +79,19 @@ export function createUpdater(deps: {
    * two steps here means an install that cannot happen reports itself.
    */
   function installNow(): UpdateInstallDto {
-    if (!downloadedFile) {
+    if (downloadedFiles.length === 0) {
       return { status: 'nothing', message: 'No update has been downloaded yet' }
+    }
+    const source = pickAppImage(downloadedFiles)
+    if (!source) {
+      // The download is not something a wall can run. Say which file it was:
+      // a `.deb` here is the release's fault, not the wall's.
+      return {
+        status: 'error',
+        message: `The downloaded update is not an AppImage (${downloadedFiles
+          .map((file) => basename(file))
+          .join(', ')})`
+      }
     }
     const target = process.env.APPIMAGE
     if (!target) {
@@ -73,13 +101,15 @@ export function createUpdater(deps: {
       }
     }
     try {
-      swapAppImage(downloadedFile, target)
+      swapAppImage(source, target)
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err)
       console.error('[updater] install failed:', message)
       return { status: 'error', message }
     }
-    console.error(`[updater] installed v${downloadedVersion ?? '?'} over ${target}; restarting`)
+    console.error(
+      `[updater] installed v${downloadedVersion ?? '?'} from ${basename(source)} over ${target}; restarting`
+    )
     // let the reply reach the renderer before the process goes
     setTimeout(() => app.quit(), 200)
     return { status: 'restarting' }
@@ -87,7 +117,7 @@ export function createUpdater(deps: {
 
   /** The quiet-hour tick and the button do the same thing, by the same rule. */
   function quitAndInstall(): void {
-    if (!downloadedFile) return
+    if (downloadedFiles.length === 0) return
     const result = installNow()
     if (result.status === 'error') {
       // overnight there is nobody to tell; the journal is the only reader
@@ -107,7 +137,7 @@ export function createUpdater(deps: {
 
     autoUpdater.on('update-downloaded', (info: UpdateDownloadedEvent) => {
       downloadedVersion = info.version
-      downloadedFile = info.downloadedFile ?? null
+      downloadedFiles = downloadedPaths(info)
       deps.broadcast('push:updateReady', { version: info.version })
       // an automatic household gets it during the night; a manual one asked
       // for the download explicitly, so it stays on the banner
@@ -145,7 +175,7 @@ export function createUpdater(deps: {
 
     // the quiet hour, asked as a question about the clock rather than awaited
     setInterval(() => {
-      if (!downloadedFile || !quietAt) return
+      if (downloadedFiles.length === 0 || !quietAt) return
       if (!isQuietInstallDue(new Date(), quietAt)) return
       const due = quietAt
       quietAt = null
