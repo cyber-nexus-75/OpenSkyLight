@@ -632,6 +632,14 @@ export function CameraTile({ tile }: TileProps) {
   const videoRef = useRef<HTMLVideoElement>(null)
   const [status, setStatus] = useState<'connecting' | 'live' | 'error'>('connecting')
   const [retryKey, setRetryKey] = useState(0)
+  // why it failed, from the main process: ffmpeg knows, the tile did not
+  const { data: cameraStatus = [] } = useQuery({
+    queryKey: ['cameraStatus'],
+    queryFn: () => ipcInvoke('camera:status', undefined),
+    enabled: status === 'error',
+    refetchInterval: 8000
+  })
+  const reason = cameraStatus.find((s) => s.cameraId === cameraId)?.message
 
   useEffect(() => {
     const video = videoRef.current
@@ -710,8 +718,11 @@ export function CameraTile({ tile }: TileProps) {
         {status === 'live' && <span className="ml-1.5 inline-block h-2 w-2 rounded-full bg-[#e5484d] align-middle" />}
       </span>
       {status !== 'live' && (
-        <span className="absolute inset-0 flex items-center justify-center text-sm font-bold text-white/70">
-          {status === 'connecting' ? 'Connecting…' : 'Camera unavailable — retrying'}
+        <span className="absolute inset-0 flex flex-col items-center justify-center gap-1 px-3 text-center text-sm font-bold text-white/70">
+          <span>{status === 'connecting' ? 'Connecting…' : 'Camera unavailable — retrying'}</span>
+          {status === 'error' && reason && (
+            <span className="line-clamp-2 text-[11px] font-semibold text-white/55">{reason}</span>
+          )}
         </span>
       )}
     </div>

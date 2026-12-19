@@ -200,10 +200,12 @@ export function createUnifiService(deps: {
   addCamera: (name: string, rtspUrl: string) => string
   /** is this local camera id still in the store? Imports outlive deletions otherwise. */
   hasCamera?: (cameraId: string) => boolean
+  /** repoint an imported camera at the URL the console hands out now */
+  setCameraUrl?: (cameraId: string, url: string) => void
   /** transport override for tests; defaults to the console HTTPS client */
   fetchJson?: UnifiFetchJson
 }) {
-  const { settings, addCamera, hasCamera } = deps
+  const { settings, addCamera, hasCamera, setCameraUrl } = deps
   const fetchJson = deps.fetchJson ?? httpsGetJson
 
   function getStatus(): { configured: boolean; host: string | null } {
@@ -317,9 +319,16 @@ export function createUnifiService(deps: {
     const imports = loadImports()
     const existing = imports.get(unifiCameraId)
     // the map is only a cache of an earlier import — verify before trusting it
-    if (existing && (!hasCamera || hasCamera(existing))) return { cameraId: existing }
+    const live = existing && (!hasCamera || hasCamera(existing)) ? existing : null
 
+    // resolve every time even when the camera is already imported: Protect hands
+    // out the alias again, and a stale one closes the RTSP session — the tile
+    // then says "unavailable" with no way to tell why
     const url = await resolveStreamUrl(host, apiKey, camera)
+    if (live) {
+      setCameraUrl?.(live, url)
+      return { cameraId: live }
+    }
     const cameraId = addCamera(camera.name || 'UniFi camera', url)
     imports.set(unifiCameraId, cameraId)
     saveImports(imports)

@@ -279,6 +279,8 @@ export type IpcContract = {
   'assistant:ask': { req: AssistantAskInput; res: AssistantReply }
 
   'camera:list': { req: void; res: { id: string; name: string }[] }
+  /** The last thing ffmpeg said about a camera that failed, so a tile can say it. */
+  'camera:status': { req: void; res: { cameraId: string; message: string; at: string }[] }
   'camera:add': { req: { name: string; url: string }; res: { id: string; name: string } }
   'camera:remove': { req: { cameraId: string }; res: void }
   /** Start (or join) the stream; returns the playable URL and a per-viewer session id. */

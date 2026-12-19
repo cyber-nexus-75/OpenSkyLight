@@ -156,6 +156,32 @@ describe('unifiService', () => {
     await expect(unifi.importCamera('cam-rtsp-off')).rejects.toThrow(/turn on RTSP/i)
   })
 
+  it('repoints an imported camera when the console hands out a new alias', async () => {
+    const repointed: { cameraId: string; url: string }[] = []
+    const added: string[] = []
+    const unifi = createUnifiService({
+      settings: settingsStub(),
+      addCamera: () => {
+        added.push('local-1')
+        return 'local-1'
+      },
+      hasCamera: () => true,
+      setCameraUrl: (cameraId, url) => repointed.push({ cameraId, url }),
+      fetchJson: stubTransport()
+    })
+    await unifi.connect({ host: '192.168.1.1', apiKey: 'test-api-key-123' })
+
+    await unifi.importCamera('cam-front')
+    // a second import resolves the stream again, so a rotated alias is picked up
+    expect((await unifi.importCamera('cam-front')).cameraId).toBe('local-1')
+    expect(added).toHaveLength(1)
+    // the first import creates the camera, the second repoints it: one repoint,
+    // and no second camera added
+    expect(repointed).toEqual([
+      { cameraId: 'local-1', url: 'rtsps://192.168.1.2:7441/front-high?enableSrtp' }
+    ])
+  })
+
   it('re-imports a camera whose local copy was deleted instead of returning the dead id', async () => {
     const added: string[] = []
     // the camera store: addCamera creates a row, the user can delete it later
