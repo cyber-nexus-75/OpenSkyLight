@@ -145,18 +145,22 @@ export function TextInput({
   onChange,
   placeholder,
   autoFocus,
-  inputMode
+  inputMode,
+  onBlur
 }: {
   value: string
   onChange: (v: string) => void
   placeholder?: string
   autoFocus?: boolean
   inputMode?: 'text' | 'numeric'
+  /** For fields whose stored form differs from what is typed: a URL, a path. */
+  onBlur?: () => void
 }) {
   return (
     <input
       value={value}
       onChange={(e) => onChange(e.target.value)}
+      onBlur={onBlur}
       placeholder={placeholder}
       autoFocus={autoFocus}
       inputMode={inputMode}

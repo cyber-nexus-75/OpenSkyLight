@@ -1,12 +1,18 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type {
   AppSettings,
+  CalendarCreateInput,
+  CalendarUpdateInput,
   ChoreCreateInput,
   ChoreUpdateInput,
   EventCreateInput,
   EventDeleteInput,
   EventUpdateInput,
-  MessageCreateInput
+  MessageCreateInput,
+  PersonCreateInput,
+  PersonUpdateInput,
+  RewardCreateInput,
+  RewardUpdateInput
 } from '@shared/types'
 import { rpc, uploadAvatar } from './client'
 
@@ -253,4 +259,74 @@ export function useSettingsPatch() {
       void queryClient.invalidateQueries()
     }
   })
+}
+
+/** Rewards are the other half of the star mechanic: what a child saves for. */
+export function useRewards() {
+  return useQuery({
+    queryKey: ['rewards'],
+    queryFn: () => rpc('rewards:list', { includeInactive: true }),
+    ...LIVE
+  })
+}
+
+/** Redemptions waiting for a grown-up to hand the thing over. */
+export function useRedemptions() {
+  return useQuery({ queryKey: ['redemptions'], queryFn: () => rpc('rewards:redemptions', undefined), ...LIVE })
+}
+
+export function useRewardMutations() {
+  const keys = [['rewards'], ['balances'], ['redemptions'], ['history']]
+  return {
+    create: useInvalidatingMutation((input: RewardCreateInput) => rpc('rewards:create', input), keys),
+    update: useInvalidatingMutation((input: RewardUpdateInput) => rpc('rewards:update', input), keys),
+    remove: useInvalidatingMutation((input: { id: string }) => rpc('rewards:delete', input), keys),
+    grant: useInvalidatingMutation((input: { redemptionId: string }) => rpc('rewards:grant', input), keys)
+  }
+}
+
+export function useCalendarMutations() {
+  const keys = [['calendars'], ['occurrences'], ['syncStatus']]
+  return {
+    create: useInvalidatingMutation((input: CalendarCreateInput) => rpc('calendars:create', input), keys),
+    update: useInvalidatingMutation((input: CalendarUpdateInput) => rpc('calendars:update', input), keys),
+    remove: useInvalidatingMutation((input: { id: string }) => rpc('calendars:delete', input), keys),
+    addUsHolidays: useInvalidatingMutation(() => rpc('calendars:addUsHolidays', undefined), keys),
+    setPerson: useInvalidatingMutation(
+      (input: { calendarId: string; personId: string | null }) => rpc('caldav:setCalendarPerson', input),
+      keys
+    )
+  }
+}
+
+/** Whether the last sync actually worked — the phone's only way to tell. */
+export function useSyncStatus() {
+  return useQuery({ queryKey: ['syncStatus'], queryFn: () => rpc('sync:getStatus', undefined), ...LIVE })
+}
+
+export function useSyncNow() {
+  return useInvalidatingMutation(() => rpc('sync:now', undefined), [
+    ['syncStatus'],
+    ['occurrences'],
+    ['calendars']
+  ])
+}
+
+/**
+ * Family members, which is where a household starts: chores hang off a person,
+ * so a phone that cannot add one cannot set anything else up.
+ */
+export function usePeopleMutations() {
+  const keys = [['people'], ['chores'], ['choresDay'], ['balances'], ['occurrences']]
+  return {
+    create: useInvalidatingMutation((input: PersonCreateInput) => rpc('people:create', input), keys),
+    update: useInvalidatingMutation((input: PersonUpdateInput) => rpc('people:update', input), keys),
+    remove: useInvalidatingMutation((input: { id: string }) => rpc('people:delete', input), keys),
+    removeAvatar: useInvalidatingMutation((input: { id: string }) => rpc('people:removeAvatar', input), keys),
+    /** The photo goes through the large-body route; main crops it to 256×256. */
+    setAvatar: useInvalidatingMutation(
+      (input: { personId: string; bytes: ArrayBuffer }) => uploadAvatar(input.personId, input.bytes),
+      keys
+    )
+  }
 }

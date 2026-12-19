@@ -3,6 +3,7 @@ import type { AppSettings } from '@shared/types'
 import { THEMES } from '@shared/themes'
 import { VIEWS } from '@shared/views'
 import { useSettings, useSettingsPatch } from '../api/hooks'
+import { normalizeStoreBaseUrl } from '@shared/groceries/frys'
 import { rpc } from '../api/client'
 import { Card, ChipRow, GhostButton, PrimaryButton, SectionLabel, TextInput, TimeInput, Toggle } from '../components/ui'
 import {
@@ -16,6 +17,10 @@ import {
   WebdavCard
 } from './settings/Integrations'
 import { HomeScreenCard } from './settings/HomeScreen'
+import { FamilyCard } from './settings/Family'
+import { RewardsCard } from './settings/Rewards'
+import { CalendarsCard } from './settings/Calendars'
+import { CompanionCard, UpdatesCard, WeatherCard } from './settings/Household'
 
 /**
  * The kiosk's settings, from the sofa.
@@ -30,6 +35,7 @@ export function SettingsPage() {
   const { data: settings } = useSettings()
   const patch = useSettingsPatch()
   const [pin, setPin] = useState('')
+  const [pinAgain, setPinAgain] = useState('')
   const [pinNote, setPinNote] = useState<string | null>(null)
   if (!settings) return <p className="py-6 text-center text-base font-semibold text-ink-faint">Loading…</p>
 
@@ -38,9 +44,16 @@ export function SettingsPage() {
 
   const savePin = (value: string | null): void => {
     setPinNote(null)
+    // a single field with no confirm step is how a typo locks the wall's
+    // settings with a PIN nobody knows
+    if (value !== null && value !== pinAgain) {
+      setPinNote('The two PINs do not match.')
+      return
+    }
     rpc('auth:setPin', { pin: value })
       .then(() => {
         setPin('')
+        setPinAgain('')
         setPinNote(value ? 'PIN saved — the wall now asks for it before Settings.' : 'PIN cleared.')
       })
       .catch((err: Error) => setPinNote(err.message))
@@ -48,6 +61,8 @@ export function SettingsPage() {
 
   return (
     <div className="flex flex-col gap-4 pb-6">
+      <FamilyCard />
+
       <Card>
         <SectionLabel>Look</SectionLabel>
         <div className="flex flex-col gap-3">
@@ -129,6 +144,8 @@ export function SettingsPage() {
 
       <HomeScreenCard />
 
+      <CalendarsCard />
+
       <Card>
         <SectionLabel>Quiet hours</SectionLabel>
         <Toggle
@@ -187,7 +204,11 @@ export function SettingsPage() {
           <ChipRow
             value={settings.eventReminders.minutesBefore}
             onChange={(minutesBefore) => set({ eventReminders: { ...settings.eventReminders, minutesBefore } })}
-            options={[5, 10, 15, 30, 60].map((m) => ({ value: m, label: `${m} min` }))}
+            options={[
+              { value: 0, label: 'At start' },
+              ...[5, 10, 15, 30, 60].map((m) => ({ value: m, label: `${m} min` })),
+              { value: 120, label: '2 hours' }
+            ]}
           />
         </div>
         <div className="mt-3">
@@ -238,6 +259,11 @@ export function SettingsPage() {
             <TextInput
               value={settings.groceries.storeBaseUrl}
               onChange={(storeBaseUrl) => set({ groceries: { ...settings.groceries, storeBaseUrl } })}
+              onBlur={() => {
+                const tidy = normalizeStoreBaseUrl(settings.groceries.storeBaseUrl)
+                if (tidy !== settings.groceries.storeBaseUrl)
+                  set({ groceries: { ...settings.groceries, storeBaseUrl: tidy } })
+              }}
               placeholder="https://www.frysfood.com"
               inputMode="text"
             />
@@ -248,8 +274,16 @@ export function SettingsPage() {
             label="Install updates overnight"
             hint="Checks every six hours and installs at 3:30am."
           />
+          <Toggle
+            checked={settings.launchOnStartup}
+            onChange={(launchOnStartup) => set({ launchOnStartup })}
+            label="Start with the wall"
+            hint="Off means the display only comes up when someone starts it."
+          />
         </div>
       </Card>
+
+      <RewardsCard />
 
       <Card>
         <SectionLabel>Screensaver</SectionLabel>
@@ -281,18 +315,32 @@ export function SettingsPage() {
       <AiCard />
       <WebdavCard />
       <BackupCard />
+      <WeatherCard />
+      <UpdatesCard />
+      <CompanionCard />
 
       <Card>
         <SectionLabel>Parental lock</SectionLabel>
         <p className="mb-2 text-sm font-semibold text-ink-faint">
           The PIN the wall asks for before Settings and before the home screen can be edited.
         </p>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-col gap-2">
           <TextInput value={pin} onChange={setPin} placeholder="4–8 digits" inputMode="numeric" />
-          <PrimaryButton onClick={() => savePin(pin.trim())} disabled={pin.trim().length < 4}>
-            Set
-          </PrimaryButton>
-          <GhostButton onClick={() => savePin(null)}>Clear</GhostButton>
+          <TextInput
+            value={pinAgain}
+            onChange={setPinAgain}
+            placeholder="Type it once more"
+            inputMode="numeric"
+          />
+          <div className="flex items-center gap-2">
+            <PrimaryButton
+              onClick={() => savePin(pin.trim())}
+              disabled={pin.trim().length < 4 || pinAgain.trim().length < 4}
+            >
+              Set
+            </PrimaryButton>
+            <GhostButton onClick={() => savePin(null)}>Clear</GhostButton>
+          </div>
         </div>
         {pinNote && <p className="mt-2 text-sm font-bold text-ember-deep">{pinNote}</p>}
       </Card>

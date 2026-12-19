@@ -22,6 +22,8 @@
       "@main/*": ["src/main/*"]
     }
   },
+  // .tsx tests render components, so they belong to the web project below
+  "exclude": ["tests/**/*.test.tsx"],
   "include": [
     "electron.vite.config.ts",
     "companion.vite.config.ts",
