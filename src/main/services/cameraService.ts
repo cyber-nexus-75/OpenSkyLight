@@ -1,4 +1,4 @@
-import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
+import { spawn, type ChildProcess } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { app, safeStorage } from 'electron'
 import { WebSocketServer, WebSocket } from 'ws'
@@ -13,7 +13,8 @@ import {
   isValidRtspUrl,
   needsTranscode,
   parseVideoCodec,
-  supportsTlsVerify
+  tlsArgs,
+  tlsVerifyRejected
 } from './cameraArgs'
 
 const KEY_CAMERAS = 'cameras.v1'
@@ -95,23 +96,19 @@ export function createCameraService(
     settings.setRaw(KEY_CAMERAS, JSON.stringify(cameras))
   }
 
-  /** Null until asked: does this ffmpeg know `-tls_verify`? (7.0 does not.) */
-  let tlsVerifyFlag: boolean | null = null
+  /**
+   * Has this ffmpeg refused `-tls_verify`?
+   *
+   * The flag is passed optimistically and dropped the first time ffmpeg answers
+   * "Option tls_verify not found". That costs one immediate exit and buys the
+   * truth: the bundled 7.0.2 build *advertises* the option in `-h protocol=tls`
+   * and then rejects it on an `rtsps://` input, so a help-text probe answered
+   * "yes" and every stream afterwards could not start.
+   */
+  let tlsVerifyRefused = false
 
-  function canDisableTlsVerify(ffmpeg: string): boolean {
-    if (tlsVerifyFlag !== null) return tlsVerifyFlag
-    try {
-      const help = spawnSync(ffmpeg, ['-hide_banner', '-h', 'protocol=tls'], {
-        encoding: 'utf8',
-        timeout: 5_000,
-        windowsHide: true
-      })
-      tlsVerifyFlag = supportsTlsVerify(`${help.stdout ?? ''}${help.stderr ?? ''}`)
-    } catch {
-      tlsVerifyFlag = false
-    }
-    if (!tlsVerifyFlag) console.error('[camera] this ffmpeg has no -tls_verify; not passing it')
-    return tlsVerifyFlag
+  function tlsVerifyAllowed(): boolean {
+    return !tlsVerifyRefused
   }
 
   /** Codec per camera, so a stream is probed once and not on every retry. */
@@ -123,12 +120,13 @@ export function createCameraService(
    * stream banner appears as soon as the SDP is read, so the first line that
    * names a codec ends the probe.
    */
-  function probeCodec(ffmpeg: string, url: string): Promise<string | null> {
+  function probeOnce(
+    ffmpeg: string,
+    url: string
+  ): Promise<{ codec: string | null; stderr: string }> {
     return new Promise((resolve) => {
       const args = [
-        ...(canDisableTlsVerify(ffmpeg) && url.trim().toLowerCase().startsWith('rtsps://')
-          ? ['-tls_verify', '0']
-          : []),
+        ...tlsArgs(url, tlsVerifyAllowed()),
         '-hide_banner',
         '-rtsp_transport', 'tcp',
         '-i', url,
@@ -147,7 +145,7 @@ export function createCameraService(
         } catch {
           // already gone
         }
-        resolve(codec)
+        resolve({ codec, stderr: seen })
       }
       proc.stderr!.on('data', (chunk: Buffer) => {
         seen += chunk.toString()
@@ -158,6 +156,18 @@ export function createCameraService(
       proc.on('exit', () => finish(parseVideoCodec(seen)))
       setTimeout(() => finish(parseVideoCodec(seen)), PROBE_TIMEOUT_MS)
     })
+  }
+
+  /**
+   * Ask ffmpeg what the camera is sending, and again without the TLS flag if it
+   * refused that flag. A codec that came back first time needs no second run.
+   */
+  async function probeCodec(ffmpeg: string, url: string): Promise<string | null> {
+    const first = await probeOnce(ffmpeg, url)
+    if (first.codec || tlsVerifyRefused || !tlsVerifyRejected(first.stderr)) return first.codec
+    tlsVerifyRefused = true
+    console.error('[camera] this ffmpeg rejects -tls_verify; asking again without it')
+    return (await probeOnce(ffmpeg, url)).codec
   }
 
   async function shouldTranscode(cameraId: string, url: string): Promise<boolean> {
@@ -339,6 +349,10 @@ export function createCameraService(
     })
     const onGone = (reason: string): void => {
       if (streams.get(cameraId) === stream) {
+        if (!tlsVerifyRefused && tlsVerifyRejected(stream.stderrTail)) {
+          tlsVerifyRefused = true
+          console.error('[camera] this ffmpeg rejects -tls_verify; the next attempt omits it')
+        }
         console.error(`[camera] ffmpeg ${reason} for ${cameraId}:`, stream.stderrTail.slice(-500))
         const tail = stream.stderrTail.trim().split('\n').filter(Boolean).slice(-2).join(' — ')
         noteError(cameraId, tail || `ffmpeg ${reason}`)
@@ -365,8 +379,8 @@ export function createCameraService(
       const url = decryptUrl(camera.urlEnc)
       const ffmpeg = resolveFfmpegPath()
       if (!ffmpeg) throw new AppError('FFMPEG_MISSING', 'ffmpeg binary not found — reinstall the app')
-      const tls = canDisableTlsVerify(ffmpeg)
       const transcode = await shouldTranscode(cameraId, url)
+      const tls = tlsVerifyAllowed()
       stream = spawnStream(
         cameraId,
         transcode ? buildTranscodeArgs(url, tls) : buildFfmpegArgs(url, tls)

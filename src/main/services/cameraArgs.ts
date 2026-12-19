@@ -46,9 +46,17 @@ export function tlsArgs(url: string, canDisableVerify = true): string[] {
   return canDisableVerify && /^rtsps:\/\//i.test(ffmpegInputUrl(url)) ? ['-tls_verify', '0'] : []
 }
 
-/** Does this ffmpeg know `-tls_verify`? Read from `ffmpeg -h protocol=tls`. */
-export function supportsTlsVerify(help: string): boolean {
-  return /\btls_verify\b/.test(help)
+/**
+ * Did ffmpeg refuse the command line because it has no `-tls_verify`?
+ *
+ * This refusal is the only trustworthy answer, and it is a parse error: ffmpeg
+ * exits immediately having opened nothing, so asking costs a process start and
+ * no stream. `ffmpeg -h protocol=tls` is not evidence — the 7.0.2 build shipped
+ * in the AppImage lists the option and then rejects it as an input option on an
+ * `rtsps://` URL, which is how a camera that had been working stopped.
+ */
+export function tlsVerifyRejected(stderr: string): boolean {
+  return /option tls_verify not found/i.test(stderr)
 }
 
 /** The codec ffmpeg names in its stream banner, e.g. "Video: hevc (Main)" → hevc. */
