@@ -318,7 +318,9 @@ describe('companionServer', () => {
       expect(res.status).toBe(200)
     }
     // the house runs the wall from a phone, so settings, the PIN and the
-    // account setups all travel — pairing behind the PIN is the credential
+    // account setups all travel — pairing behind the PIN is the credential.
+    // Google Calendar is no longer offered on any surface, so its channels
+    // are refused like the ones that need a hand at the wall.
     for (const channel of [
       'settings:getAll',
       'settings:set',
@@ -327,7 +329,6 @@ describe('companionServer', () => {
       'camera:add',
       'unifi:connect',
       'caldav:connect',
-      'google:setCredentials',
       'ai:setConfig',
       'webdav:connect',
       'backup:uploadNow'
@@ -335,9 +336,20 @@ describe('companionServer', () => {
       const res = await fetch(`${base}/api/rpc/${channel}`, { method: 'POST', headers })
       expect(res.status, channel).toBe(200)
     }
-    // only what needs a hand at the wall stays out: native file dialogs, and the
-    // install that replaces the wall's own AppImage
-    for (const channel of ['screensaver:pickFolder', 'backup:exportToFile', 'backup:restoreFromFile', 'app:installUpdate']) {
+    // only what needs a hand at the wall stays out: native file dialogs, the
+    // install that replaces the wall's own AppImage, and the removed Google option
+    for (const channel of [
+      'screensaver:pickFolder',
+      'backup:exportToFile',
+      'backup:restoreFromFile',
+      'app:installUpdate',
+      'google:getStatus',
+      'google:setCredentials',
+      'google:connect',
+      'google:disconnect',
+      'google:listRemoteCalendars',
+      'google:setCalendarSelected'
+    ]) {
       const res = await fetch(`${base}/api/rpc/${channel}`, { method: 'POST', headers })
       expect(res.status, channel).toBe(404)
     }

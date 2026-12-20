@@ -58,62 +58,6 @@ function Form({
   )
 }
 
-export function GoogleCard() {
-  const queryClient = useQueryClient()
-  const status = useQuery({ queryKey: ['google'], queryFn: () => rpc('google:getStatus', undefined) })
-  const [note, setNote] = useState<string | null>(null)
-  const connect = useMutation({
-    mutationFn: async () => {
-      const res = await rpc('google:connect', undefined)
-      return res
-    },
-    onSuccess: (res) => {
-      setNote(`Connected as ${res.email}`)
-      void queryClient.invalidateQueries({ queryKey: ['google'] })
-    },
-    onError: (err: Error) => setNote(err.message)
-  })
-  const disconnect = useMutation({
-    mutationFn: (accountId: string) => rpc('google:disconnect', { accountId }),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['google'] })
-  })
-  return (
-    <Card>
-      <SectionLabel>Google Calendar</SectionLabel>
-      <p className="text-sm font-semibold text-ink-faint">
-        {status.data?.configured
-          ? 'Credentials saved. Connecting opens a Google sign-in on the wall.'
-          : 'Paste the client ID and secret from your Google Cloud project.'}
-      </p>
-      {(status.data?.accounts ?? []).map((account) => (
-        <div key={account.id} className="mt-2 flex items-center gap-2">
-          <span className="min-w-0 flex-1 truncate text-sm font-bold">{account.email}</span>
-          {account.error && <span className="text-xs font-bold text-ember-deep">{account.error}</span>}
-          <GhostButton onClick={() => disconnect.mutate(account.id)}>Remove</GhostButton>
-        </div>
-      ))}
-      <Form
-        fields={[
-          { key: 'clientId', placeholder: 'Client ID' },
-          { key: 'clientSecret', placeholder: 'Client secret', secret: true }
-        ]}
-        submit="Save credentials"
-        note={note}
-        onSubmit={async (v) => {
-          await rpc('google:setCredentials', { clientId: v.clientId!, clientSecret: v.clientSecret! })
-          setNote('Saved — press Connect on the wall to sign in.')
-          void queryClient.invalidateQueries({ queryKey: ['google'] })
-        }}
-      />
-      <div className="mt-2">
-        <GhostButton onClick={() => connect.mutate()} disabled={!status.data?.configured}>
-          Connect a Google account
-        </GhostButton>
-      </div>
-    </Card>
-  )
-}
-
 export function CaldavCard() {
   const queryClient = useQueryClient()
   const status = useQuery({ queryKey: ['caldav'], queryFn: () => rpc('caldav:getStatus', undefined) })

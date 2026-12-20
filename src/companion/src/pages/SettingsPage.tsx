@@ -11,7 +11,6 @@ import {
   BackupCard,
   CaldavCard,
   CamerasCard,
-  GoogleCard,
   IcsCard,
   UnifiCard,
   WebdavCard,
@@ -308,7 +307,6 @@ export function SettingsPage() {
         </div>
       </Card>
 
-      <GoogleCard />
       <CaldavCard />
       <IcsCard />
       <CamerasCard />
