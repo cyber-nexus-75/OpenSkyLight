@@ -2,7 +2,7 @@ import type { IpcChannel } from './contract'
 
 /**
  * The channels the companion HTTP API will dispatch: everything the kiosk's own
- * renderer can, with four exceptions that need a hand at the wall.
+ * renderer can, minus the exceptions below that need a hand at the wall.
  *
  * This used to be an allowlist of family data, because a paired phone was not
  * meant to administer the kiosk. The house asked for the other way round — a
@@ -28,7 +28,16 @@ export const COMPANION_REFUSED: ReadonlySet<IpcChannel> = new Set<IpcChannel>([
   // the wall's clipboard is the wall's: a phone already has its own, and one
   // that could read this one would be able to read whatever was pasted there
   'app:copyText',
-  'app:readClipboard'
+  'app:readClipboard',
+  // Google Calendar was removed as an option: no surface offers it, and
+  // google:connect opens a browser sign-in on the kiosk's screen, which a
+  // paired phone cannot see — the same reason the pickers above are refused
+  'google:getStatus',
+  'google:setCredentials',
+  'google:connect',
+  'google:disconnect',
+  'google:listRemoteCalendars',
+  'google:setCalendarSelected'
 ])
 
 /**
