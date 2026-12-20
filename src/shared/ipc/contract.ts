@@ -182,10 +182,10 @@ export type IpcContract = {
   'chores:getTasks': { req: { date: string }; res: TaskItemDto[] }
   'chores:streaks': { req: { date: string }; res: StreakDto[] }
   'chores:complete': {
-    req: { choreId: string; date: string; /** claimer for up-for-grabs chores */ personId?: string }
+    req: { choreId: string; date: string; /** claimer for up-for-grabs; the assignee for multi-assign */ personId?: string }
     res: { balance: number }
   }
-  'chores:uncomplete': { req: { choreId: string; date: string }; res: { balance: number } }
+  'chores:uncomplete': { req: { choreId: string; date: string; personId?: string }; res: { balance: number } }
 
   'stars:balances': { req: void; res: StarBalanceDto[] }
 

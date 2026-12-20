@@ -192,7 +192,7 @@ function HomeChoreRow({
     // tile has no room to ask — that one is claimed on the Chores screen
     if (chore.upForGrabs) return
     if (chore.completed) {
-      mutations.uncomplete.mutate({ choreId: chore.choreId, date })
+      mutations.uncomplete.mutate({ choreId: chore.choreId, date, personId: chore.personId ?? undefined })
       return
     }
     burstFromElement(event.currentTarget, starsForChore(chore.starsValue))

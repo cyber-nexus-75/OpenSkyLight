@@ -38,7 +38,7 @@ function TaskRow({
       return
     }
     if (task.completedToday) {
-      mutations.uncomplete.mutate({ choreId: task.choreId, date })
+      mutations.uncomplete.mutate({ choreId: task.choreId, date, personId: task.personId ?? undefined })
       return
     }
     burstFromElement(event.currentTarget, starsForChore(task.starsValue))

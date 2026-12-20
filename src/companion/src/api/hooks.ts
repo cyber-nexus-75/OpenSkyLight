@@ -116,7 +116,7 @@ export function useChoreMutations() {
       keys
     ),
     uncomplete: useInvalidatingMutation(
-      (input: { choreId: string; date: string }) => rpc('chores:uncomplete', input),
+      (input: { choreId: string; date: string; personId?: string }) => rpc('chores:uncomplete', input),
       keys
     )
   }
