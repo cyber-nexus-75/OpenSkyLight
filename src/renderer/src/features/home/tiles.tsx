@@ -204,26 +204,26 @@ function HomeChoreRow({
       onClick={tick}
       disabled={chore.upForGrabs}
       aria-label={`${chore.completed ? 'Uncheck' : 'Check off'} ${chore.title}`}
-      className="pressable flex w-full items-center gap-2 rounded-lg px-1.5 py-1 text-left disabled:opacity-70"
+      className="pressable flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left disabled:opacity-70"
     >
       <span
-        className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2"
+        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2"
         style={{ borderColor: color, backgroundColor: chore.completed ? color : 'transparent' }}
       >
-        {chore.completed && <CheckIcon size={14} className="animate-pop" style={{ color: textOn(color) }} />}
+        {chore.completed && <CheckIcon size={18} className="animate-pop" style={{ color: textOn(color) }} />}
       </span>
       {chore.icon && (
-        <span aria-hidden className="shrink-0 text-base leading-none">
+        <span aria-hidden className="shrink-0 text-lg leading-none">
           {chore.icon}
         </span>
       )}
       <span
-        className={`min-w-0 flex-1 truncate text-sm font-bold ${chore.completed ? 'text-ink-faint line-through' : ''}`}
+        className={`min-w-0 flex-1 truncate text-base font-bold ${chore.completed ? 'text-ink-faint line-through' : ''}`}
       >
         {chore.title}
       </span>
       {!compact && chore.starsValue > 0 && (
-        <span className="shrink-0 text-xs font-extrabold text-ember-deep">★ {chore.starsValue}</span>
+        <span className="shrink-0 text-sm font-extrabold text-ember-deep">★ {chore.starsValue}</span>
       )}
     </button>
   )
