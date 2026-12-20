@@ -137,6 +137,7 @@ const homeTileSchema = z.object({
       listId: z.string().min(1).max(200).optional(),
       feedId: z.string().min(1).max(200).optional(),
       cameraId: z.string().min(1).max(200).optional(),
+      cameraMode: z.string().min(1).max(200).optional(),
       birdnetUrl: z.string().min(1).max(200).optional()
     })
     .optional()
@@ -263,6 +264,9 @@ export const unifiConnectSchema = z.object({
   apiKey: z.string().trim().min(10).max(400)
 })
 export const unifiImportSchema = z.object({ unifiCameraId: id })
+export const unifiRecentMotionSchema = z.object({
+  withinMinutes: z.number().int().min(1).max(1440).optional()
+})
 export const caldavConnectSchema = z.object({
   baseUrl: z.string().trim().url().max(2000).refine((u) => u.startsWith('https://') || u.startsWith('http://'), 'Server URL must be http(s)'),
   username: z.string().trim().min(1).max(200),

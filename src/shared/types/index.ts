@@ -239,6 +239,8 @@ export interface HomeTileConfig {
   feedId?: string
   /** 'camera' tiles: which configured camera to stream */
   cameraId?: string
+  /** 'camera' tiles: 'auto' follows the UniFi camera with the newest motion event */
+  cameraMode?: string
   /** 'birdnet' tiles: the BirdNET-Go base URL on the LAN */
   birdnetUrl?: string
 }
@@ -246,6 +248,8 @@ export interface HomeTileConfig {
 export interface CameraDto {
   id: string
   name: string
+  /** the saved stream URL could not be decrypted — the camera must be re-added */
+  needsUrl?: boolean
 }
 
 export interface HomeTile {

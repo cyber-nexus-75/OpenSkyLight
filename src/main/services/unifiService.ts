@@ -9,6 +9,7 @@ const KEY_API_KEY_ENC = 'unifi.apiKeyEnc'
 const KEY_IMPORTS = 'unifi.imports.v1' // unifi camera id -> local camera id
 
 const CAMERAS_PATH = '/proxy/protect/integration/v1/cameras'
+const EVENTS_PATH = '/proxy/protect/integration/v1/events'
 const streamPath = (id: string): string =>
   `${CAMERAS_PATH}/${encodeURIComponent(id)}/rtsps-stream`
 
@@ -156,6 +157,41 @@ export function streamUrlFrom(payload: unknown): string | null {
 function isOnline(camera: RawProtectCamera): boolean {
   if (typeof camera.state === 'string') return camera.state.toUpperCase() === 'CONNECTED'
   return camera.isOnline ?? true
+}
+
+/** One Protect event as the integration API answers it. */
+interface RawProtectEvent {
+  id?: string
+  type?: string
+  /** the camera id; some console versions nest it as an object */
+  camera?: string | { id?: string }
+  /** epoch milliseconds */
+  start?: number
+  end?: number
+  score?: number
+}
+
+export interface UnifiMotionEvent {
+  /** the local camera id — what a tile can actually play */
+  cameraId: string
+  unifiCameraId: string
+  /** Protect's event type: motion, smart, ring, … */
+  type: string
+  /** ISO timestamp of the event start */
+  at: string
+}
+
+export interface UnifiMotionResponse {
+  /** false when no console is connected — the tile says so instead of waiting */
+  configured: boolean
+  /** newest first */
+  events: UnifiMotionEvent[]
+}
+
+/** The lookback window is caller-bounded: 1 minute to 24 hours, default 30. */
+function clampWithinMinutes(withinMinutes: number | undefined): number {
+  const n = Math.round(Number(withinMinutes) || 30)
+  return Math.min(Math.max(n, 1), 1440)
 }
 
 /** Fetch the camera's current snapshot as JPEG bytes (integration API). */
@@ -335,7 +371,44 @@ export function createUnifiService(deps: {
     return { cameraId }
   }
 
-  return { getStatus, connect, disconnect, listCameras, importCamera }
+  /**
+   * Recent Protect events (motion, smart detections, rings) mapped to the local
+   * cameras they were imported as, newest first. Events for cameras that were
+   * never imported — or whose local copy was deleted — are dropped: a tile can
+   * only play a camera that exists in the local store. Fetch failures throw, so
+   * a polling tile keeps its last good data instead of blanks.
+   */
+  async function recentMotion(input: { withinMinutes?: number }): Promise<UnifiMotionResponse> {
+    const host = settings.getRaw(KEY_HOST)
+    const key = settings.getRaw(KEY_API_KEY_ENC)
+    if (!host || !key) return { configured: false, events: [] }
+    const end = Date.now()
+    const start = end - clampWithinMinutes(input.withinMinutes) * 60_000
+    const data = await fetchJson(host, decryptSecret(key), `${EVENTS_PATH}?start=${start}&end=${end}`)
+    const list = Array.isArray(data)
+      ? data
+      : ((data as { events?: RawProtectEvent[] } | null)?.events ?? [])
+    const imports = loadImports()
+    const events: UnifiMotionEvent[] = []
+    for (const raw of list) {
+      const unifiCameraId = typeof raw.camera === 'string' ? raw.camera : raw.camera?.id
+      const startedAt = typeof raw.start === 'number' ? raw.start : NaN
+      if (typeof unifiCameraId !== 'string' || !Number.isFinite(startedAt)) continue
+      const cameraId = imports.get(unifiCameraId)
+      // an import only counts while the local camera it points at still exists
+      if (!cameraId || (hasCamera && !hasCamera(cameraId))) continue
+      events.push({
+        cameraId,
+        unifiCameraId,
+        type: typeof raw.type === 'string' ? raw.type : 'motion',
+        at: new Date(startedAt).toISOString()
+      })
+    }
+    events.sort((a, b) => b.at.localeCompare(a.at))
+    return { configured: true, events: events.slice(0, 100) }
+  }
+
+  return { getStatus, connect, disconnect, listCameras, importCamera, recentMotion }
 }
 
 export type UnifiService = ReturnType<typeof createUnifiService>

@@ -252,3 +252,109 @@ describe('unifiService', () => {
     await expect(unifi.importCamera('cam-ghost')).rejects.toThrow(/not found/i)
   })
 })
+
+describe('recentMotion', () => {
+  const EVENTS = '/proxy/protect/integration/v1/events'
+
+  function motionTransport(events: unknown, calls: string[] = []): UnifiFetchJson {
+    return async (_host, apiKey, path) => {
+      calls.push(path)
+      if (apiKey !== 'test-api-key-123') throw new AppError('UNIFI_AUTH', 'Invalid UniFi API key')
+      if (path === CAMERAS) return cameraList
+      const id = /\/cameras\/([^/]+)\/rtsps-stream$/.exec(path)?.[1]
+      if (id) return streams[decodeURIComponent(id)] ?? {}
+      if (path.startsWith(EVENTS)) return events
+      throw new AppError('UNIFI_ERROR', `unexpected path ${path}`)
+    }
+  }
+
+  async function connectedUnifi(events: unknown) {
+    const calls: string[] = []
+    const stored = new Set<string>()
+    const unifi = createUnifiService({
+      settings: settingsStub(),
+      addCamera: () => {
+        const id = `local-${stored.size + 1}`
+        stored.add(id)
+        return id
+      },
+      hasCamera: (id) => stored.has(id),
+      fetchJson: motionTransport(events, calls)
+    })
+    await unifi.connect({ host: '192.168.1.1', apiKey: 'test-api-key-123' })
+    return { unifi, calls, stored }
+  }
+
+  it('reports not configured without touching the console', async () => {
+    const unifi = createUnifiService({
+      settings: settingsStub(),
+      addCamera: () => 'x',
+      fetchJson: () => Promise.reject(new Error('must not fetch'))
+    })
+    await expect(unifi.recentMotion({})).resolves.toEqual({ configured: false, events: [] })
+  })
+
+  it('maps Protect events to the local cameras they were imported as, newest first', async () => {
+    const now = Date.now()
+    const { unifi } = await connectedUnifi([
+      { id: 'e1', type: 'motion', camera: 'cam-front', start: now - 60_000 },
+      { id: 'e2', type: 'smart', camera: 'cam-yard', start: now - 30_000 },
+      { id: 'e3', type: 'motion', camera: 'cam-front', start: now - 10_000 }
+    ])
+    await unifi.importCamera('cam-front') // local-1
+    await unifi.importCamera('cam-yard') // local-2
+
+    const res = await unifi.recentMotion({ withinMinutes: 30 })
+    expect(res.configured).toBe(true)
+    expect(res.events.map((e) => [e.cameraId, e.type])).toEqual([
+      ['local-1', 'motion'],
+      ['local-2', 'smart'],
+      ['local-1', 'motion']
+    ])
+    expect(res.events[0].at).toBe(new Date(now - 10_000).toISOString())
+  })
+
+  it('drops events for cameras never imported or whose local copy was deleted', async () => {
+    const now = Date.now()
+    const { unifi, stored } = await connectedUnifi([
+      { id: 'e1', type: 'motion', camera: 'cam-front', start: now - 10_000 },
+      { id: 'e2', type: 'motion', camera: 'cam-ghost', start: now - 5_000 },
+      { id: 'e3', type: 'ring', camera: 'cam-yard', start: now - 1_000 }
+    ])
+    await unifi.importCamera('cam-front') // local-1
+    await unifi.importCamera('cam-yard') // local-2
+    stored.delete('local-1') // the user deleted the front camera from the picker
+
+    const res = await unifi.recentMotion({})
+    expect(res.events.map((e) => e.cameraId)).toEqual(['local-2'])
+    expect(res.events[0].type).toBe('ring')
+  })
+
+  it('accepts the { events: [...] } wrapper and a nested camera id, skipping malformed entries', async () => {
+    const now = Date.now()
+    const { unifi } = await connectedUnifi({
+      events: [
+        { id: 'e1', type: 'motion', camera: { id: 'cam-front' }, start: now - 5_000 },
+        { id: 'e2', type: 'motion', start: now - 4_000 }, // no camera
+        { id: 'e3', type: 'motion', camera: 'cam-front' } // no start
+      ]
+    })
+    await unifi.importCamera('cam-front')
+
+    const res = await unifi.recentMotion({})
+    expect(res.events).toHaveLength(1)
+    expect(res.events[0]).toMatchObject({ cameraId: 'local-1', unifiCameraId: 'cam-front' })
+  })
+
+  it('asks the console for exactly the lookback window it was given', async () => {
+    const { unifi, calls } = await connectedUnifi([])
+    await unifi.importCamera('cam-front')
+    calls.length = 0
+
+    await unifi.recentMotion({ withinMinutes: 45 })
+    const path = calls.find((p) => p.startsWith(EVENTS))!
+    const start = Number(/[?&]start=(\d+)/.exec(path)![1])
+    const end = Number(/[?&]end=(\d+)/.exec(path)![1])
+    expect(end - start).toBe(45 * 60_000)
+  })
+})

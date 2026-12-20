@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type MouseEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import { DateTime } from 'luxon'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import mpegts from 'mpegts.js'
@@ -611,17 +611,61 @@ export function BirdNetTile({ tile, compact }: TileProps) {
 }
 
 const CAMERA_RETRY_MS = 10_000
+/** auto mode polls Protect this often, looking back over this window each time */
+const MOTION_POLL_MS = 15_000
+const MOTION_LOOKBACK_MIN = 30
+
+interface SeenMotion {
+  at: string
+  type: string
+}
 
 export function CameraTile({ tile }: TileProps) {
-  const cameraId = tile.config?.cameraId ?? null
+  const auto = tile.config?.cameraMode === 'auto'
+  const fixedCameraId = tile.config?.cameraId ?? null
   const { data: cameras, isPending: camerasLoading } = useQuery({
     queryKey: ['cameras'],
     queryFn: () => ipcInvoke('camera:list', undefined)
   })
+  // auto mode: follow whichever imported UniFi camera saw the newest event
+  const { data: motion } = useQuery({
+    queryKey: ['unifiRecentMotion'],
+    queryFn: () => ipcInvoke('unifi:recentMotion', { withinMinutes: MOTION_LOOKBACK_MIN }),
+    enabled: auto,
+    refetchInterval: MOTION_POLL_MS
+  })
+  // events age out of the lookback window, so remember the newest seen per
+  // camera: the tile keeps showing the last camera that moved until another moves
+  const [seenMotion, setSeenMotion] = useState<Record<string, SeenMotion>>({})
+  useEffect(() => {
+    if (!motion) return
+    setSeenMotion((prev) => {
+      let changed = false
+      const next = { ...prev }
+      for (const e of motion.events) {
+        const seen = next[e.cameraId]
+        if (!seen || e.at > seen.at) {
+          next[e.cameraId] = { at: e.at, type: e.type }
+          changed = true
+        }
+      }
+      return changed ? next : prev
+    })
+  }, [motion])
+  const autoBest = useMemo(() => {
+    let best: ({ id: string } & SeenMotion) | null = null
+    for (const [id, seen] of Object.entries(seenMotion)) {
+      // a deleted camera can still be remembered; it cannot be played
+      if (!(cameras ?? []).some((c) => c.id === id)) continue
+      if (!best || seen.at > best.at) best = { id, ...seen }
+    }
+    return best
+  }, [seenMotion, cameras])
+  const cameraId = auto ? (autoBest?.id ?? null) : fixedCameraId
   const camera = (cameras ?? []).find((c) => c.id === cameraId)
   // depend on stable scalars, not the array entry — unrelated cache refreshes
   // must not tear down a live stream
-  const cameraFound = camera !== undefined
+  const cameraFound = camera !== undefined && !camera.needsUrl
   const covered = useKioskState((s) => s.covered)
   const videoRef = useRef<HTMLVideoElement>(null)
   const [status, setStatus] = useState<'connecting' | 'live' | 'error'>('connecting')
@@ -701,14 +745,32 @@ export function CameraTile({ tile }: TileProps) {
     }
   }, [cameraId, cameraFound, covered, retryKey])
 
-  if (!cameraId || camerasLoading) return <Placeholder>Connecting…</Placeholder>
+  if (camerasLoading) return <Placeholder>Connecting…</Placeholder>
+  if (auto && motion && !motion.configured) {
+    return <Placeholder>Connect UniFi Protect in Settings — this tile follows the camera that moved last</Placeholder>
+  }
+  if (!cameraId) {
+    return auto ? (
+      <Placeholder>Watching for motion — switches to whichever camera moved last</Placeholder>
+    ) : (
+      <Placeholder>Connecting…</Placeholder>
+    )
+  }
   if (!camera) return <Placeholder>Camera not found — re-add this tile</Placeholder>
+  if (camera.needsUrl) {
+    return <Placeholder>Saved camera address can't be read — remove the camera and add it again</Placeholder>
+  }
 
   return (
     <div className="relative -m-4 h-[calc(100%+2rem)] overflow-hidden bg-black/90">
       <video ref={videoRef} muted autoPlay playsInline className="h-full w-full object-cover" />
       <span className="absolute top-2 left-2 rounded-full bg-black/55 px-2.5 py-1 text-xs font-extrabold text-white/90">
         {camera.name}
+        {auto && autoBest && (
+          <span className="ml-1.5 font-bold text-white/70">
+            · {autoBest.type} {DateTime.fromISO(autoBest.at).toRelative()}
+          </span>
+        )}
         {status === 'live' && <span className="ml-1.5 inline-block h-2 w-2 rounded-full bg-[#e5484d] align-middle" />}
       </span>
       {status !== 'live' && (

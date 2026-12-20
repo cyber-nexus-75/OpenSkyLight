@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import type { HomeTile, HomeTileType } from '@shared/types'
+import type { HomeTile, HomeTileConfig, HomeTileType } from '@shared/types'
 import { placeTile, TILE_SPECS } from '@shared/home'
 import { PRESET_FEEDS } from '@shared/rss'
 import { uuidv7 } from '@shared/uuid'
@@ -80,7 +80,7 @@ export function AddTileSheet({
           ))}
         </div>
       ) : picker === 'camera' ? (
-        <CameraPicker onPick={(cameraId) => place('camera', { cameraId })} />
+        <CameraPicker onPick={(config) => place('camera', config)} />
       ) : picker === 'birdnet' ? (
         <BirdNetPicker onPick={(birdnetUrl) => place('birdnet', { birdnetUrl })} />
       ) : picker === 'news' ? (
@@ -134,7 +134,7 @@ export function AddTileSheet({
   )
 }
 
-function CameraPicker({ onPick }: { onPick: (cameraId: string) => void }) {
+function CameraPicker({ onPick }: { onPick: (config: HomeTileConfig) => void }) {
   const queryClient = useQueryClient()
   const pushToast = useToasts((s) => s.push)
   const { data: cameras = [] } = useQuery({ queryKey: ['cameras'], queryFn: () => ipcInvoke('camera:list', undefined) })
@@ -147,7 +147,7 @@ function CameraPicker({ onPick }: { onPick: (cameraId: string) => void }) {
       void queryClient.invalidateQueries({ queryKey: ['cameras'] })
       setName('')
       setUrl('')
-      onPick(camera.id)
+      onPick({ cameraId: camera.id })
     },
     onError: (err: Error) => pushToast(err.message)
   })
@@ -160,11 +160,22 @@ function CameraPicker({ onPick }: { onPick: (cameraId: string) => void }) {
 
   return (
     <div className="flex flex-col gap-3 pb-2">
+      <button
+        type="button"
+        onClick={() => onPick({ cameraMode: 'auto' })}
+        className="pressable rounded-2xl bg-paper-deep/50 p-4 text-left"
+      >
+        <span className="block text-lg font-bold">Latest motion (auto)</span>
+        <span className="block text-sm font-semibold text-ink-faint">
+          Follows your UniFi Protect cameras — switches to whichever one saw motion or an event last
+        </span>
+      </button>
+
       {cameras.map((camera) => (
         <div key={camera.id} className="flex items-center gap-2">
           <button
             type="button"
-            onClick={() => onPick(camera.id)}
+            onClick={() => onPick({ cameraId: camera.id })}
             className="pressable min-w-0 flex-1 rounded-2xl bg-paper-deep/50 p-4 text-left text-lg font-bold"
           >
             {camera.name}
@@ -180,7 +191,7 @@ function CameraPicker({ onPick }: { onPick: (cameraId: string) => void }) {
         </div>
       ))}
 
-      <UnifiSection onImported={(cameraId) => onPick(cameraId)} />
+      <UnifiSection onImported={(cameraId) => onPick({ cameraId })} />
       <div className="flex flex-col gap-2 rounded-2xl bg-paper-deep/50 p-4">
         <FieldLabel>Add a camera manually</FieldLabel>
         <OskInput value={name} onChange={setName} placeholder="Name (e.g. Front door)" />

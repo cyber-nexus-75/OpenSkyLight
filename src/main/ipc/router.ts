@@ -496,6 +496,7 @@ export function buildChannelTable(services: Services, version: string): ChannelT
   handle('unifi:disconnect', null, () => services.unifi.disconnect())
   handle('unifi:listCameras', null, () => services.unifi.listCameras())
   handle('unifi:importCamera', s.unifiImportSchema, (req) => services.unifi.importCamera(req.unifiCameraId))
+  handle('unifi:recentMotion', s.unifiRecentMotionSchema, (req) => services.unifi.recentMotion(req))
   handle('webdav:getStatus', null, () => services.webdav.getStatus())
   handle('webdav:connect', s.webdavConnectSchema, async (req) => {
     await services.webdav.connect(req)

@@ -278,7 +278,7 @@ export type IpcContract = {
   /** Ask the family assistant. It answers and proposes actions; it writes nothing. */
   'assistant:ask': { req: AssistantAskInput; res: AssistantReply }
 
-  'camera:list': { req: void; res: { id: string; name: string }[] }
+  'camera:list': { req: void; res: { id: string; name: string; needsUrl?: boolean }[] }
   /** The last thing ffmpeg said about a camera that failed, so a tile can say it. */
   'camera:status': { req: void; res: { cameraId: string; message: string; at: string }[] }
   'camera:add': { req: { name: string; url: string }; res: { id: string; name: string } }
@@ -295,6 +295,14 @@ export type IpcContract = {
     res: { id: string; name: string; model: string; online: boolean; imported: boolean }[]
   }
   'unifi:importCamera': { req: { unifiCameraId: string }; res: { cameraId: string } }
+  /** Recent Protect events mapped to local cameras, newest first — the auto camera tile polls this. */
+  'unifi:recentMotion': {
+    req: { withinMinutes?: number }
+    res: {
+      configured: boolean
+      events: { cameraId: string; unifiCameraId: string; type: string; at: string }[]
+    }
+  }
 
   'rss:getFeed': {
     req: { feedId: string }
