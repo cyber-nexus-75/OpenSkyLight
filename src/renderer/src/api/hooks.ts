@@ -242,6 +242,18 @@ export function useWebdavMutations() {
   }
 }
 
+export function useImmichMutations() {
+  const keys = [['immichStatus']]
+  return {
+    connect: useInvalidatingMutation(
+      (input: { url: string; apiKey: string }) => ipcInvoke('immich:connect', input),
+      keys
+    ),
+    disconnect: useInvalidatingMutation(() => ipcInvoke('immich:disconnect', undefined), keys),
+    syncNow: useInvalidatingMutation(() => ipcInvoke('immich:syncNow', undefined), keys)
+  }
+}
+
 export function useSyncNow() {
   return useInvalidatingMutation(() => ipcInvoke('sync:now', undefined), [['syncStatus']])
 }

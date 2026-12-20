@@ -40,6 +40,7 @@ import {
   useSyncStatus,
   useAiImport,
   useWebdavMutations,
+  useImmichMutations,
   useAppInfo
 } from '../../api/hooks'
 import { PinDialog } from '../../components/PinDialog'
@@ -2246,6 +2247,95 @@ function WebdavPhotosSection() {
   )
 }
 
+/** Photos from an Immich server — the newest previews pull into the screensaver rotation. */
+function ImmichPhotosSection() {
+  const queryClient = useQueryClient()
+  const { data: settings } = useSettings()
+  const immich = useImmichMutations()
+  const status = useQuery({
+    queryKey: ['immichStatus'],
+    queryFn: () => ipcInvoke('immich:getStatus', undefined),
+    refetchInterval: 30_000
+  })
+  const [url, setUrl] = useState('')
+  const [apiKey, setApiKey] = useState('')
+  if (!settings) return null
+  const st = status.data
+  const connect = (): void => {
+    immich.connect.mutate(
+      { url: url.trim(), apiKey: apiKey.trim() },
+      {
+        onSuccess: () => {
+          setUrl('')
+          setApiKey('')
+          void queryClient.invalidateQueries({ queryKey: ['immichStatus'] })
+        }
+      }
+    )
+  }
+  return (
+    <div className="flex flex-col gap-3 rounded-2xl bg-paper-deep/50 p-4">
+      <div className="flex items-center gap-2">
+        <FieldLabel>Photos from Immich</FieldLabel>
+        <span className="flex-1" />
+        {st?.configured && (
+          <button
+            type="button"
+            onClick={() => {
+              immich.disconnect.mutate(undefined, {
+                onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['immichStatus'] })
+              })
+            }}
+            className="pressable rounded-full border-2 border-ember-soft px-3 py-1 text-sm font-bold text-ember-deep"
+          >
+            Disconnect
+          </button>
+        )}
+      </div>
+      {st?.configured ? (
+        <div className="flex flex-col gap-2">
+          <p className="text-sm font-semibold text-ink-faint">
+            {st.url} · {st.cachedCount} photo{st.cachedCount === 1 ? '' : 's'} on the display
+            {st.lastSyncedAt ? ` · synced ${new Date(st.lastSyncedAt).toLocaleString()}` : ''}
+          </p>
+          {st.lastError && <p className="text-sm font-bold text-ember-deep">{st.lastError}</p>}
+          <div>
+            <BigButton
+              variant="ghost"
+              onClick={() => {
+                immich.syncNow.mutate(undefined, {
+                  onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['immichStatus'] })
+                })
+              }}
+              disabled={immich.syncNow.isPending}
+            >
+              {immich.syncNow.isPending ? 'Syncing…' : 'Sync photos now'}
+            </BigButton>
+          </div>
+          <p className="text-sm font-semibold text-ink-faint">
+            The newest photos pull automatically and rotate in next to the WebDAV and folder photos.
+          </p>
+        </div>
+      ) : (
+        <div className="flex flex-col gap-2">
+          <p className="text-sm font-semibold text-ink-faint">
+            Point the screensaver at your Immich server (e.g. http://10.0.1.230:2283) with an API key
+            from Immich's user settings. The newest photos pull automatically; videos stay on Immich.
+          </p>
+          <OskInput value={url} onChange={setUrl} placeholder="http://immich.example.com:2283" />
+          <OskInput value={apiKey} onChange={setApiKey} placeholder="API key" />
+          <BigButton onClick={connect} disabled={!url.trim() || !apiKey.trim() || immich.connect.isPending}>
+            {immich.connect.isPending ? 'Connecting…' : 'Connect Immich'}
+          </BigButton>
+          {immich.connect.isError && (
+            <p className="text-sm font-bold text-ember-deep">{immich.connect.error.message}</p>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
 /** Albums (subfolders) to include, and a caption for each file — sidecar-written. */
 function ScreensaverMediaSection({ folder }: { folder: string | null }) {
   const { data: settings } = useSettings()
@@ -2858,6 +2948,7 @@ function GeneralTab() {
       <WeatherSection />
       <ScreensaverSection />
       <WebdavPhotosSection />
+      <ImmichPhotosSection />
       <UnifiSection />
       <AiImportSection />
       <DoorbellSection />

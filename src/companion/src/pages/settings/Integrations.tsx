@@ -358,6 +358,54 @@ export function WebdavCard() {
   )
 }
 
+export function ImmichCard() {
+  const queryClient = useQueryClient()
+  const status = useQuery({ queryKey: ['immich'], queryFn: () => rpc('immich:getStatus', undefined) })
+  const [note, setNote] = useState<string | null>(null)
+  const refresh = (): void => void queryClient.invalidateQueries({ queryKey: ['immich'] })
+  const sync = useMutation({
+    mutationFn: async (): Promise<{ changed: number }> => rpc('immich:syncNow', undefined),
+    onSuccess: (res) => {
+      setNote(`${res.changed} new photo${res.changed === 1 ? '' : 's'}`)
+      refresh()
+    },
+    onError: (err: Error) => setNote(err.message)
+  })
+  const disconnect = useMutation({
+    mutationFn: () => rpc('immich:disconnect', undefined),
+    onSuccess: refresh
+  })
+  return (
+    <Card>
+      <SectionLabel>Photos (Immich)</SectionLabel>
+      <p className="text-sm font-semibold text-ink-faint">
+        {status.data?.configured
+          ? `${status.data.url} · ${status.data.cachedCount} photos`
+          : 'An Immich server whose newest photos the screensaver can draw from.'}
+      </p>
+      <Form
+        fields={[
+          { key: 'url', placeholder: 'http://immich.example.com:2283' },
+          { key: 'apiKey', placeholder: 'API key', secret: true }
+        ]}
+        submit="Connect"
+        note={note}
+        onSubmit={async (v) => {
+          await rpc('immich:connect', { url: v.url!, apiKey: v.apiKey! })
+          setNote('Connected')
+          refresh()
+        }}
+      />
+      {status.data?.configured && (
+        <div className="mt-2 flex gap-2">
+          <PrimaryButton onClick={() => sync.mutate()}>Pull photos now</PrimaryButton>
+          <GhostButton onClick={() => disconnect.mutate()}>Disconnect</GhostButton>
+        </div>
+      )}
+    </Card>
+  )
+}
+
 export function BackupCard() {
   const queryClient = useQueryClient()
   const status = useQuery({ queryKey: ['backupStatus'], queryFn: () => rpc('backup:getStatus', undefined) })
