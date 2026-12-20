@@ -40,8 +40,6 @@ import { createGroceriesService } from '../main/services/groceriesService'
 import { createReceiptService } from '../main/services/receiptService'
 import { AppError } from '../main/services/errors'
 import { createBirdNetService } from '../main/services/birdnetService'
-import { createGoogleAuth, type GoogleAuthHooks } from '../main/sync/googleAuth'
-import { createGoogleSync } from '../main/sync/googleSync'
 import { createCalDavAuth } from '../main/sync/caldavAuth'
 import { createCalDavSync } from '../main/sync/caldavSync'
 import { createOutboxWorker } from '../main/sync/outboxWorker'
@@ -58,8 +56,7 @@ import { getProtocolHandler } from './electronStub'
  *   node out/server/index.js            # after npm run build
  *
  * Env: OSL_DATA_DIR (default ./data), OSL_PORT (8080), OSL_HOST (0.0.0.0),
- *      OSL_SERVER_TOKEN (optional LAN access token), OSL_PUBLIC_URL
- *      (optional externally reachable base URL, used for the OAuth redirect).
+ *      OSL_SERVER_TOKEN (optional LAN access token).
  */
 
 function readPkgVersion(): string {
@@ -80,8 +77,6 @@ mkdirSync(dataDir, { recursive: true })
 const port = Number(process.env.OSL_PORT ?? 8080)
 const host = process.env.OSL_HOST ?? '0.0.0.0'
 const token = process.env.OSL_SERVER_TOKEN?.trim() || undefined
-const publicBaseUrl =
-  process.env.OSL_PUBLIC_URL?.trim() || `http://${pickLanAddresses()[0] ?? 'localhost'}:${port}`
 
 const { db, sqlite } = openDatabase(join(dataDir, 'openskylight.db'))
 const deviceTz = (): string => DateTime.local().zoneName ?? 'UTC'
@@ -167,30 +162,16 @@ const assistantService = createAssistantService({
   }
 })
 
-let oauthCallback: ((q: { code: string | null; error: string | null; state: string | null }) => boolean) | null =
-  null
-const googleHooks: GoogleAuthHooks = {
-  publicBaseUrl,
-  onAuthUrl: (url) => broadcast('push:googleAuthUrl', { url }),
-  registerCallback: (handler) => {
-    oauthCallback = handler
-  }
-}
-const googleAuth = createGoogleAuth(db, settings, googleHooks)
-const googleSync = createGoogleSync({ db, auth: googleAuth, deviceTz })
 const caldavAuth = createCalDavAuth({ db, settings })
 const caldavSync = createCalDavSync({ db, auth: caldavAuth, deviceTz })
 const outbox = createOutboxWorker({
   db,
-  sync: googleSync,
   caldav: caldavSync,
   onConflict: (title) => broadcast('push:syncConflict', { title })
 })
 const icsSync = createIcsSync({ db, deviceTz })
 const syncManager = createSyncManager({
   db,
-  auth: googleAuth,
-  google: googleSync,
   caldav: caldavSync,
   webdav: webdavService,
   immich: immichService,
@@ -247,8 +228,6 @@ const services: Services = {
   avatars,
   calendars: calendarService,
   events: eventService,
-  googleAuth,
-  googleSync,
   caldavAuth,
   caldavSync,
   icsSync,
@@ -289,7 +268,6 @@ const server = createWebServer({
   dispatch: (channel, payload) => dispatch(services, channelTable, channel, payload, { gate: 'pin' }),
   protocolHandler: getProtocolHandler,
   handleUpgrade: (req, socket, head) => cameraService.handleUpgrade(req, socket, head),
-  oauthCallback: (q) => (oauthCallback ? oauthCallback(q) : false),
   token,
   onListen: (bound) => {
     const lan = pickLanAddresses().map((ip) => `http://${ip}:${bound}/`)

@@ -17,15 +17,6 @@ export const people = sqliteTable('people', {
   deletedAt: text('deleted_at')
 })
 
-export const googleAccounts = sqliteTable('google_accounts', {
-  id: text('id').primaryKey(),
-  email: text('email').notNull(),
-  refreshTokenEnc: blob('refresh_token_enc', { mode: 'buffer' }),
-  scopes: text('scopes'),
-  connectedAt: text('connected_at'),
-  lastRefreshError: text('last_refresh_error')
-})
-
 export const caldavAccounts = sqliteTable('caldav_accounts', {
   id: text('id').primaryKey(),
   /** server base URL, e.g. https://cloud.example.com/remote.php/dav/ */
@@ -40,9 +31,9 @@ export const caldavAccounts = sqliteTable('caldav_accounts', {
 
 export const calendars = sqliteTable('calendars', {
   id: text('id').primaryKey(),
-  provider: text('provider', { enum: ['local', 'google', 'ics', 'caldav'] }).notNull().default('local'),
-  googleAccountId: text('google_account_id').references(() => googleAccounts.id),
-  googleCalendarId: text('google_calendar_id'),
+  // 'google' rows may still exist in databases migrated from older versions;
+  // no code reads or writes them since the Google backend was removed
+  provider: text('provider', { enum: ['local', 'ics', 'caldav'] }).notNull().default('local'),
   caldavAccountId: text('caldav_account_id').references(() => caldavAccounts.id),
   caldavCalendarUrl: text('caldav_calendar_url'),
   /** per-person calendar mapping: events inherit this person's assignment */

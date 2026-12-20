@@ -40,8 +40,6 @@ import { createDoorbellService } from './services/doorbellService'
 import { createBackupService } from './services/backupService'
 import { createAiScanService } from './services/aiScanService'
 import { createBirdNetService } from './services/birdnetService'
-import { createGoogleAuth } from './sync/googleAuth'
-import { createGoogleSync } from './sync/googleSync'
 import { createCalDavAuth } from './sync/caldavAuth'
 import { createCalDavSync } from './sync/caldavSync'
 import { createOutboxWorker } from './sync/outboxWorker'
@@ -141,21 +139,16 @@ app.whenReady().then(() => {
     app.on('will-quit', () => cameraService.shutdown())
     const choresService = createChoresService(db, deviceTz)
     const listsService = createListsService(db)
-    const googleAuth = createGoogleAuth(db, settings)
-    const googleSync = createGoogleSync({ db, auth: googleAuth, deviceTz })
     const caldavAuth = createCalDavAuth({ db, settings })
     const caldavSync = createCalDavSync({ db, auth: caldavAuth, deviceTz })
     const outbox = createOutboxWorker({
       db,
-      sync: googleSync,
       caldav: caldavSync,
       onConflict: (title) => broadcast('push:syncConflict', { title })
     })
     const icsSync = createIcsSync({ db, deviceTz })
     const syncManager = createSyncManager({
       db,
-      auth: googleAuth,
-      google: googleSync,
       caldav: caldavSync,
       webdav: webdavService,
       immich: immichService,
@@ -266,8 +259,6 @@ app.whenReady().then(() => {
       avatars,
       calendars: calendarService,
       events: eventService,
-      googleAuth,
-      googleSync,
       caldavAuth,
       caldavSync,
       icsSync,

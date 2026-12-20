@@ -10,7 +10,7 @@ export function createSettingsService(db: AppDb) {
     const stored: Record<string, unknown> = {}
     const known = new Set(Object.keys(DEFAULT_SETTINGS))
     for (const row of rows) {
-      // internal keys (e.g. encrypted Google credentials) never cross to the renderer
+      // internal keys (e.g. encrypted credentials) never cross to the renderer
       if (!known.has(row.key)) continue
       try {
         stored[row.key] = JSON.parse(row.value)

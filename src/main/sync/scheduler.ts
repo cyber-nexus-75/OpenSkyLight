@@ -1,9 +1,6 @@
 import { and, eq, isNull } from 'drizzle-orm'
 import type { AppDb } from '../db/client'
 import { calendars } from '../db/schema'
-import type { GoogleAuth } from './googleAuth'
-import type { GoogleSync } from './googleSync'
-import { httpStatus } from './googleSync'
 import type { IcsSync } from './icsSync'
 import type { CalDavSync } from './caldavSync'
 import type { OutboxWorker } from './outboxWorker'
@@ -23,8 +20,6 @@ export interface SyncStatus {
 
 export function createSyncManager(deps: {
   db: AppDb
-  auth: GoogleAuth
-  google: GoogleSync
   caldav?: CalDavSync
   webdav?: Pick<WebdavService, 'pull'>
   immich?: Pick<ImmichService, 'pull'>
@@ -35,7 +30,7 @@ export function createSyncManager(deps: {
   settings?: Pick<SettingsService, 'getAll'>
   broadcast: (channel: string, payload: unknown) => void
 }) {
-  const { db, auth, google, caldav, outbox, ics, broadcast } = deps
+  const { db, caldav, outbox, ics, broadcast } = deps
   let running = false
   let state: SyncStatus['state'] = 'idle'
   let lastError: string | null = null
@@ -63,26 +58,7 @@ export function createSyncManager(deps: {
         anyError = err instanceof Error ? err.message : 'push failed'
       }
 
-      // 2. pull each google calendar
-      const googleCals = db
-        .select()
-        .from(calendars)
-        .where(and(eq(calendars.provider, 'google'), isNull(calendars.deletedAt)))
-        .all()
-      for (const cal of googleCals) {
-        try {
-          anyChange = (await google.pullCalendar(cal)) || anyChange
-        } catch (err) {
-          const message = err instanceof Error ? err.message : 'sync failed'
-          anyError = message
-          db.update(calendars).set({ syncError: message }).where(eq(calendars.id, cal.id)).run()
-          if (httpStatus(err) === 401 && cal.googleAccountId) {
-            auth.markAuthError(cal.googleAccountId, 'Sign-in expired — reconnect this account')
-          }
-        }
-      }
-
-      // 3. CalDAV calendars (Nextcloud) — etag-report pull keeps polling cheap
+      // 2. CalDAV calendars (Nextcloud) — etag-report pull keeps polling cheap
       if (caldav) {
         const davCals = db
           .select()
@@ -99,7 +75,7 @@ export function createSyncManager(deps: {
           }
         }
       }
-      // 4. screensaver photos from Nextcloud/WebDAV on the slow cadence
+      // 3. screensaver photos from Nextcloud/WebDAV on the slow cadence
       if (opts.ics && deps.webdav) {
         try {
           const changed = await deps.webdav.pull()
@@ -109,7 +85,7 @@ export function createSyncManager(deps: {
           console.error('[sync] webdav photo pull failed:', err instanceof Error ? err.message : err)
         }
       }
-      // 4b. screensaver photos from Immich on the same slow cadence
+      // 3b. screensaver photos from Immich on the same slow cadence
       if (opts.ics && deps.immich) {
         try {
           const changed = await deps.immich.pull()
@@ -118,7 +94,7 @@ export function createSyncManager(deps: {
           console.error('[sync] immich photo pull failed:', err instanceof Error ? err.message : err)
         }
       }
-      // 5. daily backup to the WebDAV folder (no-op if not due)
+      // 4. daily backup to the WebDAV folder (no-op if not due)
       if (opts.ics && deps.backup) {
         try {
           await deps.backup.autoBackup()
@@ -126,7 +102,7 @@ export function createSyncManager(deps: {
           // autoBackup records its own errors; never block calendar sync
         }
       }
-      // 6. AI scan-me folder on the slow cadence (self-throttled; no-op if not due)
+      // 5. AI scan-me folder on the slow cadence (self-throttled; no-op if not due)
       if (opts.ics && deps.aiScan) {
         try {
           await deps.aiScan.scanNow()
@@ -134,7 +110,7 @@ export function createSyncManager(deps: {
           // scan errors are recorded by the service; never block calendar sync
         }
       }
-      // 7. ICS feeds on the slow cadence
+      // 6. ICS feeds on the slow cadence
       if (opts.ics) {
         const icsCals = db
           .select()

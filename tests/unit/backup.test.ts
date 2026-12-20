@@ -180,6 +180,8 @@ describe('autoBackup cadence', () => {
 describe('backup table coverage', () => {
   const MACHINE_LOCAL = new Set([
     'settings',
+    // legacy table from the removed Google backend; still created by the
+    // append-only migration history, but no code reads or writes it
     'google_accounts',
     'caldav_accounts',
     'sync_outbox',

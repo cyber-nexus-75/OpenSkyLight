@@ -1,7 +1,7 @@
 import { safeStorage } from 'electron'
 
 /**
- * True when secrets (Google tokens, camera URLs, the UniFi API key) end up
+ * True when secrets (camera URLs, the UniFi API key, integration passwords) end up
  * effectively in plain text. On Linux without a keyring (gnome-keyring /
  * KWallet), safeStorage falls back to the 'basic_text' backend; server mode
  * reports encryption unavailable and uses the same plain fallback. Settings
