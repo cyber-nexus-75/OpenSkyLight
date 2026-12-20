@@ -189,6 +189,22 @@ describe('pickLanAddresses', () => {
   it('returns empty for no usable interfaces', () => {
     expect(pickLanAddresses({})).toEqual([])
   })
+
+  it('ranks Linux bridges and tunnels below the real NIC', () => {
+    const result = pickLanAddresses({
+      'Wi-Fi': [iface('192.168.0.42')],
+      'br-1234567890ab': [iface('172.18.0.1')],
+      virbr0: [iface('192.168.122.1')],
+      tun0: [iface('10.8.0.2')],
+      'wg0': [iface('10.66.66.2')],
+      zt0: [iface('10.147.20.3')]
+    })
+    expect(result[0]).toBe('192.168.0.42')
+    // all still shown as alternates, just ranked below the real interface
+    expect(result).toContain('172.18.0.1')
+    expect(result).toContain('192.168.122.1')
+    expect(result).toContain('10.8.0.2')
+  })
 })
 
 describe('companionServer', () => {

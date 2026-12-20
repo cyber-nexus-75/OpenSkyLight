@@ -61,7 +61,11 @@ import type { ParsedReceipt } from '../groceries/receiptParse'
  * channel and the renderer gets a fully typed `ipcInvoke`.
  */
 export type IpcContract = {
-  'app:getInfo': { req: void; res: { version: string; platform: string; zone: string } }
+  'app:getInfo': {
+    req: void
+    /** plaintextSecrets: Linux without a keyring — secrets are stored unencrypted. */
+    res: { version: string; platform: string; zone: string; plaintextSecrets: boolean }
+  }
   'app:installUpdate': { req: void; res: UpdateInstallDto }
   'app:checkForUpdates': { req: void; res: UpdateCheckDto }
   /**
@@ -100,7 +104,12 @@ export type IpcContract = {
 
   'google:getStatus': {
     req: void
-    res: { configured: boolean; accounts: { id: string; email: string; error: string | null }[] }
+    res: {
+      configured: boolean
+      /** Why the user must re-enter credentials (e.g. a secret could not be decrypted). */
+      notice: string | null
+      accounts: { id: string; email: string; error: string | null }[]
+    }
   }
   'google:setCredentials': { req: { clientId: string; clientSecret: string }; res: void }
   'google:connect': { req: void; res: { email: string } }
@@ -396,6 +405,8 @@ export type IpcContract = {
   'kiosk:previewScreensaver': { req: void; res: void }
   /** Web-kiosk clients report their own idle time so the screensaver works without OS power APIs. */
   'kiosk:reportIdle': { req: { seconds: number }; res: void }
+  /** Renderer-reported user activity (throttled); drives idle detection on Linux. */
+  'kiosk:activity': { req: void; res: void }
 
   'companion:getStatus': {
     req: void

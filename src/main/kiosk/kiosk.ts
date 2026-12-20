@@ -10,9 +10,13 @@ import type { AvatarService } from '../services/avatarService'
 import { isInSleepWindow } from '@shared/sleepWindow'
 import { captionPathFor, isVideoName, resolveMediaInDir } from './photoGuard'
 import { albumsIn, listMediaInDir } from './mediaList'
+import { panelOff, panelOn } from './linuxDisplay'
+import { isLinuxAutostartEnabled, setLinuxAutostart } from './linuxAutostart'
 
 const IDLE_POLL_MS = 5_000
 const SLEEP_POLL_MS = 5_000
+/** Matches the renderer's tap-to-wake override during the sleep window. */
+const WAKE_OVERRIDE_MS = 5 * 60 * 1000
 
 const VIDEO_MIME: Record<string, string> = {
   '.mp4': 'video/mp4',
@@ -76,6 +80,40 @@ export function createKiosk(deps: {
   // last idle report from a web client (server mode has no OS idle API)
   let webIdleSeconds = 0
   let webIdleAtMs = 0
+  // Linux: powerMonitor.getSystemIdleTime is unreliable (Wayland, some X11
+  // setups), so the renderer reports pointer/touch/key activity and idle time
+  // is measured from that.
+  let lastActivity = Date.now()
+  // Linux: the panel is switched off explicitly while sleeping; a touch turns
+  // it back on, re-sleeping after the tap-to-wake override expires.
+  let panelIsOff = false
+  let reSleepTimer: NodeJS.Timeout | null = null
+
+  function setPanel(off: boolean): void {
+    if (process.platform !== 'linux' || panelIsOff === off) return
+    panelIsOff = off
+    void (off ? panelOff() : panelOn())
+  }
+
+  function reportActivity(): void {
+    lastActivity = Date.now()
+    if (sleeping && panelIsOff) {
+      setPanel(false)
+      if (reSleepTimer) clearTimeout(reSleepTimer)
+      reSleepTimer = setTimeout(() => {
+        if (sleeping) setPanel(true)
+      }, WAKE_OVERRIDE_MS)
+    }
+  }
+
+  function idleSeconds(): number {
+    const reported = Date.now() - webIdleAtMs < IDLE_POLL_MS * 2 ? webIdleSeconds : 0
+    const os =
+      process.platform === 'linux'
+        ? Math.floor((Date.now() - lastActivity) / 1000)
+        : powerMonitor.getSystemIdleTime()
+    return Math.max(os, reported)
+  }
 
   /** Photos are served through osl-photo:// so the sandboxed renderer never touches the filesystem. */
   function registerPhotoProtocol(): void {
@@ -192,6 +230,9 @@ export function createKiosk(deps: {
     if (sleeping === on) return
     sleeping = on
     broadcast('push:sleepState', { sleeping: on })
+    if (reSleepTimer) clearTimeout(reSleepTimer)
+    reSleepTimer = null
+    setPanel(on)
     // while awake, keep the display alive; while asleep, let the OS power it down
     if (on) {
       if (blockerId !== null && powerSaveBlocker.isStarted(blockerId)) powerSaveBlocker.stop(blockerId)
@@ -214,9 +255,7 @@ export function createKiosk(deps: {
 
     idleTimer = setInterval(() => {
       const s = settings.getAll().screensaver
-      const reported = Date.now() - webIdleAtMs < IDLE_POLL_MS * 2 ? webIdleSeconds : 0
-      const idleSeconds = Math.max(powerMonitor.getSystemIdleTime(), reported)
-      setScreensaver(s.folder !== null && idleSeconds >= s.idleMinutes * 60)
+      setScreensaver(s.folder !== null && idleSeconds() >= s.idleMinutes * 60)
     }, IDLE_POLL_MS)
 
     sleepTimer = setInterval(() => {
@@ -233,11 +272,22 @@ export function createKiosk(deps: {
   function stop(): void {
     if (idleTimer) clearInterval(idleTimer)
     if (sleepTimer) clearInterval(sleepTimer)
+    if (reSleepTimer) clearTimeout(reSleepTimer)
+    // quitting mid-sleep must not leave the panel dark with nothing to wake it
+    setPanel(false)
   }
 
   function setLaunchOnStartup(enabled: boolean): void {
     if (!app.isPackaged) return // pointless (and confusing) for dev runs
+    // setLoginItemSettings is a no-op on Linux; write the XDG autostart entry
+    if (process.platform === 'linux') return setLinuxAutostart(enabled, process.execPath)
     app.setLoginItemSettings({ openAtLogin: enabled, path: process.execPath })
+  }
+
+  /** On Linux the autostart file is the source of truth; elsewhere the stored setting is. */
+  function getLaunchOnStartup(stored: boolean): boolean {
+    if (process.platform === 'linux' && app.isPackaged) return isLinuxAutostartEnabled()
+    return stored
   }
 
   /** Browser kiosks (server mode) report their own idle time; fresh reports win over the OS value. */
@@ -255,7 +305,9 @@ export function createKiosk(deps: {
     pickFolder,
     previewScreensaver,
     setLaunchOnStartup,
-    reportIdle
+    getLaunchOnStartup,
+    reportIdle,
+    reportActivity
   }
 }
 

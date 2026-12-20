@@ -6,6 +6,7 @@ import type { IpcChannel, IpcContract, IpcResult } from '@shared/ipc/contract'
 import * as s from '@shared/ipc/schemas'
 import { frysCsv, frysSearchUrl, frysTextList, type FrysLine } from '@shared/groceries/frys'
 import { AppError, notFound } from '../services/errors'
+import { secretsStoredAsPlainText } from '../secretStorage'
 import { decodeBase64Image } from '../services/avatarService'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { decodeReceiptImage } from '../services/receiptService'
@@ -280,7 +281,8 @@ export function buildChannelTable(services: Services, version: string): ChannelT
   handle('app:getInfo', null, () => ({
     version,
     platform: process.platform,
-    zone: DateTime.local().zoneName ?? 'UTC'
+    zone: DateTime.local().zoneName ?? 'UTC',
+    plaintextSecrets: secretsStoredAsPlainText()
   }))
   handle('app:installUpdate', null, () => services.updater.installNow())
   handle('app:checkForUpdates', null, () => services.updater.checkNow())
@@ -289,7 +291,11 @@ export function buildChannelTable(services: Services, version: string): ChannelT
   })
   handle('app:readClipboard', null, () => ({ text: clipboard.readText() }))
 
-  handle('settings:getAll', null, () => services.settings.getAll())
+  handle('settings:getAll', null, () => {
+    const all = services.settings.getAll()
+    // on Linux the XDG autostart file is the source of truth for this toggle
+    return { ...all, launchOnStartup: services.kiosk.getLaunchOnStartup(all.launchOnStartup) }
+  })
   handle('settings:set', s.settingsPatchSchema, (req) => {
     const result = services.settings.set(req.patch)
     if (req.patch.launchOnStartup !== undefined) services.kiosk.setLaunchOnStartup(req.patch.launchOnStartup)
@@ -329,6 +335,7 @@ export function buildChannelTable(services: Services, version: string): ChannelT
 
   handle('google:getStatus', null, () => ({
     configured: services.googleAuth.isConfigured(),
+    notice: services.googleAuth.getNotice(),
     accounts: services.googleAuth.listAccounts()
   }))
   handle('google:setCredentials', s.googleCredentialsSchema, (req) =>
@@ -629,6 +636,7 @@ export function buildChannelTable(services: Services, version: string): ChannelT
   handle('screensaver:setCaption', s.screensaverCaptionSchema, (req) => services.kiosk.setCaption(req))
   handle('kiosk:previewScreensaver', null, () => services.kiosk.previewScreensaver())
   handle('kiosk:reportIdle', s.idleReportSchema, (req) => services.kiosk.reportIdle(req.seconds))
+  handle('kiosk:activity', null, () => services.kiosk.reportActivity())
 
   handle('companion:getStatus', null, () => services.companion.getStatus())
   handle('companion:issueToken', null, () => services.companion.issueToken())

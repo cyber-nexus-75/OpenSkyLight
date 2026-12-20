@@ -115,6 +115,8 @@ export function SettingsSheet() {
           ]}
         />
       </div>
+      {/* Linux without a keyring: secrets are stored unencrypted — say so on every tab */}
+      <PlaintextSecretsNotice />
       {tab === 'family' && <FamilyTab />}
       {tab === 'calendars' && <CalendarsTab />}
       {tab === 'chores' && <ChoresTab />}
@@ -352,6 +354,18 @@ function FamilyTab() {
   )
 }
 
+/** Linux without a keyring: the user chose to allow unencrypted secrets, with this warning. */
+function PlaintextSecretsNotice() {
+  const { data: info } = useAppInfo()
+  if (!info?.plaintextSecrets) return null
+  return (
+    <p className="mb-5 rounded-2xl border-2 border-ember-soft bg-paper-deep/50 px-4 py-3 text-sm font-bold text-ember-deep">
+      No system keyring found, so Google sign-ins, camera passwords and the UniFi API key are saved unencrypted on
+      this device. Anyone with access to this computer's files could read them.
+    </p>
+  )
+}
+
 function SyncStatusRow() {
   const { data: status } = useSyncStatus()
   const syncNow = useSyncNow()
@@ -525,6 +539,7 @@ function GoogleSection() {
       <FieldLabel>Google Calendar</FieldLabel>
       {!status.configured ? (
         <div className="flex flex-col gap-3 rounded-2xl bg-paper-deep/50 p-4">
+          {status.notice && <p className="text-base font-bold text-ember-deep">{status.notice}</p>}
           <p className="text-base font-semibold text-ink-soft">
             Two-way sync uses your own (free) Google Cloud project. Create a{' '}
             <span className="font-extrabold">Desktop app</span> OAuth client in the Google Cloud console, enable the
@@ -1506,6 +1521,7 @@ function CompanionSection() {
   const mutation = useSettingsMutation()
   const { data: status } = useCompanionStatus()
   const companionMutations = useCompanionMutations()
+  const { data: appInfo } = useAppInfo()
   const [qr, setQr] = useState<{ url: string; dataUrl: string } | null>(null)
   const [code, setCode] = useState<{ code: string; expiresAt: string; urls: string[] } | null>(null)
   const [now, setNow] = useState(() => Date.now())
@@ -1594,7 +1610,14 @@ function CompanionSection() {
               )}
             </div>
             <p className="text-sm font-semibold text-ink-faint">
-              If phones can't connect, allow OpenSkyLight through Windows Firewall (Private networks).
+              {appInfo?.platform === 'linux' ? (
+                <>
+                  If phones can't connect, open the port in the firewall:{' '}
+                  <span className="font-mono font-bold">sudo ufw allow {companion.port}/tcp</span>
+                </>
+              ) : (
+                "If phones can't connect, allow OpenSkyLight through Windows Firewall (Private networks)."
+              )}
             </p>
           </>
         )}
