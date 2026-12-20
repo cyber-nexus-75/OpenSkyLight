@@ -1,8 +1,6 @@
 import { chmodSync, closeSync, copyFileSync, openSync, readSync, renameSync } from 'node:fs'
 import { basename } from 'node:path'
-
-/** 7f454c46 is ELF: the four bytes the launcher checks before it execs anything. */
-const ELF_MAGIC = [0x7f, 0x45, 0x4c, 0x46]
+import { WALL_ELF_MAGIC, WALL_SWAP_STAGING_SUFFIX } from '@shared/wall.generated'
 
 /**
  * Is this file something the launcher can run?
@@ -10,7 +8,9 @@ const ELF_MAGIC = [0x7f, 0x45, 0x4c, 0x46]
  * The same four bytes the launcher reads decide whether an install is worth
  * attempting, so the app asks the question in the same way rather than trusting
  * a file name. A `.deb` is a package: installing one over the running image
- * leaves the wall unable to start.
+ * leaves the wall unable to start. The magic is wall.json's declaration — the
+ * same bytes the generated launcher and the admin helper compare — so the three
+ * tests cannot drift apart.
  */
 export function isAppImage(path: string): boolean {
   let fd: number | null = null
@@ -18,7 +18,7 @@ export function isAppImage(path: string): boolean {
     fd = openSync(path, 'r')
     const head = Buffer.alloc(4)
     if (readSync(fd, head, 0, 4, 0) !== 4) return false
-    return ELF_MAGIC.every((byte, index) => head[index] === byte)
+    return WALL_ELF_MAGIC.every((byte, index) => head[index] === byte)
   } catch {
     return false
   } finally {
@@ -64,7 +64,7 @@ export function swapAppImage(source: string, target: string): void {
     const kind = /\.deb$/i.test(source) ? 'a Debian package' : 'not an AppImage'
     throw new Error(`${basename(source)} is ${kind}, so it cannot replace ${basename(target)}`)
   }
-  const staged = `${target}.new`
+  const staged = `${target}${WALL_SWAP_STAGING_SUFFIX}`
   copyFileSync(source, staged)
   chmodSync(staged, 0o755)
   renameSync(staged, target)
