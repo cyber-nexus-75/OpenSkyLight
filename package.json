@@ -7,6 +7,10 @@
   "license": "MIT",
   "private": true,
   "scripts": {
+    "prebuild": "node scripts/gen-wall-declarations.mjs",
+    "predev": "node scripts/gen-wall-declarations.mjs",
+    "pretypecheck": "node scripts/gen-wall-declarations.mjs",
+    "pretest": "node scripts/gen-wall-declarations.mjs",
     "dev": "electron-vite dev",
     "dev:windowed": "electron-vite dev -- --windowed",
     "dev:companion": "vite --config companion.vite.config.ts",
