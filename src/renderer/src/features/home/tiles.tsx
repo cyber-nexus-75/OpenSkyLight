@@ -1038,3 +1038,29 @@ export function TasksTile({ compact }: TileProps) {
     </div>
   )
 }
+
+/** The ask tile: opens the assistant screen, which answers from the configured
+ * AI endpoint (a Hermes agent server among others). */
+export function AssistantTile({ compact }: TileProps) {
+  const status = useQuery({
+    queryKey: ['aiStatus'],
+    queryFn: () => ipcInvoke('ai:getStatus', undefined),
+    staleTime: 60_000
+  })
+  if (status.data && !status.data.configured) {
+    return <Placeholder>Set up the AI endpoint in Settings → AI to ask questions here</Placeholder>
+  }
+  return (
+    <div className="flex h-full flex-col">
+      <TileTitle>Ask the assistant</TileTitle>
+      <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-1 text-center">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} className="h-8 w-8 text-ink-soft" aria-hidden>
+          <path d="M21 12a8 8 0 0 1-8 8H5l-2 2V12a8 8 0 0 1 8-8h2a8 8 0 0 1 8 8Z" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+        {!compact && (
+          <span className="text-sm font-bold text-ink-faint">Chores, stars, meals — tap to ask</span>
+        )}
+      </div>
+    </div>
+  )
+}

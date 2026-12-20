@@ -22,6 +22,7 @@ import {
   RewardsTile,
   GroceriesTile,
   TasksTile,
+  AssistantTile,
   type TileProps
 } from './tiles'
 
@@ -55,5 +56,6 @@ export const TILE_REGISTRY: Record<HomeTileType, TileMeta> = {
   rewards: { ...TILE_CATALOG.rewards, component: RewardsTile, navTarget: 'rewards' },
   groceries: { ...TILE_CATALOG.groceries, component: GroceriesTile, navTarget: 'groceries' },
   tasks: { ...TILE_CATALOG.tasks, component: TasksTile, navTarget: 'tasks' },
-  reminders: { ...TILE_CATALOG.reminders, component: RemindersTile, navTarget: 'reminders' }
+  reminders: { ...TILE_CATALOG.reminders, component: RemindersTile, navTarget: 'reminders' },
+  assistant: { ...TILE_CATALOG.assistant, component: AssistantTile, navTarget: 'assistant' }
 }

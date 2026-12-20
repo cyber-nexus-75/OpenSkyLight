@@ -36,6 +36,7 @@ import { createUnifiService, decryptSecret, fetchSnapshot } from './services/uni
 import { createWebdavService } from './services/webdavService'
 import { createImmichService } from './services/immichService'
 import { createAiService } from './services/aiService'
+import { importIntegrations } from './services/integrationImport'
 import { createDoorbellService } from './services/doorbellService'
 import { createBackupService } from './services/backupService'
 import { createAiScanService } from './services/aiScanService'
@@ -298,6 +299,25 @@ app.whenReady().then(() => {
     kiosk.start()
     updater.start()
     companion.applySettings()
+
+    // root-installed integration credentials (openskylight-admin configure):
+    // imported through the same connect paths the settings UI uses, so the
+    // secrets are probed and encrypted inside this session
+    void importIntegrations({
+      settings,
+      connectors: {
+        caldav: (input) => caldavAuth.connect(input),
+        webdav: (input) => webdavService.connect(input),
+        immich: (input) => immichService.connect(input),
+        ai: (input) => aiService.setConfig(input)
+      }
+    })
+      .then((result) => {
+        if (result.imported.length > 0 || result.errors.length > 0) {
+          console.log('[main] integration import:', JSON.stringify(result))
+        }
+      })
+      .catch((err: unknown) => console.error('[main] integration import failed:', err))
 
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) createMainWindow()
