@@ -752,6 +752,7 @@ import { DEFAULT_HOME_LAYOUT } from '../home'
 import { DEFAULT_PALETTE, type PaletteSetting } from '../themes'
 import { DEFAULT_STORE_BASE_URL } from '../groceries/frys'
 import type { ParsedReceiptItem } from '../groceries/receiptParse'
+import { WALL_COMPANION_PORT } from '../wall.generated'
 
 export const DEFAULT_SETTINGS: AppSettings = {
   weekStartsOn: 0,
@@ -771,7 +772,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   screensaver: { folder: null, idleMinutes: 10, albums: [] },
   launchOnStartup: false,
   homeLayout: DEFAULT_HOME_LAYOUT,
-  companion: { enabled: false, port: 8420 },
+  companion: { enabled: false, port: WALL_COMPANION_PORT },
   syncIntervalMinutes: 15,
   routinesDisplay: 'all',
   groceries: { storeBaseUrl: DEFAULT_STORE_BASE_URL }

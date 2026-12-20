@@ -16,6 +16,21 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: wall.json is fresh
+        # The wall's layout is declared once, in the openerskylight repo; this
+        # repo vendors the file, so the two cannot silently disagree about the
+        # wall. Fails fast, before the expensive install.
+        run: |
+          curl -fsSL https://raw.githubusercontent.com/cyber-nexus-75/openerskylight/main/wall.json -o /tmp/wall.upstream.json
+          diff -u wall.json /tmp/wall.upstream.json
+
+      - name: generated declarations are current
+        # The generated module is committed so a clone is complete; regenerate
+        # and fail on any drift from the vendored wall.json.
+        run: |
+          node scripts/gen-wall-declarations.mjs
+          git diff --exit-code -- src/shared/wall.generated.ts
+
       - uses: actions/setup-node@v4
         with:
           node-version: 22

@@ -3,9 +3,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { isAppImage, pickAppImage, swapAppImage } from '../../src/main/appImageInstall'
+import { WALL_ELF_MAGIC, WALL_SWAP_STAGING_SUFFIX } from '../../src/shared/wall.generated'
 
-/** 7f454c46, the four bytes the launcher checks before it execs a file. */
-const ELF = Buffer.from([0x7f, 0x45, 0x4c, 0x46])
+/** The declared magic, so a fake build is exactly what the launcher accepts. */
+const ELF = Buffer.from([...WALL_ELF_MAGIC])
 
 /** A stand-in for a build: the magic first, then anything. */
 const build = (marker: string): Buffer => Buffer.concat([ELF, Buffer.from(` ${marker}`)])
@@ -37,7 +38,7 @@ describe('replacing the running AppImage', () => {
     expect(readFileSync(target)).toEqual(build('new build'))
     // a rename replaces the directory entry, so this file is a different inode
     // from the one the running process mapped — that is the whole point
-    expect(existsSync(`${target}.new`)).toBe(false)
+    expect(existsSync(`${target}${WALL_SWAP_STAGING_SUFFIX}`)).toBe(false)
   })
 
   it('fails loudly when there is nothing to install from', () => {
