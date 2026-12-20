@@ -57,7 +57,7 @@ describe('findFreeSpot', () => {
   })
   it('finds the hole left by a removed tile', () => {
     const layout = DEFAULT_HOME_LAYOUT.filter((t) => t.type !== 'meals')
-    expect(findFreeSpot(layout, 2, 2)).toEqual({ x: 9, y: 0 })
+    expect(findFreeSpot(layout, 2, 2)).toEqual({ x: 8, y: 0 })
   })
 })
 
@@ -219,7 +219,7 @@ describe('placeTile', () => {
     const next = placeTile(layout, 'meals', 'new')
     expect(next).not.toBeNull()
     const added = next![next!.length - 1]
-    expect(added).toMatchObject({ id: 'new', type: 'meals', x: 9, y: 0, w: 3, h: 2 })
+    expect(added).toMatchObject({ id: 'new', type: 'meals', x: 8, y: 0, w: 3, h: 2 })
   })
   it('shrinks to the minimum size when only a hole that small is left', () => {
     // a 3-wide hole on the left: rewards' default 4x3 does not fit, its 3x2 does
@@ -241,7 +241,7 @@ describe('placeTile', () => {
     // two tiles' worth of hole, enough for the list tile's 3x4 default
     const layout = DEFAULT_HOME_LAYOUT.filter((t) => t.type !== 'meals' && t.type !== 'choresProgress')
     const next = placeTile(layout, 'list', 'l', { listId: 'abc' })
-    expect(next![next!.length - 1]).toMatchObject({ id: 'l', type: 'list', x: 9, y: 0, w: 3, h: 4 })
+    expect(next![next!.length - 1]).toMatchObject({ id: 'l', type: 'list', x: 8, y: 0, w: 3, h: 4 })
     expect(next![next!.length - 1].config).toEqual({ listId: 'abc' })
   })
 })

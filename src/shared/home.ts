@@ -24,7 +24,7 @@ export const TILE_SPECS: Record<HomeTileType, TileSpec> = {
   todayEvents: { minW: 3, minH: 3, defaultW: 4, defaultH: 6, allowMultiple: false, configKeys: [] },
   weekAgenda: { minW: 4, minH: 3, defaultW: 5, defaultH: 4, allowMultiple: false, configKeys: [] },
   weather: { minW: 2, minH: 2, defaultW: 3, defaultH: 2, allowMultiple: false, configKeys: [] },
-  choresProgress: { minW: 3, minH: 2, defaultW: 3, defaultH: 2, allowMultiple: false, configKeys: [] },
+  choresProgress: { minW: 3, minH: 2, defaultW: 4, defaultH: 4, allowMultiple: false, configKeys: [] },
   starBalances: { minW: 2, minH: 2, defaultW: 2, defaultH: 2, allowMultiple: false, configKeys: [] },
   list: { minW: 2, minH: 3, defaultW: 3, defaultH: 4, allowMultiple: true, configKeys: ['listId'] },
   meals: { minW: 2, minH: 2, defaultW: 3, defaultH: 2, allowMultiple: false, configKeys: [] },
@@ -74,13 +74,16 @@ export const TILE_CATALOG: Record<HomeTileType, { label: string; description: st
 }
 
 /** Tiles the full 12x6 grid with no gaps. Clock/weather tiles are NOT placed by
- * default — the header already shows both — but stay in the Add Tile sheet. */
+ * default — the header already shows both — but stay in the Add Tile sheet.
+ * The chores tile gets the large right-column slot (4x4, was 3x2): it is the
+ * tile people read and tap, so it gets the room. Stars moves under Today and
+ * This week narrows to pay for it. */
 export const DEFAULT_HOME_LAYOUT: HomeTile[] = [
-  { id: 'default-todayEvents', type: 'todayEvents', x: 0, y: 0, w: 4, h: 6 },
-  { id: 'default-weekAgenda', type: 'weekAgenda', x: 4, y: 0, w: 5, h: 6 },
-  { id: 'default-meals', type: 'meals', x: 9, y: 0, w: 3, h: 2 },
-  { id: 'default-choresProgress', type: 'choresProgress', x: 9, y: 2, w: 3, h: 2 },
-  { id: 'default-starBalances', type: 'starBalances', x: 9, y: 4, w: 3, h: 2 }
+  { id: 'default-todayEvents', type: 'todayEvents', x: 0, y: 0, w: 4, h: 4 },
+  { id: 'default-starBalances', type: 'starBalances', x: 0, y: 4, w: 4, h: 2 },
+  { id: 'default-weekAgenda', type: 'weekAgenda', x: 4, y: 0, w: 4, h: 6 },
+  { id: 'default-meals', type: 'meals', x: 8, y: 0, w: 4, h: 2 },
+  { id: 'default-choresProgress', type: 'choresProgress', x: 8, y: 2, w: 4, h: 4 }
 ]
 
 export interface Rect {

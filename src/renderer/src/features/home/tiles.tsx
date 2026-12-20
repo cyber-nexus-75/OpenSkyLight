@@ -204,26 +204,26 @@ function HomeChoreRow({
       onClick={tick}
       disabled={chore.upForGrabs}
       aria-label={`${chore.completed ? 'Uncheck' : 'Check off'} ${chore.title}`}
-      className="pressable flex w-full items-center gap-1.5 rounded-lg px-1 py-0.5 text-left disabled:opacity-70"
+      className="pressable flex w-full items-center gap-2 rounded-lg px-1.5 py-1 text-left disabled:opacity-70"
     >
       <span
-        className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2"
+        className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2"
         style={{ borderColor: color, backgroundColor: chore.completed ? color : 'transparent' }}
       >
-        {chore.completed && <CheckIcon size={12} className="animate-pop" style={{ color: textOn(color) }} />}
+        {chore.completed && <CheckIcon size={14} className="animate-pop" style={{ color: textOn(color) }} />}
       </span>
       {chore.icon && (
-        <span aria-hidden className="shrink-0 text-sm leading-none">
+        <span aria-hidden className="shrink-0 text-base leading-none">
           {chore.icon}
         </span>
       )}
       <span
-        className={`min-w-0 flex-1 truncate text-xs font-bold ${chore.completed ? 'text-ink-faint line-through' : ''}`}
+        className={`min-w-0 flex-1 truncate text-sm font-bold ${chore.completed ? 'text-ink-faint line-through' : ''}`}
       >
         {chore.title}
       </span>
       {!compact && chore.starsValue > 0 && (
-        <span className="shrink-0 text-[10px] font-extrabold text-ember-deep">★ {chore.starsValue}</span>
+        <span className="shrink-0 text-xs font-extrabold text-ember-deep">★ {chore.starsValue}</span>
       )}
     </button>
   )
@@ -253,13 +253,13 @@ export function ChoresProgressTile({ compact }: TileProps) {
             const mine = chores.filter((c) => !c.upForGrabs && c.personId === p.id)
             const done = mine.filter((c) => c.completed).length
             return (
-              <div key={p.id} className="flex flex-col gap-0.5">
-                <div className="flex items-center gap-1.5 px-1">
-                  <Avatar person={p} className="h-5 w-5 shrink-0 rounded-full text-[9px]" />
-                  <span className="min-w-0 flex-1 truncate text-xs font-extrabold">{p.name}</span>
-                  <span className="shrink-0 text-[10px] font-extrabold text-ink-soft">
+              <div key={p.id} className="flex flex-col gap-1">
+                <div className="flex items-center gap-2 px-1.5">
+                  <Avatar person={p} className="h-6 w-6 shrink-0 rounded-full text-[10px]" />
+                  <span className="min-w-0 flex-1 truncate text-sm font-extrabold">{p.name}</span>
+                  <span className="shrink-0 text-xs font-extrabold text-ink-soft">
                     {done === mine.length ? (
-                      <CheckIcon size={13} className="text-[#46A758]" />
+                      <CheckIcon size={14} className="text-[#46A758]" />
                     ) : (
                       `${done}/${mine.length}`
                     )}
@@ -272,8 +272,8 @@ export function ChoresProgressTile({ compact }: TileProps) {
             )
           })}
           {grabs.length > 0 && (
-            <div className="flex flex-col gap-0.5">
-              <div className="flex items-center gap-1.5 px-1 text-xs font-extrabold text-[#8E4EC6]">
+            <div className="flex flex-col gap-1">
+              <div className="flex items-center gap-1.5 px-1.5 text-sm font-extrabold text-[#8E4EC6]">
                 Up for grabs
               </div>
               {grabs.map((c) => (
