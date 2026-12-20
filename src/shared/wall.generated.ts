@@ -13,3 +13,4 @@ export const WALL_ELF_MAGIC_HEX = "7f454c46"
 export const WALL_ELF_MAGIC = [0x7f, 0x45, 0x4c, 0x46] as const
 export const WALL_ROLLBACK_SUFFIX = ".good"
 export const WALL_SWAP_STAGING_SUFFIX = ".new"
+export const WALL_INTEGRATIONS_FILE = "/etc/openskylight/integrations.env"

@@ -1,10 +1,11 @@
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import type { SettingsService } from './settingsService'
+import { WALL_INTEGRATIONS_FILE } from '@shared/wall.generated'
 
 /**
  * Boot-time import of integration credentials from a root-installed env file
- * (/etc/openskylight/integrations.env, installed by `openskylight-admin
+ * (the integrations file wall.json declares, installed by `openskylight-admin
  * configure`). The wall's kiosk user cannot write its own settings DB from
  * outside, and the secrets in that DB are safeStorage-encrypted inside the
  * kiosk session — so instead of writing the DB, the admin helper drops a
@@ -17,7 +18,7 @@ import type { SettingsService } from './settingsService'
  * — and nothing is ever disconnected here; the file only ever adds.
  */
 
-export const INTEGRATIONS_FILE = '/etc/openskylight/integrations.env'
+export const INTEGRATIONS_FILE = WALL_INTEGRATIONS_FILE
 const KEY_WATERMARK = 'integrationImport.sha256'
 const KEY_ERRORS = 'integrationImport.lastErrors'
 
