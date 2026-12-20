@@ -70,8 +70,10 @@ export function createKiosk(deps: {
   avatars: Pick<AvatarService, 'get'>
   /** WebDAV pull cache dir, preferred over the local folder when it has photos */
   webdavCacheDir: string | null
+  /** Immich pull cache dir; merged into the rotation next to the WebDAV cache */
+  immichCacheDir: string | null
 }) {
-  const { settings, broadcast, avatars, webdavCacheDir } = deps
+  const { settings, broadcast, avatars, webdavCacheDir, immichCacheDir } = deps
   let idleTimer: NodeJS.Timeout | null = null
   let sleepTimer: NodeJS.Timeout | null = null
   let screensaverOn = false
@@ -119,11 +121,14 @@ export function createKiosk(deps: {
   function registerPhotoProtocol(): void {
     protocol.handle('osl-photo', (request) => {
       const name = decodeURIComponent(new URL(request.url).pathname.replace(/^\//, ''))
-      const cache = webdavCacheDir
       let full: string | null = null
-      if (cache) {
+      for (const cache of [webdavCacheDir, immichCacheDir]) {
+        if (!cache) continue
         const cachedFull = resolveMediaInDir(cache, name)
-        if (cachedFull && existsSync(cachedFull)) full = cachedFull
+        if (cachedFull && existsSync(cachedFull)) {
+          full = cachedFull
+          break
+        }
       }
       if (!full) {
         const folder = settings.getAll().screensaver.folder
@@ -167,22 +172,21 @@ export function createKiosk(deps: {
   }
 
   function listAlbums(): string[] {
-    if (webdavCacheDir && albumsIn(webdavCacheDir).length > 0) return albumsIn(webdavCacheDir)
+    const fromCaches = [webdavCacheDir, immichCacheDir].flatMap((dir) => (dir ? albumsIn(dir) : []))
+    if (fromCaches.length > 0) return [...new Set(fromCaches)].sort()
     const folder = settings.getAll().screensaver.folder
     return folder ? albumsIn(folder) : []
   }
 
   /**
-   * Media for the screensaver: the WebDAV pull cache when it has any, else the
-   * local folder. Reading the folder lives in mediaList.ts, which has no
-   * Electron in it and is tested directly.
+   * Media for the screensaver: both pull caches (WebDAV and Immich) merged
+   * when either has any, else the local folder. Reading a folder lives in
+   * mediaList.ts, which has no Electron in it and is tested directly.
    */
   function listMedia(): ScreensaverItemDto[] {
     const enabled = settings.getAll().screensaver.albums
-    if (webdavCacheDir) {
-      const cached = listMediaInDir(webdavCacheDir, enabled)
-      if (cached.length > 0) return cached
-    }
+    const cached = [webdavCacheDir, immichCacheDir].flatMap((dir) => (dir ? listMediaInDir(dir, enabled) : []))
+    if (cached.length > 0) return cached
     const folder = settings.getAll().screensaver.folder
     return folder ? listMediaInDir(folder, enabled) : []
   }
@@ -190,9 +194,8 @@ export function createKiosk(deps: {
   /** Writes (or removes) the caption sidecar next to a media file. */
   function setCaption(input: { name: string; caption: string }): void {
     const folder =
-      webdavCacheDir && resolveMediaInDir(webdavCacheDir, input.name)
-        ? webdavCacheDir
-        : settings.getAll().screensaver.folder
+      [webdavCacheDir, immichCacheDir].find((dir) => dir && resolveMediaInDir(dir, input.name)) ??
+      settings.getAll().screensaver.folder
     if (!folder) return
     const full = resolveMediaInDir(folder, input.name)
     if (!full) return

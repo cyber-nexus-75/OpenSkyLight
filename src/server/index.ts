@@ -30,6 +30,7 @@ import { createRssService } from '../main/services/rssService'
 import { createCameraService } from '../main/services/cameraService'
 import { createUnifiService, decryptSecret, fetchSnapshot } from '../main/services/unifiService'
 import { createWebdavService } from '../main/services/webdavService'
+import { createImmichService } from '../main/services/immichService'
 import { createAiService } from '../main/services/aiService'
 import { createDoorbellService } from '../main/services/doorbellService'
 import { createBackupService } from '../main/services/backupService'
@@ -97,6 +98,10 @@ const webdavService = createWebdavService({
   settings,
   cacheDir: join(dataDir, 'screensaver-cache')
 })
+const immichService = createImmichService({
+  settings,
+  cacheDir: join(dataDir, 'screensaver-cache-immich')
+})
 const aiService = createAiService({ settings })
 const aiScanService = createAiScanService({
   settings,
@@ -124,7 +129,8 @@ const kiosk = createKiosk({
   settings,
   broadcast,
   avatars,
-  webdavCacheDir: join(dataDir, 'screensaver-cache')
+  webdavCacheDir: join(dataDir, 'screensaver-cache'),
+  immichCacheDir: join(dataDir, 'screensaver-cache-immich')
 })
 const updater = createUpdater({ broadcast, settings })
 const cameraService = createCameraService(settings, { noServer: true, pathPrefix: '/camera-ws' })
@@ -187,6 +193,7 @@ const syncManager = createSyncManager({
   google: googleSync,
   caldav: caldavSync,
   webdav: webdavService,
+  immich: immichService,
   backup: {
     autoBackup: () =>
       backupService.autoBackup((fileName, bytes) => webdavService.uploadFile(fileName, bytes))
@@ -265,6 +272,7 @@ const services: Services = {
   camera: cameraService,
   unifi: unifiService,
   webdav: webdavService,
+  immich: immichService,
   ai: aiService,
   doorbell: doorbellService,
   backup: backupService,

@@ -73,7 +73,7 @@ describe('linux autostart entry', () => {
 describe('kiosk launch-on-startup by platform', () => {
   const settings = { getAll: () => ({}) } as never
   const kiosk = (): ReturnType<typeof createKiosk> =>
-    createKiosk({ settings, broadcast: () => {}, avatars: { get: () => null }, webdavCacheDir: null })
+    createKiosk({ settings, broadcast: () => {}, avatars: { get: () => null }, webdavCacheDir: null, immichCacheDir: null })
 
   it('uses the autostart file on Linux', () => {
     setPlatform('linux')

@@ -63,7 +63,7 @@ describe('kiosk sleep window drives the panel', () => {
         sleep: { enabled: enabled.v, start: '00:00', end: '23:59' }
       })
     } as never
-    return createKiosk({ settings, broadcast: () => {}, avatars: { get: () => null }, webdavCacheDir: null })
+    return createKiosk({ settings, broadcast: () => {}, avatars: { get: () => null }, webdavCacheDir: null, immichCacheDir: null })
   }
 
   it('on Linux: off when sleeping, on after a touch, off again after the override, on when the window ends', async () => {

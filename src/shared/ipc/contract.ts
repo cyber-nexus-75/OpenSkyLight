@@ -367,6 +367,13 @@ export type IpcContract = {
   'webdav:connect': { req: { url: string; username: string; password: string }; res: void }
   'webdav:disconnect': { req: void; res: void }
   'webdav:syncNow': { req: void; res: { changed: number } }
+  'immich:getStatus': {
+    req: void
+    res: { configured: boolean; url: string | null; lastSyncedAt: string | null; cachedCount: number; lastError: string | null }
+  }
+  'immich:connect': { req: { url: string; apiKey: string }; res: void }
+  'immich:disconnect': { req: void; res: void }
+  'immich:syncNow': { req: void; res: { changed: number } }
   'ai:getStatus': { req: void; res: { configured: boolean; endpointUrl: string | null; model: string | null } }
   'ai:setConfig': { req: { endpointUrl: string; model: string; apiKey: string }; res: void }
   'ai:clearConfig': { req: void; res: void }
@@ -472,6 +479,7 @@ export const ALLOWED_CHANNEL_PREFIXES = [
   'camera:',
   'unifi:',
   'webdav:',
+  'immich:',
   'ai:',
   'aiScan:',
   'recipes:',

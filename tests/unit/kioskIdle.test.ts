@@ -27,7 +27,8 @@ function makeKiosk() {
     settings,
     broadcast,
     avatars: { get: () => null },
-    webdavCacheDir: null
+    webdavCacheDir: null,
+    immichCacheDir: null
   })
   const states = () => broadcast.mock.calls.filter((c) => c[0] === 'push:kioskIdle').map((c) => c[1].state)
   return { kiosk, states }

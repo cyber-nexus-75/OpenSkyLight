@@ -39,6 +39,7 @@ import type { RssService } from '../services/rssService'
 import type { CameraService } from '../services/cameraService'
 import type { UnifiService } from '../services/unifiService'
 import type { WebdavService } from '../services/webdavService'
+import type { ImmichService } from '../services/immichService'
 import type { AiService } from '../services/aiService'
 import type { AiEventDraft } from '@shared/types'
 import type { DoorbellService } from '../services/doorbellService'
@@ -80,6 +81,7 @@ export interface Services {
   camera: CameraService
   unifi: UnifiService
   webdav: WebdavService
+  immich: ImmichService
   ai: AiService
   doorbell: DoorbellService
   backup: BackupService
@@ -137,6 +139,8 @@ const PARENT_GATED: Set<IpcChannel> = new Set([
   'unifi:importCamera',
   'webdav:connect',
   'webdav:disconnect',
+  'immich:connect',
+  'immich:disconnect',
   'ai:setConfig',
   'ai:clearConfig',
   'doorbell:setCamera',
@@ -511,6 +515,13 @@ export function buildChannelTable(services: Services, version: string): ChannelT
   })
   handle('webdav:disconnect', null, () => services.webdav.disconnect())
   handle('webdav:syncNow', null, async () => ({ changed: await services.webdav.pull() }))
+  handle('immich:getStatus', null, () => services.immich.getStatus())
+  handle('immich:connect', s.immichConnectSchema, async (req) => {
+    await services.immich.connect(req)
+    services.syncManager.syncNow()
+  })
+  handle('immich:disconnect', null, () => services.immich.disconnect())
+  handle('immich:syncNow', null, async () => ({ changed: await services.immich.pull() }))
   handle('ai:getStatus', null, () => services.ai.getStatus())
   handle('recipes:list', null, () => services.recipeLibrary.list())
   handle('recipes:importUrl', s.recipeImportSchema, (req) => services.recipeLibrary.importUrl(req.url))

@@ -14,7 +14,8 @@ import {
   GoogleCard,
   IcsCard,
   UnifiCard,
-  WebdavCard
+  WebdavCard,
+  ImmichCard
 } from './settings/Integrations'
 import { HomeScreenCard } from './settings/HomeScreen'
 import { FamilyCard } from './settings/Family'
@@ -314,6 +315,7 @@ export function SettingsPage() {
       <UnifiCard />
       <AiCard />
       <WebdavCard />
+      <ImmichCard />
       <BackupCard />
       <WeatherCard />
       <UpdatesCard />

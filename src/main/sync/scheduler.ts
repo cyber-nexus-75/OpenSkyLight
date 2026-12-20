@@ -9,6 +9,7 @@ import type { CalDavSync } from './caldavSync'
 import type { OutboxWorker } from './outboxWorker'
 import type { SettingsService } from '../services/settingsService'
 import type { WebdavService } from '../services/webdavService'
+import type { ImmichService } from '../services/immichService'
 
 const TICK_MS = 60_000
 const ICS_EVERY_N_TICKS = 30 // ≈ every 30 minutes
@@ -26,6 +27,7 @@ export function createSyncManager(deps: {
   google: GoogleSync
   caldav?: CalDavSync
   webdav?: Pick<WebdavService, 'pull'>
+  immich?: Pick<ImmichService, 'pull'>
   backup?: { autoBackup: () => Promise<boolean> }
   aiScan?: { scanNow: () => Promise<unknown> }
   outbox: OutboxWorker
@@ -105,6 +107,15 @@ export function createSyncManager(deps: {
         } catch (err) {
           // photo sync failing must never block calendar sync; surfaced via status
           console.error('[sync] webdav photo pull failed:', err instanceof Error ? err.message : err)
+        }
+      }
+      // 4b. screensaver photos from Immich on the same slow cadence
+      if (opts.ics && deps.immich) {
+        try {
+          const changed = await deps.immich.pull()
+          if (changed > 0) broadcast('push:screensaverPhotos', { changed })
+        } catch (err) {
+          console.error('[sync] immich photo pull failed:', err instanceof Error ? err.message : err)
         }
       }
       // 5. daily backup to the WebDAV folder (no-op if not due)
