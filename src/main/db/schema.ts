@@ -148,6 +148,8 @@ export const chores = sqliteTable('chores', {
   personId: text('person_id').references(() => people.id),
   /** rotation: 2+ person ids alternating by ISO week; null = fixed personId */
   rotationPersonIds: text('rotation_person_ids'),
+  /** 2+ person ids who each owe this chore and check it off separately; null = not multi-assigned */
+  assigneeIds: text('assignee_ids'),
   starsValue: integer('stars_value').notNull().default(1),
   scheduleRrule: text('schedule_rrule'),
   dueDate: text('due_date'),
@@ -187,7 +189,10 @@ export const choreCompletions = sqliteTable(
     completedAt: text('completed_at').notNull(),
     starsAwarded: integer('stars_awarded').notNull().default(0)
   },
-  (t) => [index('idx_completions_chore_date').on(t.choreId, t.dueDate)]
+  (t) => [
+    index('idx_completions_chore_date').on(t.choreId, t.dueDate),
+    uniqueIndex('uniq_completions_chore_person_date').on(t.choreId, t.personId, t.dueDate)
+  ]
 )
 
 export const starLedger = sqliteTable('star_ledger', {

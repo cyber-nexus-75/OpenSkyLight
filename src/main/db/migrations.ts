@@ -349,6 +349,32 @@ const MIGRATIONS: string[] = [
   `
   ALTER TABLE chores ADD COLUMN recur_from TEXT;
   ALTER TABLE chores ADD COLUMN recur_delay_days INTEGER NOT NULL DEFAULT 1;
+  `,
+  // 013 — one chore owned by several people at once: each assignee gets the chore
+  // on their own day and checks it off for themselves. JSON array of people ids;
+  // NULL = not multi-assigned (the fixed personId / rotation / up-for-grabs modes).
+  `
+  ALTER TABLE chores ADD COLUMN assignee_ids TEXT;
+  `,
+  // 014 — completions are per person per day: a shared chore is finished by each
+  // assignee separately, so uniqueness moves from (chore, day) to
+  // (chore, person, day). SQLite cannot drop a constraint, so the table is
+  // rebuilt; existing rows satisfy the wider key by construction.
+  `
+  CREATE TABLE chore_completions_new (
+    id TEXT PRIMARY KEY,
+    chore_id TEXT NOT NULL REFERENCES chores(id),
+    person_id TEXT NOT NULL REFERENCES people(id),
+    due_date TEXT NOT NULL,
+    completed_at TEXT NOT NULL,
+    stars_awarded INTEGER NOT NULL DEFAULT 0,
+    UNIQUE (chore_id, person_id, due_date)
+  );
+  INSERT INTO chore_completions_new (id, chore_id, person_id, due_date, completed_at, stars_awarded)
+    SELECT id, chore_id, person_id, due_date, completed_at, stars_awarded FROM chore_completions;
+  DROP TABLE chore_completions;
+  ALTER TABLE chore_completions_new RENAME TO chore_completions;
+  CREATE INDEX idx_completions_chore_date ON chore_completions(chore_id, due_date);
   `
 ]
 

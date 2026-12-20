@@ -945,6 +945,8 @@ function ChoresTab() {
   const [choreRepeat, setChoreRepeat] = useState(false)
   const [choreLinks, setChoreLinks] = useState<string[]>([])
   const [choreRotation, setChoreRotation] = useState<string[]>([])
+  /** 2+ ids = shared chore: each of these people owes it and checks it off separately */
+  const [choreAssignees, setChoreAssignees] = useState<string[]>([])
   const [choreStars, setChoreStars] = useState(1)
   const [schedule, setSchedule] = useState<ScheduleKind>('daily')
   const [recurFrom, setRecurFrom] = useState<'scheduled' | 'completed'>('scheduled')
@@ -973,6 +975,7 @@ function ChoresTab() {
       setWeekdays([])
       setRoutine('any')
       setChoreRotation([])
+      setChoreAssignees([])
     } else {
       setChoreTitle(c.title)
       setChoreIcon(c.icon)
@@ -981,6 +984,7 @@ function ChoresTab() {
       setChoreRepeat(c.repeatAfter)
       setChoreLinks(c.linkedChoreIds)
       setChoreRotation(c.rotationPersonIds ?? [])
+      setChoreAssignees(c.assigneeIds ?? [])
       setChoreStars(c.starsValue)
       setSchedule(scheduleOf(c.recurrence))
       setRecurFrom(c.recurFrom)
@@ -991,7 +995,8 @@ function ChoresTab() {
   }
 
   const saveChore = (): void => {
-    if (!choreTitle.trim() || (!choreGrabs && !chorePerson)) return
+    const multi = choreAssignees.length >= 2 ? choreAssignees : []
+    if (!choreTitle.trim() || (!choreGrabs && !chorePerson && multi.length === 0)) return
     const recurrence: RecurrenceInput | null =
       schedule === 'once'
         ? null
@@ -1001,14 +1006,16 @@ function ChoresTab() {
     const common = {
       title: choreTitle.trim(),
       icon: choreIcon,
-      personId: choreGrabs ? null : chorePerson,
-      rotationPersonIds: choreRotation.length >= 2 ? choreRotation : [],
+      personId: choreGrabs || multi.length > 0 ? null : chorePerson,
+      rotationPersonIds: multi.length > 0 ? [] : choreRotation.length >= 2 ? choreRotation : [],
+      assigneeIds: multi,
       starsValue: choreStars,
       recurrence,
       routine: routine === 'any' ? null : routine,
       upForGrabs: choreGrabs,
       repeatAfter: schedule === 'once' ? choreRepeat : false,
-      recurFrom,
+      // a shared chore cannot recur from completion — the service refuses it too
+      recurFrom: multi.length > 0 ? 'scheduled' : recurFrom,
       recurDelayDays: recurDelay,
       linkedChoreIds: choreLinks
     }
@@ -1050,6 +1057,14 @@ function ChoresTab() {
         <div className="flex flex-col gap-2">
           {chores.map((c) => {
             const person = c.personId ? peopleById.get(c.personId) : undefined
+            const assignees = (c.assigneeIds ?? [])
+              .map((id) => peopleById.get(id))
+              .filter((p): p is NonNullable<typeof p> => p !== undefined)
+            const ownerLabel = c.upForGrabs
+              ? 'Up for grabs'
+              : assignees.length > 0
+                ? assignees.map((p) => p.name).join(' + ')
+                : (person?.name ?? '—')
             return (
               <button
                 key={c.id}
@@ -1057,7 +1072,10 @@ function ChoresTab() {
                 onClick={() => openChoreEditor(c)}
                 className="pressable flex items-center gap-3 rounded-2xl bg-paper-deep/50 p-3 text-left"
               >
-                <span className="h-6 w-6 shrink-0 rounded-full" style={{ backgroundColor: person?.color ?? '#8E4EC6' }} />
+                <span
+                  className="h-6 w-6 shrink-0 rounded-full"
+                  style={{ backgroundColor: (assignees[0] ?? person)?.color ?? '#8E4EC6' }}
+                />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-lg font-bold">
                     {c.icon && (
@@ -1068,7 +1086,7 @@ function ChoresTab() {
                     {c.title}
                   </span>
                   <span className="block text-sm font-bold text-ink-faint">
-                    {c.upForGrabs ? 'Up for grabs' : (person?.name ?? '—')} ·{' '}
+                    {ownerLabel} ·{' '}
                     {c.recurFrom === 'completed'
                       ? `Every ${c.recurDelayDays}d after done`
                       : c.recurrence
@@ -1156,7 +1174,10 @@ function ChoresTab() {
             <BigButton variant="ghost" onClick={() => setEditingChore(null)}>
               Cancel
             </BigButton>
-            <BigButton onClick={saveChore} disabled={!choreTitle.trim() || (!choreGrabs && !chorePerson)}>
+            <BigButton
+              onClick={saveChore}
+              disabled={!choreTitle.trim() || (!choreGrabs && !chorePerson && choreAssignees.length < 2)}
+            >
               Save
             </BigButton>
           </>
@@ -1180,7 +1201,10 @@ function ChoresTab() {
                 checked={choreGrabs}
                 onChange={(v) => {
                   setChoreGrabs(v)
-                  if (v) setChorePerson(null)
+                  if (v) {
+                    setChorePerson(null)
+                    setChoreAssignees([])
+                  }
                 }}
                 label="Up for grabs — anyone can claim it"
               />
@@ -1193,7 +1217,10 @@ function ChoresTab() {
                     <button
                       key={p.id}
                       type="button"
-                      onClick={() => setChorePerson(p.id)}
+                      onClick={() => {
+                        setChorePerson(p.id)
+                        setChoreAssignees([])
+                      }}
                       className={`pressable rounded-full border-2 px-4 py-2 text-base font-bold ${
                         on ? 'border-transparent' : 'border-line bg-card text-ink-soft'
                       }`}
@@ -1219,9 +1246,48 @@ function ChoresTab() {
                     key={p.id}
                     type="button"
                     onClick={() =>
-                      setChoreRotation((prev) =>
-                        prev.includes(p.id) ? prev.filter((id) => id !== p.id) : [...prev, p.id]
-                      )
+                      setChoreRotation((prev) => {
+                        const next = prev.includes(p.id) ? prev.filter((id) => id !== p.id) : [...prev, p.id]
+                        // a weekly rotation and a shared chore are different modes
+                        if (next.length >= 2) setChoreAssignees([])
+                        return next
+                      })
+                    }
+                    aria-pressed={on}
+                    className={`pressable rounded-full border-2 px-4 py-2 text-base font-bold ${
+                      on ? 'border-transparent' : 'border-line bg-card text-ink-soft'
+                    }`}
+                    style={on ? { backgroundColor: p.color, color: textOn(p.color) } : undefined}
+                  >
+                    {p.name}
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+          <div>
+            <FieldLabel>Shared — each of these people does it (optional)</FieldLabel>
+            <p className="mb-2 text-sm font-semibold text-ink-faint">
+              Pick 2+ people: the chore appears on each of their days and each checks it off for themselves,
+              earning their own stars. Overrides "Who" and "Rotate between". Shared chores use a schedule or
+              an every-day repeat, not "after done".
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {people.map((p) => {
+                const on = choreAssignees.includes(p.id)
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() =>
+                      setChoreAssignees((prev) => {
+                        const next = prev.includes(p.id) ? prev.filter((id) => id !== p.id) : [...prev, p.id]
+                        if (next.length >= 2) {
+                          setChorePerson(null)
+                          setChoreRotation([])
+                        }
+                        return next
+                      })
                     }
                     aria-pressed={on}
                     className={`pressable rounded-full border-2 px-4 py-2 text-base font-bold ${

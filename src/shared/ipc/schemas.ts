@@ -309,6 +309,8 @@ export const choreCreateSchema = z.object({
   /** null = up for grabs */
   personId: id.nullable(),
   rotationPersonIds: z.array(id).max(10).optional(),
+  /** 2+ ids = each of these people owes the chore and checks it off separately */
+  assigneeIds: z.array(id).max(10).optional(),
   starsValue: z.number().int().min(0).max(99),
   recurrence: recurrenceSchema.nullish(),
   anchorDate: isoDate.optional(),
@@ -326,6 +328,8 @@ export const choreUpdateSchema = z.object({
   icon: emoji.optional(),
   personId: id.nullable().optional(),
   rotationPersonIds: z.array(id).max(10).optional(),
+  /** 2+ ids = multi-assign (clears personId/rotation); empty clears a multi-assign */
+  assigneeIds: z.array(id).max(10).optional(),
   starsValue: z.number().int().min(0).max(99).optional(),
   recurrence: recurrenceSchema.nullable().optional(),
   anchorDate: isoDate.optional(),
@@ -342,7 +346,7 @@ export const choreDaySchema = z.object({ date: isoDate })
 export const choreCheckSchema = z.object({
   choreId: id,
   date: isoDate,
-  /** claimer for up-for-grabs chores; ignored otherwise */
+  /** claimer for up-for-grabs; the assignee checking their own row for multi-assign; ignored for fixed/rotation */
   personId: id.optional()
 })
 

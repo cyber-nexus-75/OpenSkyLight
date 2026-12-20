@@ -337,6 +337,8 @@ export interface ChoreDto {
   personId: string | null
   /** 2+ person ids alternating weekly; empty = fixed assignment */
   rotationPersonIds: string[]
+  /** 2+ person ids who each owe this chore and check it off separately; empty = not multi-assigned */
+  assigneeIds: string[]
   starsValue: number
   /** null = one-time chore on anchorDate */
   recurrence: RecurrenceInput | null
@@ -364,6 +366,8 @@ export interface ChoreCreateInput {
   personId: string | null
   /** 2+ ids = rotate weekly between these people; omit/empty = fixed personId */
   rotationPersonIds?: string[]
+  /** 2+ ids = each of these people owes the chore and checks it off separately; mutually exclusive with personId, rotation and upForGrabs */
+  assigneeIds?: string[]
   starsValue: number
   recurrence?: RecurrenceInput | null
   anchorDate?: string
@@ -383,6 +387,8 @@ export interface ChoreUpdateInput {
   personId?: string | null
   /** empty array clears the rotation; undefined = leave unchanged */
   rotationPersonIds?: string[]
+  /** 2+ ids = multi-assign (clears personId/rotation); empty array clears a multi-assign; undefined = leave unchanged */
+  assigneeIds?: string[]
   starsValue?: number
   recurrence?: RecurrenceInput | null
   anchorDate?: string

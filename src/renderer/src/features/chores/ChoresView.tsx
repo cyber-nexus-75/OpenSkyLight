@@ -64,7 +64,7 @@ function ChoreRow({
       return
     }
     if (chore.completed) {
-      mutations.uncomplete.mutate({ choreId: chore.choreId, date })
+      mutations.uncomplete.mutate({ choreId: chore.choreId, date, personId: chore.personId ?? undefined })
       return
     }
     burstFromElement(event.currentTarget, starsForChore(chore.starsValue))

@@ -308,7 +308,7 @@ export function useChoreMutations() {
       checkKeys
     ),
     uncomplete: useInvalidatingMutation(
-      (input: { choreId: string; date: string }) => ipcInvoke('chores:uncomplete', input),
+      (input: { choreId: string; date: string; personId?: string }) => ipcInvoke('chores:uncomplete', input),
       checkKeys
     )
   }

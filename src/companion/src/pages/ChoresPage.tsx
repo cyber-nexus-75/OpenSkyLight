@@ -133,8 +133,8 @@ export function ChoresPage() {
                     color={person.color}
                     onTap={() =>
                       chore.completed
-                        ? mutations.uncomplete.mutate({ choreId: chore.choreId, date: today })
-                        : mutations.complete.mutate({ choreId: chore.choreId, date: today })
+                        ? mutations.uncomplete.mutate({ choreId: chore.choreId, date: today, personId: person.id })
+                        : mutations.complete.mutate({ choreId: chore.choreId, date: today, personId: person.id })
                     }
                     label={`${chore.completed ? 'Uncheck' : 'Check off'} ${chore.title}`}
                   />
