@@ -38,7 +38,7 @@ export interface AvatarSetInput {
   data: string
 }
 
-export type CalendarProvider = 'local' | 'google' | 'ics' | 'caldav'
+export type CalendarProvider = 'local' | 'ics' | 'caldav'
 
 export interface CalendarDto {
   id: string

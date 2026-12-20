@@ -15,8 +15,6 @@ import type { PeopleService } from '../services/peopleService'
 import type { AvatarService } from '../services/avatarService'
 import type { CalendarService } from '../services/calendarService'
 import type { EventService } from '../services/eventService'
-import type { GoogleAuth } from '../sync/googleAuth'
-import type { GoogleSync } from '../sync/googleSync'
 import type { CalDavAuth } from '../sync/caldavAuth'
 import type { CalDavSync } from '../sync/caldavSync'
 import type { IcsSync } from '../sync/icsSync'
@@ -57,8 +55,6 @@ export interface Services {
   avatars: AvatarService
   calendars: CalendarService
   events: EventService
-  googleAuth: GoogleAuth
-  googleSync: GoogleSync
   caldavAuth: CalDavAuth
   caldavSync: CalDavSync
   icsSync: IcsSync
@@ -99,10 +95,6 @@ export interface Services {
 const PARENT_GATED: Set<IpcChannel> = new Set([
   'settings:set',
   'auth:setPin',
-  'google:setCredentials',
-  'google:connect',
-  'google:disconnect',
-  'google:setCalendarSelected',
   'caldav:connect',
   'caldav:disconnect',
   'caldav:setCalendarSelected',
@@ -181,9 +173,6 @@ const MUTATION_DOMAINS: Partial<Record<IpcChannel, MutationDomain>> = {
   'events:update': 'events',
   'events:delete': 'events',
   'events:ackReminder': 'events',
-  'google:connect': 'calendars',
-  'google:disconnect': 'calendars',
-  'google:setCalendarSelected': 'calendars',
   'caldav:setCalendarSelected': 'calendars',
   'caldav:setCalendarPerson': 'calendars',
   'ics:add': 'calendars',
@@ -336,28 +325,6 @@ export function buildChannelTable(services: Services, version: string): ChannelT
   handle('events:create', s.eventCreateSchema, (req) => services.events.create(req))
   handle('events:update', s.eventUpdateSchema, (req) => services.events.update(req))
   handle('events:delete', s.eventDeleteSchema, (req) => services.events.remove(req))
-
-  handle('google:getStatus', null, () => ({
-    configured: services.googleAuth.isConfigured(),
-    notice: services.googleAuth.getNotice(),
-    accounts: services.googleAuth.listAccounts()
-  }))
-  handle('google:setCredentials', s.googleCredentialsSchema, (req) =>
-    services.googleAuth.setCredentials(req.clientId, req.clientSecret)
-  )
-  handle('google:connect', null, async () => {
-    const result = await services.googleAuth.connect()
-    services.syncManager.syncNow()
-    return result
-  })
-  handle('google:disconnect', s.accountIdSchema, (req) => services.googleAuth.disconnect(req.accountId))
-  handle('google:listRemoteCalendars', s.accountIdSchema, (req) =>
-    services.googleSync.listRemoteCalendars(req.accountId)
-  )
-  handle('google:setCalendarSelected', s.googleCalendarSelectSchema, (req) => {
-    services.googleSync.setCalendarSelected(req)
-    if (req.selected) services.syncManager.syncNow()
-  })
 
   handle('ics:add', s.icsAddSchema, (req) => {
     const row = services.icsSync.addFeed(req)

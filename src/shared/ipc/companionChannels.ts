@@ -29,15 +29,6 @@ export const COMPANION_REFUSED: ReadonlySet<IpcChannel> = new Set<IpcChannel>([
   // that could read this one would be able to read whatever was pasted there
   'app:copyText',
   'app:readClipboard',
-  // Google Calendar was removed as an option: no surface offers it, and
-  // google:connect opens a browser sign-in on the kiosk's screen, which a
-  // paired phone cannot see — the same reason the pickers above are refused
-  'google:getStatus',
-  'google:setCredentials',
-  'google:connect',
-  'google:disconnect',
-  'google:listRemoteCalendars',
-  'google:setCalendarSelected'
 ])
 
 /**

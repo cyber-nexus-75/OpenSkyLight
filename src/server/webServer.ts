@@ -41,9 +41,7 @@ export interface WebServerDeps {
   protocolHandler: (scheme: string) => ProtocolHandler | undefined
   /** Camera WebSocket upgrade handler (noServer WSS attached to this HTTP server). */
   handleUpgrade?: (req: IncomingMessage, socket: Duplex, head: Buffer) => void
-  /** Google OAuth redirect handler for /__oauth/google (server mode). */
-  oauthCallback?: (query: { code: string | null; error: string | null; state: string | null }) => boolean
-  /** When set, every route except /api/health, /api/login and /__oauth/google needs the session cookie. */
+  /** When set, every route except /api/health and /api/login needs the session cookie. */
   token?: string
   onListen?: (port: number) => void
 }
@@ -222,35 +220,11 @@ export function createWebServer(deps: WebServerDeps) {
     res.end()
   }
 
-  function handleOauth(res: ServerResponse, url: string): void {
-    if (!deps.oauthCallback) {
-      res.writeHead(404).end('Not found')
-      return
-    }
-    const u = new URL(url, 'http://server')
-    const handled = deps.oauthCallback({
-      code: u.searchParams.get('code'),
-      error: u.searchParams.get('error'),
-      state: u.searchParams.get('state')
-    })
-    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' })
-    res.end(
-      `<html><body style="font-family:sans-serif;text-align:center;padding-top:4rem">
-         <h2>${handled ? 'Connected!' : 'Sign-in failed'}</h2>
-         <p>You can close this tab and return to the OpenSkyLight display.</p>
-       </body></html>`
-    )
-  }
-
   async function onRequest(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const url = req.url ?? '/'
     const path = url.split('?')[0]
     if (path === '/api/health' && req.method === 'GET') {
       sendJson(res, 200, { app: 'openskylight', mode: 'server', version: deps.version })
-      return
-    }
-    if (path === '/__oauth/google' && req.method === 'GET') {
-      handleOauth(res, url)
       return
     }
     if (path === '/api/login' && req.method === 'GET') {

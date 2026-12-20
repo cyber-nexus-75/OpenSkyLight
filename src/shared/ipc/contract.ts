@@ -102,33 +102,6 @@ export type IpcContract = {
   'events:countdowns': { req: void; res: CountdownDto[] }
   'events:ackReminder': { req: EventReminderAckInput; res: void }
 
-  'google:getStatus': {
-    req: void
-    res: {
-      configured: boolean
-      /** Why the user must re-enter credentials (e.g. a secret could not be decrypted). */
-      notice: string | null
-      accounts: { id: string; email: string; error: string | null }[]
-    }
-  }
-  'google:setCredentials': { req: { clientId: string; clientSecret: string }; res: void }
-  'google:connect': { req: void; res: { email: string } }
-  'google:disconnect': { req: { accountId: string }; res: void }
-  'google:listRemoteCalendars': {
-    req: { accountId: string }
-    res: { id: string; name: string; color: string; primary: boolean; readOnly: boolean; selected: boolean }[]
-  }
-  'google:setCalendarSelected': {
-    req: {
-      accountId: string
-      googleCalendarId: string
-      name: string
-      color: string
-      readOnly: boolean
-      selected: boolean
-    }
-    res: void
-  }
 
   'ics:add': { req: { url: string; name: string; color: string }; res: CalendarDto }
   'caldav:getStatus': {
@@ -458,7 +431,6 @@ export const ALLOWED_CHANNEL_PREFIXES = [
   'people:',
   'calendars:',
   'events:',
-  'google:',
   'caldav:',
   'ics:',
   'sync:',

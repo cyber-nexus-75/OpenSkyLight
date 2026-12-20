@@ -5,7 +5,7 @@ import { isoUtc } from '@shared/dates'
 /**
  * Pure mapping between iCalendar VEVENTs (CalDAV) and OpenSkyLight event
  * rows. No Electron or network imports — fully unit-testable, including
- * DST/timezone edge cases (mirrors googleMap.ts).
+ * DST/timezone edge cases.
  */
 
 export interface DavMappedEvent {

@@ -6,7 +6,6 @@ import { Card, EmptyNote, GhostButton, PrimaryButton, SectionLabel, TextInput, T
 
 const PROVIDER_LABEL: Record<CalendarDto['provider'], string> = {
   local: 'on this wall',
-  google: 'Google',
   ics: 'web link',
   caldav: 'CalDAV'
 }
@@ -55,7 +54,7 @@ function CalendarRow({ calendar }: { calendar: CalendarDto }) {
         <button type="button" className="min-w-0 flex-1 text-left" onClick={() => setOpen(!open)}>
           <span className="block truncate text-base font-extrabold">{calendar.name}</span>
           <span className="block text-xs font-semibold text-ink-faint">
-            {PROVIDER_LABEL[calendar.provider]}
+            {PROVIDER_LABEL[calendar.provider] ?? calendar.provider}
             {calendar.readOnly ? ' · read only' : ''}
             {calendar.visible ? '' : ' · hidden'}
           </span>
