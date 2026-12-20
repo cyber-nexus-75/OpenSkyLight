@@ -231,6 +231,7 @@ export type HomeTileType =
   | 'rewards'
   | 'groceries'
   | 'tasks'
+  | 'assistant'
 
 export interface HomeTileConfig {
   /** 'list' tiles: which list to show */

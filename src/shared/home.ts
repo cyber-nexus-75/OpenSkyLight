@@ -40,7 +40,8 @@ export const TILE_SPECS: Record<HomeTileType, TileSpec> = {
   reminders: { minW: 3, minH: 2, defaultW: 3, defaultH: 2, allowMultiple: false, configKeys: [] },
   rewards: { minW: 3, minH: 2, defaultW: 4, defaultH: 3, allowMultiple: false, configKeys: [] },
   groceries: { minW: 2, minH: 2, defaultW: 3, defaultH: 3, allowMultiple: false, configKeys: [] },
-  tasks: { minW: 3, minH: 2, defaultW: 3, defaultH: 3, allowMultiple: false, configKeys: [] }
+  tasks: { minW: 3, minH: 2, defaultW: 3, defaultH: 3, allowMultiple: false, configKeys: [] },
+  assistant: { minW: 2, minH: 2, defaultW: 3, defaultH: 2, allowMultiple: false, configKeys: [] }
 }
 
 /** Every tile type in catalogue order. The save schema, the wall's add sheet and
@@ -70,7 +71,8 @@ export const TILE_CATALOG: Record<HomeTileType, { label: string; description: st
   rewards: { label: 'Rewards', description: 'The rewards stars buy, cheapest first' },
   groceries: { label: 'Groceries', description: 'What is on the shopping list' },
   tasks: { label: 'Chores left today', description: 'Every chore still open today, across the family' },
-  reminders: { label: 'Reminders', description: 'What is coming up — and a nudge when it is time' }
+  reminders: { label: 'Reminders', description: 'What is coming up — and a nudge when it is time' },
+  assistant: { label: 'Ask the assistant', description: 'Ask the family assistant a question — tap to open the ask screen' }
 }
 
 /** Tiles the full 12x6 grid with no gaps. Clock/weather tiles are NOT placed by
