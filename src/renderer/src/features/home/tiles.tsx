@@ -240,19 +240,18 @@ export function ChoresProgressTile({ compact }: TileProps) {
   )
   const withChores = people.filter((p) => chores.some((c) => !c.upForGrabs && c.personId === p.id))
   const grabs = chores.filter((c) => c.upForGrabs)
-  // a tile is a few inches of glass: show the first few, count the rest
-  const perPerson = compact ? 2 : 4
   return (
     <div className="flex h-full flex-col overflow-hidden">
       <TileTitle>Chores today</TileTitle>
       {withChores.length === 0 && grabs.length === 0 ? (
         <Placeholder>No chores today</Placeholder>
       ) : (
-        <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden">
+        // every chore renders; the tile scrolls, so a small tile still reaches
+        // them all and a big one shows them without scrolling
+        <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto">
           {withChores.map((p) => {
             const mine = chores.filter((c) => !c.upForGrabs && c.personId === p.id)
             const done = mine.filter((c) => c.completed).length
-            const shown = mine.slice(0, perPerson)
             return (
               <div key={p.id} className="flex flex-col gap-0.5">
                 <div className="flex items-center gap-1.5 px-1">
@@ -266,14 +265,9 @@ export function ChoresProgressTile({ compact }: TileProps) {
                     )}
                   </span>
                 </div>
-                {shown.map((c) => (
+                {mine.map((c) => (
                   <HomeChoreRow key={c.choreId} chore={c} date={date} color={p.color} compact={compact} />
                 ))}
-                {mine.length > shown.length && (
-                  <span className="px-1 text-[10px] font-bold text-ink-faint">
-                    +{mine.length - shown.length} more
-                  </span>
-                )}
               </div>
             )
           })}
@@ -282,7 +276,7 @@ export function ChoresProgressTile({ compact }: TileProps) {
               <div className="flex items-center gap-1.5 px-1 text-xs font-extrabold text-[#8E4EC6]">
                 Up for grabs
               </div>
-              {grabs.slice(0, perPerson).map((c) => (
+              {grabs.map((c) => (
                 <HomeChoreRow key={c.choreId} chore={c} date={date} color="#8E4EC6" compact={compact} />
               ))}
             </div>
