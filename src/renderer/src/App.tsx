@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { usePushInvalidation, useSettings } from './api/hooks'
+import { startWallDayClock } from './lib/dayClock'
 import { useTheme } from './lib/useTheme'
 import { useUi } from './stores/uiStore'
 import { isCalendarView } from '@shared/views'
@@ -28,6 +29,11 @@ import { OskTray } from './components/Osk'
 export default function App() {
   usePushInvalidation()
   useTheme()
+  // The focused date is pinned at boot; the day clock rolls it (and every
+  // "today" tile) into the new day at midnight.
+  useEffect(() => {
+    startWallDayClock()
+  }, [])
   const view = useUi((s) => s.view)
   const { data: settings } = useSettings()
 

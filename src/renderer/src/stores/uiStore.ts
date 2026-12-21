@@ -21,6 +21,9 @@ interface UiState {
   setView(view: CalendarViewKind): void
   setFocusedDate(date: string): void
   goToday(): void
+  /** Roll the focused date into a new day — only while it still sits on the
+   *  old today; a date the user browsed to on purpose is left alone. */
+  rollDay(previousToday: string, newToday: string): void
   step(direction: 1 | -1): void
   togglePerson(id: string): void
   openCreate(date?: string): void
@@ -41,6 +44,8 @@ export const useUi = create<UiState>((set, get) => ({
   setView: (view) => set({ view }),
   setFocusedDate: (focusedDate) => set({ focusedDate }),
   goToday: () => set({ focusedDate: today() }),
+  rollDay: (previousToday, newToday) =>
+    set((s) => (s.focusedDate === previousToday ? { focusedDate: newToday } : s)),
   step: (direction) => {
     const { view, focusedDate } = get()
     // How a screen moves is the view table's answer, so the header's arrows and

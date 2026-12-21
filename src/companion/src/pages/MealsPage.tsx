@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { DateTime } from 'luxon'
 import { MEAL_SLOTS, type MealSlotDto, type MealSlotKind } from '@shared/types'
 import { useLists, useMealMutations, useMeals, usePeople, useRecipeMutations, useRecipes } from '../api/hooks'
+import { useToday } from '../lib/dayClock'
 import { Card, GhostButton, PersonAvatar, PrimaryButton, TextInput } from '../components/ui'
 
 const SLOT_COLORS: Record<MealSlotKind, string> = {
@@ -20,8 +21,8 @@ interface Editing {
 }
 
 export function MealsPage() {
-  const today = DateTime.now().startOf('day')
-  const start = today.toISODate()!
+  const start = useToday()
+  const today = DateTime.fromISO(start)
   const end = today.plus({ days: 6 }).toISODate()!
   const { data: meals = [] } = useMeals(start, end)
   const { data: recipes = [] } = useRecipes()
