@@ -804,3 +804,81 @@ export const PERSON_COLORS = [
 ] as const
 
 export const CALENDAR_COLORS = PERSON_COLORS
+
+/** One forecast day, from Open-Meteo via the weather service. */
+export interface WeatherDaily {
+  date: string
+  code: number
+  high: number
+  low: number
+  precipProb: number | null
+}
+
+export interface WeatherDto {
+  temperature: number
+  code: number
+  isDay: boolean
+  unit: 'f' | 'c'
+  label: string
+  daily: WeatherDaily[]
+  fetchedAt: string
+}
+
+/**
+ * The ambient feed: one read-only summary of the family day for
+ * non-interactive screens (TV screensavers). Everything is pre-joined — names,
+ * colors, times — so a native client renders without extra round trips.
+ */
+export interface AmbientAgendaItem {
+  key: string
+  title: string
+  /** UTC ISO instants */
+  start: string
+  end: string
+  allDay: boolean
+  /** calendar color, so a native client needs no calendar list of its own */
+  color: string
+  /** display names of the people the event belongs to */
+  people: string[]
+}
+
+export interface AmbientDay {
+  /** YYYY-MM-DD in the device zone */
+  date: string
+  items: AmbientAgendaItem[]
+}
+
+export interface AmbientChoreItem {
+  choreId: string
+  title: string
+  icon: string | null
+  /** null for an unclaimed up-for-grabs chore */
+  personName: string | null
+  upForGrabs: boolean
+  completed: boolean
+  starsValue: number
+}
+
+export interface AmbientPhoto {
+  source: 'webdav' | 'immich'
+  name: string
+}
+
+export interface AmbientDto {
+  /** ISO instant the feed was composed */
+  generatedAt: string
+  zone: string
+  /** YYYY-MM-DD in the device zone */
+  today: string
+  weather: WeatherDto | null
+  people: { id: string; name: string; color: string }[]
+  /** today and tomorrow */
+  agenda: AmbientDay[]
+  chores: { total: number; done: number; items: AmbientChoreItem[] } | null
+  balances: { name: string; color: string; balance: number }[]
+  countdowns: CountdownDto[]
+  photos: AmbientPhoto[]
+}
+
+/** The feed as sent over HTTP: photo entries become ready-to-use URLs. */
+export type AmbientWireDto = Omit<AmbientDto, 'photos'> & { photos: string[] }

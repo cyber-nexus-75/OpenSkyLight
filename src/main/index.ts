@@ -15,6 +15,7 @@ import { createCompanionTokens } from './companion/companionTokens'
 import { createCompanionServer } from './companion/companionServer'
 import { createMainWindow } from './window'
 import { createWeatherService } from './services/weatherService'
+import { createAmbientService } from './services/ambientService'
 import { AppError } from './services/errors'
 import { createAuthService } from './services/authService'
 import { createChoresService } from './services/choresService'
@@ -139,6 +140,7 @@ app.whenReady().then(() => {
     })
     app.on('will-quit', () => cameraService.shutdown())
     const choresService = createChoresService(db, deviceTz)
+    const weatherService = createWeatherService(settings)
     const listsService = createListsService(db)
     const caldavAuth = createCalDavAuth({ db, settings })
     const caldavSync = createCalDavSync({ db, auth: caldavAuth, deviceTz })
@@ -209,6 +211,19 @@ app.whenReady().then(() => {
     // companion dispatches through the same channel table built below; the
     // closure resolves after boot, before any HTTP request can arrive
     let channelTable: ChannelTable
+    const ambientService = createAmbientService({
+      deviceTz,
+      weather: weatherService,
+      events: eventService,
+      calendars: calendarService,
+      people: peopleService,
+      chores: choresService,
+      countdowns: countdownService,
+      photoDirs: {
+        webdav: join(app.getPath('userData'), 'screensaver-cache'),
+        immich: join(app.getPath('userData'), 'screensaver-cache-immich')
+      }
+    })
     const companion = createCompanionServer({
       settings,
       tokens: createCompanionTokens(settings),
@@ -232,6 +247,8 @@ app.whenReady().then(() => {
       },
       acceptDoorbellRing: (token) => doorbellService.acceptRing(token),
       verifyDoorbellToken: (token) => doorbellService.verifyToken(token),
+      ambient: () => ambientService.get(),
+      ambientPhotoBytes: (source, name) => ambientService.photoBytes(source, name),
       onDoorbellRing: () => {
         broadcast('push:doorbellRing', { at: new Date().toISOString() })
         // snapshot the visitor for Nextcloud (best-effort; never blocks the ring)
@@ -264,7 +281,7 @@ app.whenReady().then(() => {
       caldavSync,
       icsSync,
       syncManager,
-      weather: createWeatherService(settings),
+      weather: weatherService,
       auth: createAuthService(settings),
       chores: choresService,
       rewards: rewardsService,

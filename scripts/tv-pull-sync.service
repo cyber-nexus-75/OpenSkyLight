@@ -1,0 +1,7 @@
+[Unit]
+Description=Pull family data + screensaver photos from the wall PC to the TV server
+
+[Service]
+Type=oneshot
+EnvironmentFile=%h/openskylight-tv/tv-pull-sync.env
+ExecStart=%h/openskylight-tv/scripts/tv-pull-sync.sh
