@@ -33,6 +33,7 @@ import { weatherIcon } from '../weather/WeatherHeader'
 import { SLOT_META } from '../meals/Meals'
 import { ZONE } from '../../stores/uiStore'
 import { formatTime, local, textOn } from '../../lib/format'
+import { useToday } from '../../lib/dayClock'
 import { Avatar } from '../../components/Avatar'
 import { occurrenceColor } from '../../lib/colors'
 import { CheckIcon } from '../../components/icons'
@@ -59,13 +60,12 @@ function Placeholder({ children }: { children: React.ReactNode }) {
   )
 }
 
-const today = (): string => DateTime.now().setZone(ZONE).toISODate()!
-
 export function TodayEventsTile({ compact }: TileProps) {
-  const range = dayRange(today(), ZONE)
+  const today = useToday()
+  const range = dayRange(today, ZONE)
   const { byDay, peopleById, calendarsById } = useCalendarData(range)
   const { data: settings } = useSettings()
-  const occurrences = byDay.get(today()) ?? []
+  const occurrences = byDay.get(today) ?? []
   return (
     <div className="flex h-full flex-col overflow-hidden">
       <TileTitle>Today</TileTitle>
@@ -94,7 +94,8 @@ export function TodayEventsTile({ compact }: TileProps) {
 }
 
 export function WeekAgendaTile({ compact }: TileProps) {
-  const range = agendaRange(today(), ZONE, 7)
+  const today = useToday()
+  const range = agendaRange(today, ZONE, 7)
   const { byDay, peopleById, calendarsById } = useCalendarData(range)
   const { data: settings } = useSettings()
   const days = eachDay(range, ZONE)
@@ -109,7 +110,7 @@ export function WeekAgendaTile({ compact }: TileProps) {
           return (
             <div key={key} className="flex items-start gap-2">
               <span className="w-12 shrink-0 pt-0.5 text-xs font-extrabold text-ink-faint uppercase">
-                {key === today() ? 'Today' : day.toFormat('ccc d')}
+                {key === today ? 'Today' : day.toFormat('ccc d')}
               </span>
               <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                 {occs.slice(0, compact ? 1 : 3).map((occ) => (
@@ -231,7 +232,7 @@ function HomeChoreRow({
 
 /** The chores tile: what the Chores screen shows, and the same tick. */
 export function ChoresProgressTile({ compact }: TileProps) {
-  const date = today()
+  const date = useToday()
   const { data: chores = [] } = useChoresDay(date)
   const { data: people = [] } = usePeople()
   const celebration = useChoreCelebrations(
@@ -316,6 +317,7 @@ export function StarBalancesTile({ compact }: TileProps) {
 }
 
 export function RemindersTile({ compact }: TileProps) {
+  const today = useToday()
   const { data: settings } = useSettings()
   const { data: upcoming = [] } = useUpcomingReminders(7)
   const timeFormat = settings?.timeFormat ?? '12h'
@@ -337,7 +339,7 @@ export function RemindersTile({ compact }: TileProps) {
                 <span className="min-w-0 flex-1 truncate text-sm font-bold">{r.title}</span>
                 {!compact && (
                   <span className="shrink-0 text-xs font-bold text-ink-faint">
-                    {when.hasSame(DateTime.now().setZone(ZONE), 'day') ? '' : when.toFormat('ccc')}
+                    {when.toISODate() === today ? '' : when.toFormat('ccc')}
                   </span>
                 )}
               </div>
@@ -381,7 +383,8 @@ export function ListTile({ tile, compact }: TileProps) {
 }
 
 export function MealsTile({ compact }: TileProps) {
-  const { data: meals = [] } = useMeals(today(), today())
+  const today = useToday()
+  const { data: meals = [] } = useMeals(today, today)
   return (
     <div className="flex h-full flex-col overflow-hidden">
       <TileTitle>Meals today</TileTitle>
@@ -816,21 +819,21 @@ export function PhotoTile({ tile }: TileProps) {
 }
 
 
-/** Days-until the next occurrence of MM-DD in the local zone. */
-function daysUntilBirthday(mmdd: string): number {
+/** Days-until the next occurrence of MM-DD, read from the given date. */
+function daysUntilBirthday(mmdd: string, todayIso: string): number {
   const [m, d] = mmdd.split('-').map(Number)
-  const now = DateTime.local()
-  let next = now.set({ month: m, day: d })
-  if (next.startOf('day') < now.startOf('day')) next = next.plus({ years: 1 })
-  return Math.round(next.startOf('day').diff(now.startOf('day'), 'days').days)
+  const today = DateTime.fromISO(todayIso, { zone: ZONE })
+  let next = today.set({ month: m, day: d })
+  if (next.startOf('day') < today.startOf('day')) next = next.plus({ years: 1 })
+  return Math.round(next.startOf('day').diff(today.startOf('day'), 'days').days)
 }
 
 export function BirthdaysTile({ compact }: TileProps) {
   const { data: people = [] } = usePeople()
-  const today = DateTime.local().toFormat('MM-dd')
+  const today = useToday()
   const withBirthdays = people
     .filter((p) => p.birthday)
-    .map((p) => ({ person: p, days: daysUntilBirthday(p.birthday!) }))
+    .map((p) => ({ person: p, days: daysUntilBirthday(p.birthday!, today) }))
     .sort((a, b) => a.days - b.days)
     .slice(0, compact ? 3 : 6)
   return (
@@ -841,8 +844,8 @@ export function BirthdaysTile({ compact }: TileProps) {
       ) : (
         <div className="flex min-h-0 flex-1 flex-col justify-center gap-1.5 overflow-hidden">
           {withBirthdays.map(({ person, days }) => {
-            const isToday = person.birthday === today
-            const turning = person.birthYear ? new Date().getFullYear() - person.birthYear : null
+            const isToday = person.birthday === today.slice(5)
+            const turning = person.birthYear ? Number(today.slice(0, 4)) - person.birthYear : null
             return (
               <div key={person.id} className="flex items-center gap-2">
                 <Avatar person={person} className="h-8 w-8 shrink-0 rounded-full text-[10px]" />
@@ -1007,7 +1010,8 @@ export function GroceriesTile({ compact }: TileProps) {
 
 /** Everything still open today, whoever it belongs to. */
 export function TasksTile({ compact }: TileProps) {
-  const { data: tasks = [] } = useChoresTasks(DateTime.now().setZone(ZONE).toISODate()!)
+  const today = useToday()
+  const { data: tasks = [] } = useChoresTasks(today)
   const open = tasks.filter((t) => !t.completedToday)
   const shown = open.slice(0, compact ? 3 : 6)
   return (

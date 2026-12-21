@@ -2,12 +2,13 @@ import { useState } from 'react'
 import { DateTime } from 'luxon'
 import type { ChoreDto, ChoreRoutine, PersonDto } from '@shared/types'
 import { useAvatarMutation, useBalances, useChoreMutations, useChores, useChoresDay, usePeople } from '../api/hooks'
+import { useToday } from '../lib/dayClock'
 import { Card, CheckCircle, EmptyNote, GhostButton, PersonAvatar, PrimaryButton, TextInput } from '../components/ui'
 
 type Repeat = 'once' | 'daily' | 'weekly'
 
 export function ChoresPage() {
-  const today = DateTime.now().toISODate()!
+  const today = useToday()
   const { data: dayChores = [], isPending } = useChoresDay(today)
   const { data: people = [] } = usePeople()
   const { data: balances = [] } = useBalances()

@@ -10,11 +10,13 @@ import { MessagesPage } from './pages/MessagesPage'
 import { SettingsPage } from './pages/SettingsPage'
 import { PairScreen } from './pages/PairScreen'
 import { TABS, type TabId } from '@shared/companionTabs'
+import { useToday } from './lib/dayClock'
 
 
 export default function App() {
   const [paired, setPaired] = useState(() => getToken() !== null)
   const [tab, setTab] = useState<TabId>('lists')
+  const today = useToday()
 
   useEffect(() => {
     // any 401 (unpaired on the kiosk, evicted storage) drops back to pairing
@@ -30,7 +32,7 @@ export default function App() {
         style={{ paddingTop: 'max(1.25rem, env(safe-area-inset-top))' }}
       >
         <h1 className="font-display text-2xl font-semibold">{TABS.find((t) => t.id === tab)?.label}</h1>
-        <span className="text-sm font-bold text-ink-faint">{DateTime.now().toFormat('ccc, LLL d')}</span>
+        <span className="text-sm font-bold text-ink-faint">{DateTime.fromISO(today).toFormat('ccc, LLL d')}</span>
       </header>
 
       <main className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">
