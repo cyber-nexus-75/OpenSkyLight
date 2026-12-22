@@ -1,24 +1,9 @@
 import type { SettingsService } from './settingsService'
+import type { WeatherDaily, WeatherDto } from '@shared/types'
 
 /** Open-Meteo: no API key, generous free tier. https://open-meteo.com */
 
-export interface WeatherDaily {
-  date: string
-  code: number
-  high: number
-  low: number
-  precipProb: number | null
-}
-
-export interface WeatherDto {
-  temperature: number
-  code: number
-  isDay: boolean
-  unit: 'f' | 'c'
-  label: string
-  daily: WeatherDaily[]
-  fetchedAt: string
-}
+export type { WeatherDaily, WeatherDto }
 
 export interface CityResult {
   label: string

@@ -84,7 +84,9 @@ describe('pairing a computer with a code', () => {
       setAvatar: async () => undefined,
       acceptDoorbellRing: () => 'invalid' as const,
       verifyDoorbellToken: () => false,
-      onDoorbellRing: () => undefined
+      onDoorbellRing: () => undefined,
+      ambient: async () => { throw new Error('not used in these tests') },
+      ambientPhotoBytes: () => null
     })
     srv.applySettings()
     for (let i = 0; i < 100 && !srv.getStatus().running; i++) await new Promise((r) => setTimeout(r, 10))
@@ -149,7 +151,9 @@ describe('pairing a computer with a code', () => {
       setAvatar: async () => undefined,
       acceptDoorbellRing: () => 'invalid' as const,
       verifyDoorbellToken: () => false,
-      onDoorbellRing: () => undefined
+      onDoorbellRing: () => undefined,
+      ambient: async () => { throw new Error('not used in these tests') },
+      ambientPhotoBytes: () => null
     })
     srv.applySettings()
     for (let i = 0; i < 100 && !srv.getStatus().running; i++) await new Promise((r) => setTimeout(r, 10))
@@ -237,7 +241,9 @@ describe('companionServer', () => {
       setAvatar: async () => undefined,
       acceptDoorbellRing: () => 'invalid' as const,
       verifyDoorbellToken: () => false,
-      onDoorbellRing: () => undefined
+      onDoorbellRing: () => undefined,
+      ambient: async () => { throw new Error('not used in these tests') },
+      ambientPhotoBytes: () => null
     })
     server.applySettings()
     // wait for listen
@@ -291,7 +297,9 @@ describe('companionServer', () => {
       setAvatar: async () => undefined,
       acceptDoorbellRing: () => 'invalid' as const,
       verifyDoorbellToken: () => false,
-      onDoorbellRing: () => undefined
+      onDoorbellRing: () => undefined,
+      ambient: async () => { throw new Error('not used in these tests') },
+      ambientPhotoBytes: () => null
     })
     server.applySettings()
     for (let i = 0; i < 100 && !server.getStatus().running; i++) await new Promise((r) => setTimeout(r, 10))
@@ -363,7 +371,9 @@ describe('companionServer', () => {
       setAvatar: async () => undefined,
       acceptDoorbellRing: () => 'invalid' as const,
       verifyDoorbellToken: () => false,
-      onDoorbellRing: () => undefined
+      onDoorbellRing: () => undefined,
+      ambient: async () => { throw new Error('not used in these tests') },
+      ambientPhotoBytes: () => null
     })
     server.applySettings()
     for (let i = 0; i < 100 && !server.getStatus().running; i++) await new Promise((r) => setTimeout(r, 10))
@@ -408,7 +418,9 @@ describe('companionServer', () => {
       setAvatar: async () => undefined,
       acceptDoorbellRing: () => 'invalid' as const,
       verifyDoorbellToken: () => false,
-      onDoorbellRing: () => undefined
+      onDoorbellRing: () => undefined,
+      ambient: async () => { throw new Error('not used in these tests') },
+      ambientPhotoBytes: () => null
     })
     server.applySettings()
     for (let i = 0; i < 100 && !server.getStatus().running; i++) await new Promise((r) => setTimeout(r, 10))
@@ -445,7 +457,9 @@ describe('companionServer', () => {
       },
       acceptDoorbellRing: () => 'invalid' as const,
       verifyDoorbellToken: () => false,
-      onDoorbellRing: () => undefined
+      onDoorbellRing: () => undefined,
+      ambient: async () => { throw new Error('not used in these tests') },
+      ambientPhotoBytes: () => null
     })
     server.applySettings()
     for (let i = 0; i < 100 && !server.getStatus().running; i++) await new Promise((r) => setTimeout(r, 10))
@@ -494,7 +508,9 @@ describe('companionServer', () => {
       setAvatar: async () => undefined,
       acceptDoorbellRing: (t) => doorbell.acceptRing(t),
       verifyDoorbellToken: (t) => doorbell.verifyToken(t),
-      onDoorbellRing: () => rings.push(Date.now())
+      onDoorbellRing: () => rings.push(Date.now()),
+      ambient: async () => { throw new Error('not used in these tests') },
+      ambientPhotoBytes: () => null
     })
     server.applySettings()
     for (let i = 0; i < 100 && !server.getStatus().running; i++) await new Promise((r) => setTimeout(r, 10))

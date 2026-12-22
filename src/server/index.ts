@@ -13,6 +13,7 @@ import { createCompanionTokens } from '../main/companion/companionTokens'
 import { createCompanionServer } from '../main/companion/companionServer'
 import { pickLanAddresses } from '../main/companion/lanAddress'
 import { createWeatherService } from '../main/services/weatherService'
+import { createAmbientService } from '../main/services/ambientService'
 import { createAuthService } from '../main/services/authService'
 import { createChoresService } from '../main/services/choresService'
 import { createRewardsService } from '../main/services/rewardsService'
@@ -186,7 +187,22 @@ const syncManager = createSyncManager({
   broadcast
 })
 
+const weatherService = createWeatherService(settings)
+
 let channelTable: ReturnType<typeof buildChannelTable>
+const ambientService = createAmbientService({
+  deviceTz,
+  weather: weatherService,
+  events: eventService,
+  calendars: calendarService,
+  people: peopleService,
+  chores: choresService,
+  countdowns: countdownService,
+  photoDirs: {
+    webdav: join(dataDir, 'screensaver-cache'),
+    immich: join(dataDir, 'screensaver-cache-immich')
+  }
+})
 const companion = createCompanionServer({
   settings,
   tokens: createCompanionTokens(settings),
@@ -202,6 +218,8 @@ const companion = createCompanionServer({
   },
   acceptDoorbellRing: (token) => doorbellService.acceptRing(token),
   verifyDoorbellToken: (token) => doorbellService.verifyToken(token),
+  ambient: () => ambientService.get(),
+  ambientPhotoBytes: (source, name) => ambientService.photoBytes(source, name),
   onDoorbellRing: () => {
     broadcast('push:doorbellRing', { at: new Date().toISOString() })
     const unifiId = doorbellService.unifiCameraId()
@@ -232,7 +250,7 @@ const services: Services = {
   caldavSync,
   icsSync,
   syncManager,
-  weather: createWeatherService(settings),
+  weather: weatherService,
   auth: createAuthService(settings),
   chores: choresService,
   rewards: rewardsService,

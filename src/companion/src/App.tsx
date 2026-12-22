@@ -9,6 +9,7 @@ import { GroceriesPage } from './pages/GroceriesPage'
 import { MessagesPage } from './pages/MessagesPage'
 import { SettingsPage } from './pages/SettingsPage'
 import { PairScreen } from './pages/PairScreen'
+import { AmbientPage } from './pages/AmbientPage'
 import { TABS, type TabId } from '@shared/companionTabs'
 import { useToday } from './lib/dayClock'
 
@@ -22,6 +23,13 @@ export default function App() {
     // any 401 (unpaired on the kiosk, evicted storage) drops back to pairing
     setUnauthorizedHandler(() => setPaired(false))
   }, [])
+
+  // A TV opens /ambient#t=<token> for the non-interactive screensaver dashboard
+  // instead of the phone tabs; the token was stashed from the fragment at boot.
+  // This page handles its own auth state, so it routes before the pair gate.
+  if (window.location.pathname.startsWith('/ambient')) {
+    return <AmbientPage />
+  }
 
   if (!paired) return <PairScreen onRetry={() => setPaired(getToken() !== null)} />
 

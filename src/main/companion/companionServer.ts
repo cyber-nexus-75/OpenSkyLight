@@ -6,6 +6,7 @@ import { companionChannelAllowed } from '@shared/ipc/companionChannels'
 import type { ReceiptScanResultDto } from '@shared/types'
 import type { SettingsService } from '../services/settingsService'
 import type { CompanionTokens } from './companionTokens'
+import type { AmbientDto } from '@shared/types'
 import { createPairCodes } from './pairCodes'
 import { pickLanAddresses } from './lanAddress'
 import { AppError } from '../services/errors'
@@ -26,6 +27,15 @@ const MIME: Record<string, string> = {
   '.png': 'image/png',
   '.ico': 'image/x-icon',
   '.woff2': 'font/woff2'
+}
+
+const IMAGE_MIME: Record<string, string> = {
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.png': 'image/png',
+  '.webp': 'image/webp',
+  '.gif': 'image/gif',
+  '.avif': 'image/avif'
 }
 
 export interface CompanionServerDeps {
@@ -50,6 +60,10 @@ export interface CompanionServerDeps {
   verifyDoorbellToken: (token: string) => boolean
   /** Broadcast the ring to the kiosk renderer. */
   onDoorbellRing: () => void
+  /** The ambient feed for non-interactive screens (TV screensavers). */
+  ambient: () => Promise<AmbientDto>
+  /** Bytes of one cached screensaver photo, for the ambient photo route. */
+  ambientPhotoBytes: (source: 'webdav' | 'immich', name: string) => Buffer | null
 }
 
 /**
@@ -320,6 +334,76 @@ export function createCompanionServer(deps: CompanionServerDeps) {
         return
       }
       res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'no-cache' })
+      res.end(bytes)
+      return
+    }
+    // The ambient feed for non-interactive screens (TV screensavers): one GET
+    // returns the whole family day, with photos as ready-to-use URLs. The token
+    // rides in the query like the avatar route — a Roku screensaver and an
+    // Android dream send no custom headers.
+    if (url.split('?')[0] === '/api/ambient') {
+      if (req.method !== 'GET') {
+        res.writeHead(405).end()
+        return
+      }
+      const ip = req.socket.remoteAddress ?? 'unknown'
+      if (rateLimited(ip)) {
+        sendJson(res, 429, { ok: false, error: { code: 'RATE_LIMITED', message: 'Too many attempts — wait a minute' } })
+        return
+      }
+      const t = new URL(url, 'http://companion').searchParams.get('t') ?? ''
+      if (!deps.tokens.verify(t)) {
+        recordAuthFail(ip)
+        sendJson(res, 401, { ok: false, error: { code: 'UNAUTHORIZED', message: 'Not paired' } })
+        return
+      }
+      const dto = await deps.ambient()
+      sendJson(res, 200, {
+        ...dto,
+        photos: dto.photos.map(
+          (p) => `/api/ambient-photo/${p.source}/${encodeURIComponent(p.name)}?t=${encodeURIComponent(t)}`
+        )
+      })
+      return
+    }
+    const ambientPhotoMatch = url.split('?')[0].match(/^\/api\/ambient-photo\/([a-z]+)\/([^/?]+)$/)
+    if (ambientPhotoMatch) {
+      if (req.method !== 'GET') {
+        res.writeHead(405).end()
+        return
+      }
+      const ip = req.socket.remoteAddress ?? 'unknown'
+      if (rateLimited(ip)) {
+        sendJson(res, 429, { ok: false, error: { code: 'RATE_LIMITED', message: 'Too many attempts — wait a minute' } })
+        return
+      }
+      const t = new URL(url, 'http://companion').searchParams.get('t') ?? ''
+      if (!deps.tokens.verify(t)) {
+        recordAuthFail(ip)
+        sendJson(res, 401, { ok: false, error: { code: 'UNAUTHORIZED', message: 'Not paired' } })
+        return
+      }
+      const source = ambientPhotoMatch[1]
+      if (source !== 'webdav' && source !== 'immich') {
+        res.writeHead(404).end()
+        return
+      }
+      let name: string
+      try {
+        name = decodeURIComponent(ambientPhotoMatch[2])
+      } catch {
+        res.writeHead(400).end()
+        return
+      }
+      const bytes = deps.ambientPhotoBytes(source, name)
+      if (!bytes) {
+        res.writeHead(404).end()
+        return
+      }
+      res.writeHead(200, {
+        'Content-Type': IMAGE_MIME[extname(name).toLowerCase()] ?? 'application/octet-stream',
+        'Cache-Control': 'private, max-age=3600'
+      })
       res.end(bytes)
       return
     }

@@ -1,0 +1,14 @@
+[Unit]
+Description=OpenSkyLight headless TV server (ambient feed for TV screensavers)
+After=network-online.target
+
+[Service]
+Environment=OSL_DATA_DIR=%h/openskylight-tv/data
+Environment=OSL_PORT=8080
+Environment=OSL_HOST=0.0.0.0
+ExecStart=/usr/bin/node %h/openskylight-tv/out/server/index.js
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target

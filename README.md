@@ -246,6 +246,17 @@ How it works and what to know:
   Tailscale or a reverse proxy with TLS for anything wider, and set
   `OSL_SERVER_TOKEN` if the LAN isn't fully trusted.
 
+### TV screensavers (the ambient feed)
+
+Non-interactive screens — a Roku TV, a Google TV — render the family day from
+one read-only feed: `GET /api/ambient?t=<token>` on the companion port, plus a
+fullscreen screensaver page at `/ambient#t=<token>` (rotating photos alternating
+with the dashboard: clock, weather, agenda, chores, stars, countdowns). A
+headless server on an always-on host (CT 114) serves the TVs overnight, pulling
+the wall's database and photo caches over SSH on a timer. Token minting, client
+URLs, the CT 114 install, and the native-client notes (Roku BrightScript,
+Android dream) are in [docs/tv-ambient.md](docs/tv-ambient.md).
+
 ### Connecting Google Calendar
 
 1. Create a free Google Cloud project, enable the **Google Calendar API**
