@@ -1,40 +1,22 @@
 import type { IpcChannel } from './contract'
+import { CHANNELS } from './channels'
 
 /**
- * The channels the companion HTTP API will dispatch: everything the kiosk's own
- * renderer can, minus the exceptions below that need a hand at the wall.
+ * Whether a channel may travel to the companion HTTP API. Derived from the
+ * channel declarations (@shared/ipc/channels) — the refusal list used to be
+ * hand-maintained here and could drift from the channels it governs.
  *
- * This used to be an allowlist of family data, because a paired phone was not
- * meant to administer the kiosk. The house asked for the other way round — a
- * phone is easier than a wall for typing a CalDAV password or an API key — so
- * the rule is inverted: pairing is minted from a QR that only appears behind
- * the kiosk's PIN, so a phone holding a token is already the credential, and
- * everything the PIN unlocks travels.
- *
- * What stays out is only what cannot work without someone standing there: the
- * native file pickers (they open a dialog on the kiosk's screen, which the phone
- * cannot see) and the update install (it replaces the wall's own AppImage).
- */
-export const COMPANION_REFUSED: ReadonlySet<IpcChannel> = new Set<IpcChannel>([
-  // a native dialog on the kiosk's screen: the phone cannot see or dismiss it
-  'screensaver:pickFolder',
-  'backup:exportToFile',
-  'backup:restoreFromFile',
-  // pairing a NEW device is minted at the wall: a code a phone could mint would
-  // let a paired phone add devices nobody standing at the display approved
-  'companion:pairCode',
-  // replaces the wall's own AppImage; that happens at the wall or overnight
-  'app:installUpdate',
-  // the wall's clipboard is the wall's: a phone already has its own, and one
-  // that could read this one would be able to read whatever was pasted there
-  'app:copyText',
-  'app:readClipboard',
-])
-
-/**
- * Whether a channel may travel. The preload bridge's prefix list is the outer
- * guard for both transports, so this only subtracts.
+ * The default is allow, deliberately. The house asked for the other way round —
+ * a phone is easier than a wall for typing a CalDAV password or an API key —
+ * so pairing is minted from a QR that only appears behind the kiosk's PIN, and
+ * a phone holding a token is already the credential: everything the PIN
+ * unlocks travels. What stays out is only what cannot work without someone
+ * standing there, declared `companion: false` on the channel itself:
+ * the native file pickers (they open a dialog on the kiosk's screen, which the
+ * phone cannot see), pairing a NEW device (a code a phone could mint would let
+ * a paired phone add devices nobody at the display approved), the update
+ * install (it replaces the wall's own AppImage), and the wall's clipboard.
  */
 export function companionChannelAllowed(channel: IpcChannel): boolean {
-  return !COMPANION_REFUSED.has(channel)
+  return CHANNELS[channel].companion !== false
 }

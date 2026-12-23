@@ -75,9 +75,11 @@ export function installWebBridge(): void {
         set = new Set()
         listeners.set(channel, set)
       }
-      set.add(callback)
+      // The SSE boundary is untyped JSON; the typed contract lives at
+      // window.osl.on (env.d.ts), so the one cast is here, at the transport.
+      set.add(callback as (data: unknown) => void)
       return () => {
-        set.delete(callback)
+        set.delete(callback as (data: unknown) => void)
       }
     }
   }

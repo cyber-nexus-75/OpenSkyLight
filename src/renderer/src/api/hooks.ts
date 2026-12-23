@@ -607,7 +607,10 @@ export function usePushInvalidation(): void {
   const pushToast = useToasts((s) => s.push)
   useEffect(() => {
     const offData = window.osl.on('push:dataChanged', (data) => {
-      const domain = (data as { domain?: string })?.domain
+      // data is typed by MainPushEvents — no cast; the domain union is shared
+      // with main (@shared/ipc/channels), so a domain main broadcasts is one
+      // this chain can name.
+      const domain = data.domain
       if (domain === 'events') {
         void queryClient.invalidateQueries({ queryKey: ['occurrences'] })
         void queryClient.invalidateQueries({ queryKey: ['countdowns'] })
@@ -628,6 +631,11 @@ export function usePushInvalidation(): void {
         void queryClient.invalidateQueries({ queryKey: ['choresTasks'] })
         void queryClient.invalidateQueries({ queryKey: ['balances'] })
         void queryClient.invalidateQueries({ queryKey: ['streaks'] })
+      }
+      if (domain === 'recipes') {
+        // parity with the local mutation path, which invalidates both keys
+        void queryClient.invalidateQueries({ queryKey: ['recipes'] })
+        void queryClient.invalidateQueries({ queryKey: ['meals'] })
       }
     })
     const offStatus = window.osl.on('push:syncStatus', () => {

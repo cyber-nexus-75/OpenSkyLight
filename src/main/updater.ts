@@ -1,3 +1,4 @@
+import type { BroadcastFn } from './ipc/bus'
 import { basename, dirname, join } from 'node:path'
 import { app } from 'electron'
 import { autoUpdater } from 'electron-updater'
@@ -49,7 +50,7 @@ function downloadedPaths(info: UpdateDownloadedEvent): string[] {
  * button. A manual check still reports what is out there.
  */
 export function createUpdater(deps: {
-  broadcast: (channel: string, payload: unknown) => void
+  broadcast: BroadcastFn
   settings: SettingsService
 }) {
   let downloadedVersion: string | null = null

@@ -1,10 +1,8 @@
 import { and, asc, eq, gte, inArray, isNull, lte, max } from 'drizzle-orm'
-import { DateTime } from 'luxon'
 import type { AppDb } from '../db/client'
 import { mealSlotPeople, mealSlots, recipes } from '../db/schema'
 import { uuidv7 } from '@shared/uuid'
-import { isoUtc } from '@shared/dates'
-import type { ListDto, MealSlotDto, MealSlotKind, RecipeCreateInput, RecipeDto, RecipeUpdateInput } from '@shared/types'
+import type { ListDto, MealSlotDto, MealSlotKind, RecipeDto } from '@shared/types'
 import type { ListsService } from './listsService'
 import { invalid, notFound } from './errors'
 
@@ -163,58 +161,11 @@ export function createMealsService(db: AppDb, lists: ListsService) {
     return { added }
   }
 
-  function listRecipes(): RecipeDto[] {
-    return db
-      .select()
-      .from(recipes)
-      .where(isNull(recipes.deletedAt))
-      .orderBy(asc(recipes.title))
-      .all()
-      .map(recipeDto)
-  }
+  // Recipe CRUD moved to recipeService: all five recipes:* channels have one
+  // owner now (they were split across two services, with list/delete registered
+  // twice and Map.set silently picking a winner).
 
-  function createRecipe(input: RecipeCreateInput): RecipeDto {
-    const id = uuidv7()
-    db.insert(recipes)
-      .values({
-        id,
-        title: input.title.trim(),
-        ingredients: JSON.stringify(input.ingredients ?? []),
-        instructions: input.instructions ?? null,
-        tags: JSON.stringify(input.tags ?? []),
-        createdAt: isoUtc(DateTime.utc())
-      })
-      .run()
-    const [row] = db.select().from(recipes).where(eq(recipes.id, id)).all()
-    return recipeDto(row)
-  }
-
-  function updateRecipe(input: RecipeUpdateInput): RecipeDto {
-    const patch: Partial<typeof recipes.$inferInsert> = {}
-    if (input.title !== undefined) patch.title = input.title.trim()
-    if (input.ingredients !== undefined) patch.ingredients = JSON.stringify(input.ingredients)
-    if (input.instructions !== undefined) patch.instructions = input.instructions
-    if (input.tags !== undefined) patch.tags = JSON.stringify(input.tags)
-    const result = db
-      .update(recipes)
-      .set(patch)
-      .where(and(eq(recipes.id, input.id), isNull(recipes.deletedAt)))
-      .run()
-    if (result.changes === 0) throw notFound('Recipe')
-    const [row] = db.select().from(recipes).where(eq(recipes.id, input.id)).all()
-    return recipeDto(row)
-  }
-
-  function removeRecipe(id: string): void {
-    const result = db
-      .update(recipes)
-      .set({ deletedAt: isoUtc(DateTime.utc()) })
-      .where(and(eq(recipes.id, id), isNull(recipes.deletedAt)))
-      .run()
-    if (result.changes === 0) throw notFound('Recipe')
-  }
-
-  return { getRange, set, move, addIngredients, listRecipes, createRecipe, updateRecipe, removeRecipe }
+  return { getRange, set, move, addIngredients }
 }
 
 export type MealsService = ReturnType<typeof createMealsService>

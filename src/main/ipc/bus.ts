@@ -1,4 +1,12 @@
-export type BroadcastSink = (channel: string, payload: unknown) => void
+import type { MainPushEvents, PushChannel } from '@shared/ipc/events'
+
+/**
+ * A push sink receives typed events; the payload is unknown at the transport
+ * boundary (SSE serialization, Electron IPC), but broadcast() checks every
+ * call site against MainPushEvents, so an event nobody declared — or a payload
+ * that does not match its declaration — is a type error, not a silent drift.
+ */
+export type BroadcastSink = (channel: PushChannel, payload: unknown) => void
 
 const sinks = new Set<BroadcastSink>()
 
@@ -14,7 +22,7 @@ export function addBroadcastSink(sink: BroadcastSink): () => void {
 }
 
 /** Fan a push message out to every registered sink; one bad sink never blocks the rest. */
-export function broadcast(channel: string, payload: unknown): void {
+export function broadcast<K extends PushChannel>(channel: K, payload: MainPushEvents[K]): void {
   for (const sink of [...sinks]) {
     try {
       sink(channel, payload)
@@ -23,3 +31,11 @@ export function broadcast(channel: string, payload: unknown): void {
     }
   }
 }
+
+/**
+ * The type of broadcast itself, for dependency slots that receive it (kiosk,
+ * updater, sync scheduler). Typing the slot with the generic signature — not
+ * `(channel: string, payload: unknown)` — keeps every call site checked
+ * against MainPushEvents all the way through the deps object.
+ */
+export type BroadcastFn = typeof broadcast

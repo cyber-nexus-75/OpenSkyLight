@@ -1,3 +1,4 @@
+import type { BroadcastFn } from '../ipc/bus'
 import { app, dialog, net, powerMonitor, powerSaveBlocker, protocol } from 'electron'
 import { createReadStream, rmSync, statSync, writeFileSync, existsSync } from 'node:fs'
 import { extname } from 'node:path'
@@ -66,7 +67,7 @@ function streamFileWithRanges(full: string, rangeHeader: string | null): Respons
 
 export function createKiosk(deps: {
   settings: SettingsService
-  broadcast: (ch: string, p: unknown) => void
+  broadcast: BroadcastFn
   avatars: Pick<AvatarService, 'get'>
   /** WebDAV pull cache dir, preferred over the local folder when it has photos */
   webdavCacheDir: string | null

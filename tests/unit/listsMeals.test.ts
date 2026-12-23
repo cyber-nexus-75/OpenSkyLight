@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { openDatabase, type DbHandle } from '../../src/main/db/client'
 import { createListsService, type ListsService } from '../../src/main/services/listsService'
 import { createMealsService, type MealsService } from '../../src/main/services/mealsService'
+import { createRecipeService, type RecipeService } from '../../src/main/services/recipeService'
 
 describe('lists', () => {
   let handle: DbHandle
@@ -88,11 +89,13 @@ describe('meals upgrades (M6)', () => {
   let handle: DbHandle
   let lists: ListsService
   let meals: MealsService
+  let recipes: RecipeService
 
   beforeEach(() => {
     handle = openDatabase(':memory:')
     lists = createListsService(handle.db)
     meals = createMealsService(handle.db, lists)
+    recipes = createRecipeService(handle.db)
     for (const [id, name, color] of [
       ['kid1', 'Emma', '#46A758'],
       ['kid2', 'Liam', '#0091FF']
@@ -106,16 +109,16 @@ describe('meals upgrades (M6)', () => {
   })
 
   it('recipe CRUD round-trips ingredients and tags', () => {
-    const r = meals.createRecipe({ title: 'Tacos', ingredients: ['Tortillas', 'Cheese'], tags: ['dinner'] })
-    expect(meals.listRecipes()[0]).toMatchObject({ title: 'Tacos', ingredients: ['Tortillas', 'Cheese'], tags: ['dinner'] })
-    meals.updateRecipe({ id: r.id, ingredients: ['Tortillas', 'Cheese', 'Salsa'] })
-    expect(meals.listRecipes()[0].ingredients).toHaveLength(3)
-    meals.removeRecipe(r.id)
-    expect(meals.listRecipes()).toHaveLength(0)
+    const r = recipes.create({ title: 'Tacos', ingredients: ['Tortillas', 'Cheese'], tags: ['dinner'] })
+    expect(recipes.list()[0]).toMatchObject({ title: 'Tacos', ingredients: ['Tortillas', 'Cheese'], tags: ['dinner'] })
+    recipes.update({ id: r.id, ingredients: ['Tortillas', 'Cheese', 'Salsa'] })
+    expect(recipes.list()[0].ingredients).toHaveLength(3)
+    recipes.remove(r.id)
+    expect(recipes.list()).toHaveLength(0)
   })
 
   it('links a meal to a recipe and assigns people; text falls back to the recipe title', () => {
-    const r = meals.createRecipe({ title: 'Pancakes', ingredients: ['Flour', 'Eggs'] })
+    const r = recipes.create({ title: 'Pancakes', ingredients: ['Flour', 'Eggs'] })
     meals.set('2026-06-10', 'breakfast', { text: null, recipeId: r.id, personIds: ['kid1', 'kid2'] })
     const [m] = meals.getRange('2026-06-10', '2026-06-10')
     expect(m.text).toBe('Pancakes')
@@ -143,7 +146,7 @@ describe('meals upgrades (M6)', () => {
   })
 
   it('addIngredients appends deduped ingredients to the grocery list (creating one if needed)', () => {
-    const r = meals.createRecipe({ title: 'Soup', ingredients: ['Carrots', 'Celery', 'Carrots'] })
+    const r = recipes.create({ title: 'Soup', ingredients: ['Carrots', 'Celery', 'Carrots'] })
     meals.set('2026-06-10', 'dinner', { text: null, recipeId: r.id })
     const [m] = meals.getRange('2026-06-10', '2026-06-10')
     expect(meals.addIngredients(m.id).added).toBe(2)
