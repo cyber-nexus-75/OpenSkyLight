@@ -2,7 +2,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { ALLOWED_CHANNEL_PREFIXES } from '../../src/shared/ipc/contract'
-import { COMPANION_REFUSED } from '../../src/shared/ipc/companionChannels'
+import { companionChannelAllowed } from '../../src/shared/ipc/companionChannels'
 
 /**
  * The phone is a thin client over the same channels the kiosk renderer uses, so
@@ -43,7 +43,7 @@ describe('what the phone calls', () => {
   it('never calls a channel the companion refuses', () => {
     // these need a hand at the wall: a native dialog, a file, the AppImage itself
     const refused = [...channelsUsed(files)]
-      .filter(([channel]) => COMPANION_REFUSED.has(channel as never))
+      .filter(([channel]) => !companionChannelAllowed(channel as never))
       .map(([channel, file]) => `${channel} (${file})`)
     expect(refused).toEqual([])
   })

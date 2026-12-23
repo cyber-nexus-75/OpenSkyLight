@@ -1,9 +1,8 @@
 import { clipboard, dialog, shell } from 'electron'
 import { DateTime } from 'luxon'
-import type { ZodType } from 'zod'
 import { ZodError } from 'zod'
 import type { IpcChannel, IpcContract, IpcResult } from '@shared/ipc/contract'
-import * as s from '@shared/ipc/schemas'
+import { CHANNELS } from '@shared/ipc/channels'
 import { frysCsv, frysSearchUrl, frysTextList, type FrysLine } from '@shared/groceries/frys'
 import { AppError, notFound } from '../services/errors'
 import { secretsStoredAsPlainText } from '../secretStorage'
@@ -88,140 +87,7 @@ export interface Services {
   receipts: ReceiptService
 }
 
-/**
- * Channels behind the parental PIN gate. Enforced here in the main process —
- * the renderer's lock screen is UX, this is the security boundary.
- */
-const PARENT_GATED: Set<IpcChannel> = new Set([
-  'settings:set',
-  'auth:setPin',
-  'caldav:connect',
-  'caldav:disconnect',
-  'caldav:setCalendarSelected',
-  'caldav:setCalendarPerson',
-  'ics:add',
-  'calendars:create',
-  'calendars:addUsHolidays',
-  'calendars:update',
-  'calendars:delete',
-  'people:create',
-  'people:update',
-  'people:delete',
-  'people:setAvatar',
-  'people:removeAvatar',
-  'chores:create',
-  'chores:update',
-  'chores:delete',
-  'recipes:create',
-  'recipes:update',
-  'recipes:delete',
-  'rewards:create',
-  'rewards:update',
-  'rewards:delete',
-  'rewards:grant',
-  'reminders:create',
-  'reminders:update',
-  'reminders:delete',
-  'screensaver:pickFolder',
-  'screensaver:setCaption',
-  'camera:add',
-  'camera:remove',
-  'unifi:connect',
-  'unifi:disconnect',
-  'unifi:importCamera',
-  'webdav:connect',
-  'webdav:disconnect',
-  'immich:connect',
-  'immich:disconnect',
-  'ai:setConfig',
-  'ai:clearConfig',
-  'doorbell:setCamera',
-  'doorbell:rotateToken',
-  'backup:restoreFromFile',
-  'backup:restoreFromRemote',
-  'recipes:importUrl',
-  'recipes:delete',
-  'companion:issueToken',
-  'companion:pairCode',
-  'companion:unpairAll'
-])
-
-/** Channels that mutate data, mapped to the domain the renderer should refetch. */
-type MutationDomain =
-  | 'events'
-  | 'people'
-  | 'calendars'
-  | 'settings'
-  | 'lists'
-  | 'meals'
-  | 'chores'
-  | 'groceries'
-  | 'reminders'
-  | 'messages'
-const MUTATION_DOMAINS: Partial<Record<IpcChannel, MutationDomain>> = {
-  'settings:set': 'settings',
-  'people:create': 'people',
-  'people:update': 'people',
-  'people:delete': 'people',
-  'people:setAvatar': 'people',
-  'people:removeAvatar': 'people',
-  'calendars:create': 'calendars',
-  'calendars:update': 'calendars',
-  'calendars:delete': 'calendars',
-  'calendars:addUsHolidays': 'calendars',
-  'events:create': 'events',
-  'events:update': 'events',
-  'events:delete': 'events',
-  'events:ackReminder': 'events',
-  'caldav:setCalendarSelected': 'calendars',
-  'caldav:setCalendarPerson': 'calendars',
-  'ics:add': 'calendars',
-  'lists:create': 'lists',
-  'lists:update': 'lists',
-  'lists:delete': 'lists',
-  'listItems:add': 'lists',
-  'listItems:toggle': 'lists',
-  'listItems:delete': 'lists',
-  'listItems:clearChecked': 'lists',
-  'meals:set': 'meals',
-  'meals:move': 'meals',
-  'meals:addIngredients': 'lists',
-  'recipes:create': 'meals',
-  'recipes:update': 'meals',
-  'recipes:delete': 'meals',
-  'chores:create': 'chores',
-  'chores:update': 'chores',
-  'chores:delete': 'chores',
-  'chores:complete': 'chores',
-  'chores:uncomplete': 'chores',
-  'rewards:create': 'chores',
-  'rewards:update': 'chores',
-  'rewards:delete': 'chores',
-  'rewards:redeem': 'chores',
-  'rewards:grant': 'chores',
-  'reminders:create': 'reminders',
-  'reminders:update': 'reminders',
-  'reminders:delete': 'reminders',
-  'reminders:ack': 'reminders',
-  'messages:create': 'messages',
-  'messages:dismiss': 'messages',
-  'messages:delete': 'messages',
-  'pantry:add': 'groceries',
-  'pantry:update': 'groceries',
-  'pantry:adjust': 'groceries',
-  'pantry:remove': 'groceries',
-  'shopping:add': 'groceries',
-  'shopping:update': 'groceries',
-  'shopping:toggle': 'groceries',
-  'shopping:remove': 'groceries',
-  'shopping:clearChecked': 'groceries',
-  'shopping:addLowStock': 'groceries',
-  'groceries:scanReceipt': 'groceries',
-  'groceries:applyReceipt': 'groceries'
-}
-
 interface ChannelEntry {
-  schema: ZodType | null
   fn: (req: unknown) => unknown
 }
 export type ChannelTable = Map<IpcChannel, ChannelEntry>
@@ -241,12 +107,15 @@ export async function dispatch<K extends IpcChannel>(
 ): Promise<IpcResult<IpcContract[K]['res']>> {
   const entry = table.get(channel)
   if (!entry) return { ok: false, error: { code: 'NOT_FOUND', message: 'Unknown channel' } }
+  // The channel's metadata — gate, schema, mutation domain — is declared once in
+  // @shared/ipc/channels; the lists that used to be hand-maintained here derive
+  // from it, so a transport cannot drift from the contract.
+  const meta = CHANNELS[channel]
   try {
-    if (opts.gate === 'pin' && PARENT_GATED.has(channel)) services.auth.assertUnlocked()
-    const req = entry.schema ? entry.schema.parse(payload) : payload
+    if (opts.gate === 'pin' && meta.parentGated) services.auth.assertUnlocked()
+    const req = meta.schema ? meta.schema.parse(payload) : payload
     const data = (await entry.fn(req)) as IpcContract[K]['res']
-    const domain = MUTATION_DOMAINS[channel]
-    if (domain) broadcast('push:dataChanged', { domain })
+    if (meta.domain) broadcast('push:dataChanged', { domain: meta.domain })
     return { ok: true, data }
   } catch (err) {
     if (err instanceof AppError) {
@@ -260,73 +129,75 @@ export async function dispatch<K extends IpcChannel>(
   }
 }
 
-/** The single channel → {schema, handler} map consumed by ipcMain AND the companion HTTP API. */
+/** The single channel → handler map consumed by ipcMain AND the companion HTTP API. */
 export function buildChannelTable(services: Services, version: string): ChannelTable {
   const table: ChannelTable = new Map()
   function handle<K extends IpcChannel>(
     channel: K,
-    schema: ZodType | null,
     fn: (req: IpcContract[K]['req']) => IpcContract[K]['res'] | Promise<IpcContract[K]['res']>
   ): void {
-    table.set(channel, { schema, fn: fn as (req: unknown) => unknown })
+    // A duplicate registration used to overwrite silently (recipes:list was
+    // registered twice and the winner depended on file order). Now it throws.
+    if (table.has(channel)) throw new Error(`duplicate registration for channel '${channel}'`)
+    table.set(channel, { fn: fn as (req: unknown) => unknown })
   }
 
-  handle('app:getInfo', null, () => ({
+  handle('app:getInfo', () => ({
     version,
     platform: process.platform,
     zone: DateTime.local().zoneName ?? 'UTC',
     plaintextSecrets: secretsStoredAsPlainText()
   }))
-  handle('app:installUpdate', null, () => services.updater.installNow())
-  handle('app:checkForUpdates', null, () => services.updater.checkNow())
-  handle('app:copyText', s.copyTextSchema, (req) => {
+  handle('app:installUpdate', () => services.updater.installNow())
+  handle('app:checkForUpdates', () => services.updater.checkNow())
+  handle('app:copyText', (req) => {
     clipboard.writeText(req.text)
   })
-  handle('app:readClipboard', null, () => ({ text: clipboard.readText() }))
+  handle('app:readClipboard', () => ({ text: clipboard.readText() }))
 
-  handle('settings:getAll', null, () => {
+  handle('settings:getAll', () => {
     const all = services.settings.getAll()
     // on Linux the XDG autostart file is the source of truth for this toggle
     return { ...all, launchOnStartup: services.kiosk.getLaunchOnStartup(all.launchOnStartup) }
   })
-  handle('settings:set', s.settingsPatchSchema, (req) => {
+  handle('settings:set', (req) => {
     const result = services.settings.set(req.patch)
     if (req.patch.launchOnStartup !== undefined) services.kiosk.setLaunchOnStartup(req.patch.launchOnStartup)
     if (req.patch.companion !== undefined) services.companion.applySettings()
     return result
   })
 
-  handle('people:list', null, () => services.people.list())
-  handle('people:create', s.personCreateSchema, (req) => services.people.create(req))
-  handle('people:update', s.personUpdateSchema, (req) => services.people.update(req))
-  handle('people:delete', s.idSchema, (req) => {
+  handle('people:list', () => services.people.list())
+  handle('people:create', (req) => services.people.create(req))
+  handle('people:update', (req) => services.people.update(req))
+  handle('people:delete', (req) => {
     services.people.remove(req.id)
     services.avatars.remove(req.id) // no orphaned avatar files behind a tombstone
   })
-  handle('people:setAvatar', s.avatarSetSchema, (req) => {
+  handle('people:setAvatar', (req) => {
     if (!services.people.exists(req.personId)) throw notFound('Person')
     const bytes = decodeBase64Image(req.data)
     services.avatars.set(req.personId, bytes)
     return services.people.markAvatar(req.personId, true)
   })
-  handle('people:removeAvatar', s.idSchema, (req) => {
+  handle('people:removeAvatar', (req) => {
     if (!services.people.exists(req.id)) throw notFound('Person')
     services.avatars.remove(req.id)
     return services.people.markAvatar(req.id, false)
   })
 
-  handle('calendars:list', null, () => services.calendars.list())
-  handle('calendars:create', s.calendarCreateSchema, (req) => services.calendars.create(req))
-  handle('calendars:update', s.calendarUpdateSchema, (req) => services.calendars.update(req))
-  handle('calendars:delete', s.idSchema, (req) => services.calendars.remove(req.id))
+  handle('calendars:list', () => services.calendars.list())
+  handle('calendars:create', (req) => services.calendars.create(req))
+  handle('calendars:update', (req) => services.calendars.update(req))
+  handle('calendars:delete', (req) => services.calendars.remove(req.id))
 
-  handle('events:getOccurrences', s.occurrenceQuerySchema, (req) => services.events.getOccurrences(req))
-  handle('events:get', s.idSchema, (req) => services.events.getEvent(req.id))
-  handle('events:create', s.eventCreateSchema, (req) => services.events.create(req))
-  handle('events:update', s.eventUpdateSchema, (req) => services.events.update(req))
-  handle('events:delete', s.eventDeleteSchema, (req) => services.events.remove(req))
+  handle('events:getOccurrences', (req) => services.events.getOccurrences(req))
+  handle('events:get', (req) => services.events.getEvent(req.id))
+  handle('events:create', (req) => services.events.create(req))
+  handle('events:update', (req) => services.events.update(req))
+  handle('events:delete', (req) => services.events.remove(req))
 
-  handle('ics:add', s.icsAddSchema, (req) => {
+  handle('ics:add', (req) => {
     const row = services.icsSync.addFeed(req)
     services.syncManager.syncNow()
     return {
@@ -340,115 +211,110 @@ export function buildChannelTable(services: Services, version: string): ChannelT
     }
   })
 
-  handle('caldav:getStatus', null, () => ({ accounts: services.caldavAuth.listAccounts() }))
-  handle('caldav:connect', s.caldavConnectSchema, async (req) => {
+  handle('caldav:getStatus', () => ({ accounts: services.caldavAuth.listAccounts() }))
+  handle('caldav:connect', async (req) => {
     const result = await services.caldavAuth.connect(req)
     services.syncManager.syncNow()
     return result
   })
-  handle('caldav:disconnect', s.accountIdSchema, (req) => services.caldavAuth.disconnect(req.accountId))
-  handle('caldav:listRemoteCalendars', s.accountIdSchema, (req) =>
+  handle('caldav:disconnect', (req) => services.caldavAuth.disconnect(req.accountId))
+  handle('caldav:listRemoteCalendars', (req) =>
     services.caldavSync.listRemoteCalendars(req.accountId)
   )
-  handle('caldav:setCalendarSelected', s.caldavCalendarSelectSchema, (req) => {
+  handle('caldav:setCalendarSelected', (req) => {
     services.caldavSync.setCalendarSelected(req)
     if (req.selected) services.syncManager.syncNow()
   })
-  handle('caldav:setCalendarPerson', s.caldavCalendarPersonSchema, (req) =>
+  handle('caldav:setCalendarPerson', (req) =>
     services.calendars.setCalendarPerson(req.calendarId, req.personId)
   )
-  handle('sync:now', null, () => services.syncManager.syncNow())
-  handle('sync:getStatus', null, () => services.syncManager.getStatus())
+  handle('sync:now', () => services.syncManager.syncNow())
+  handle('sync:getStatus', () => services.syncManager.getStatus())
 
-  handle('chores:list', null, () => services.chores.list())
-  handle('chores:create', s.choreCreateSchema, (req) => services.chores.create(req))
-  handle('chores:update', s.choreUpdateSchema, (req) => services.chores.update(req))
-  handle('chores:delete', s.idSchema, (req) => services.chores.remove(req.id))
-  handle('chores:getDay', s.choreDaySchema, (req) => services.chores.getDay(req.date))
-  handle('chores:streaks', s.choreDaySchema, (req) => services.chores.streaks(req.date))
-  handle('chores:getTasks', s.choreDaySchema, (req) => services.chores.getTasks(req.date))
-  handle('chores:complete', s.choreCheckSchema, (req) => services.chores.complete(req.choreId, req.date, req.personId))
-  handle('chores:uncomplete', s.choreCheckSchema, (req) => services.chores.uncomplete(req.choreId, req.date, req.personId))
+  handle('chores:list', () => services.chores.list())
+  handle('chores:create', (req) => services.chores.create(req))
+  handle('chores:update', (req) => services.chores.update(req))
+  handle('chores:delete', (req) => services.chores.remove(req.id))
+  handle('chores:getDay', (req) => services.chores.getDay(req.date))
+  handle('chores:streaks', (req) => services.chores.streaks(req.date))
+  handle('chores:getTasks', (req) => services.chores.getTasks(req.date))
+  handle('chores:complete', (req) => services.chores.complete(req.choreId, req.date, req.personId))
+  handle('chores:uncomplete', (req) => services.chores.uncomplete(req.choreId, req.date, req.personId))
 
-  handle('stars:balances', null, () => services.chores.balances())
+  handle('stars:balances', () => services.chores.balances())
 
-  handle('rewards:list', s.rewardListSchema, (req) => services.rewards.list(req.includeInactive))
-  handle('rewards:create', s.rewardCreateSchema, (req) => services.rewards.create(req))
-  handle('rewards:update', s.rewardUpdateSchema, (req) => services.rewards.update(req))
-  handle('rewards:delete', s.idSchema, (req) => services.rewards.remove(req.id))
-  handle('rewards:redeem', s.redeemSchema, (req) => services.rewards.redeem(req.rewardId, req.personId))
-  handle('rewards:redemptions', null, () => services.rewards.pendingRedemptions())
-  handle('rewards:grant', s.grantSchema, (req) => services.rewards.grant(req.redemptionId))
-  handle('rewards:history', s.rewardHistorySchema, (req) => services.rewards.history(req.limit))
+  handle('rewards:list', (req) => services.rewards.list(req.includeInactive))
+  handle('rewards:create', (req) => services.rewards.create(req))
+  handle('rewards:update', (req) => services.rewards.update(req))
+  handle('rewards:delete', (req) => services.rewards.remove(req.id))
+  handle('rewards:redeem', (req) => services.rewards.redeem(req.rewardId, req.personId))
+  handle('rewards:redemptions', () => services.rewards.pendingRedemptions())
+  handle('rewards:grant', (req) => services.rewards.grant(req.redemptionId))
+  handle('rewards:history', (req) => services.rewards.history(req.limit))
 
-  handle('events:dueReminders', null, () => services.eventReminders.due())
-  handle('events:countdowns', null, () => services.countdowns.list())
-  handle('calendars:addUsHolidays', null, () => services.holidays.subscribe())
-  handle('events:ackReminder', s.eventReminderAckSchema, (req) => services.eventReminders.ack(req))
+  handle('events:dueReminders', () => services.eventReminders.due())
+  handle('events:countdowns', () => services.countdowns.list())
+  handle('calendars:addUsHolidays', () => services.holidays.subscribe())
+  handle('events:ackReminder', (req) => services.eventReminders.ack(req))
 
-  handle('messages:list', null, () => services.messages.list())
-  handle('messages:create', s.messageCreateSchema, (req) => services.messages.create(req))
-  handle('messages:due', null, () => services.messages.due())
-  handle('messages:dismiss', s.idSchema, (req) => services.messages.dismiss(req.id))
-  handle('messages:delete', s.idSchema, (req) => services.messages.remove(req.id))
+  handle('messages:list', () => services.messages.list())
+  handle('messages:create', (req) => services.messages.create(req))
+  handle('messages:due', () => services.messages.due())
+  handle('messages:dismiss', (req) => services.messages.dismiss(req.id))
+  handle('messages:delete', (req) => services.messages.remove(req.id))
 
-  handle('reminders:list', null, () => services.reminders.list())
-  handle('reminders:create', s.reminderCreateSchema, (req) => services.reminders.create(req))
-  handle('reminders:update', s.reminderUpdateSchema, (req) => services.reminders.update(req))
-  handle('reminders:delete', s.idSchema, (req) => services.reminders.remove(req.id))
-  handle('reminders:due', s.reminderDueSchema, (req) => services.reminders.due(req.lookbackMinutes))
-  handle('reminders:upcoming', s.reminderUpcomingSchema, (req) => services.reminders.upcoming(req.days))
-  handle('reminders:ack', s.reminderAckSchema, (req) => services.reminders.ack(req))
+  handle('reminders:list', () => services.reminders.list())
+  handle('reminders:create', (req) => services.reminders.create(req))
+  handle('reminders:update', (req) => services.reminders.update(req))
+  handle('reminders:delete', (req) => services.reminders.remove(req.id))
+  handle('reminders:due', (req) => services.reminders.due(req.lookbackMinutes))
+  handle('reminders:upcoming', (req) => services.reminders.upcoming(req.days))
+  handle('reminders:ack', (req) => services.reminders.ack(req))
 
-  handle('assistant:ask', s.assistantAskSchema, (req) => services.assistant.ask(req))
+  handle('assistant:ask', (req) => services.assistant.ask(req))
 
-  handle('lists:getAll', null, () => services.lists.getAll())
-  handle('lists:create', s.listCreateSchema, (req) => services.lists.create(req))
-  handle('lists:update', s.listUpdateSchema, (req) => services.lists.update(req))
-  handle('lists:delete', s.idSchema, (req) => services.lists.remove(req.id))
-  handle('listItems:add', s.listItemAddSchema, (req) => services.lists.addItem(req.listId, req.text))
-  handle('listItems:toggle', s.idSchema, (req) => services.lists.toggleItem(req.id))
-  handle('listItems:delete', s.idSchema, (req) => services.lists.removeItem(req.id))
-  handle('listItems:clearChecked', s.listIdSchema, (req) => services.lists.clearChecked(req.listId))
+  handle('lists:getAll', () => services.lists.getAll())
+  handle('lists:create', (req) => services.lists.create(req))
+  handle('lists:update', (req) => services.lists.update(req))
+  handle('lists:delete', (req) => services.lists.remove(req.id))
+  handle('listItems:add', (req) => services.lists.addItem(req.listId, req.text))
+  handle('listItems:toggle', (req) => services.lists.toggleItem(req.id))
+  handle('listItems:delete', (req) => services.lists.removeItem(req.id))
+  handle('listItems:clearChecked', (req) => services.lists.clearChecked(req.listId))
 
-  handle('meals:getRange', s.mealsRangeSchema, (req) => services.meals.getRange(req.start, req.end))
-  handle('meals:set', s.mealSetSchema, (req) => services.meals.set(req.date, req.slot, req))
-  handle('meals:move', s.mealMoveSchema, (req) => services.meals.move(req.id, req.date, req.slot))
-  handle('meals:addIngredients', s.mealAddIngredientsSchema, (req) => services.meals.addIngredients(req.mealSlotId, req.listId))
+  handle('meals:getRange', (req) => services.meals.getRange(req.start, req.end))
+  handle('meals:set', (req) => services.meals.set(req.date, req.slot, req))
+  handle('meals:move', (req) => services.meals.move(req.id, req.date, req.slot))
+  handle('meals:addIngredients', (req) => services.meals.addIngredients(req.mealSlotId, req.listId))
 
-  handle('recipes:list', null, () => services.meals.listRecipes())
-  handle('recipes:create', s.recipeCreateSchema, (req) => services.meals.createRecipe(req))
-  handle('recipes:update', s.recipeUpdateSchema, (req) => services.meals.updateRecipe(req))
-  handle('recipes:delete', s.idSchema, (req) => services.meals.removeRecipe(req.id))
-
-  handle('groceries:getState', null, () => services.groceries.getState())
-  handle('pantry:add', s.pantryAddSchema, (req) =>
+  handle('groceries:getState', () => services.groceries.getState())
+  handle('pantry:add', (req) =>
     services.groceries.pantryAdd({ ...req, source: 'manual' })
   )
-  handle('pantry:update', s.pantryUpdateSchema, (req) => services.groceries.pantryUpdate(req))
-  handle('pantry:adjust', s.pantryAdjustSchema, (req) => services.groceries.pantryAdjust(req.id, req.delta))
-  handle('pantry:remove', s.idSchema, (req) => services.groceries.pantryRemove(req.id))
-  handle('shopping:add', s.shoppingAddSchema, (req) => services.groceries.shoppingAdd(req))
-  handle('shopping:update', s.shoppingUpdateSchema, (req) => services.groceries.shoppingUpdate(req))
-  handle('shopping:toggle', s.idSchema, (req) => services.groceries.shoppingToggle(req.id))
-  handle('shopping:remove', s.idSchema, (req) => services.groceries.shoppingRemove(req.id))
-  handle('shopping:clearChecked', null, () => services.groceries.shoppingClearChecked())
-  handle('shopping:addLowStock', null, () => services.groceries.shoppingAddLowStock())
-  handle('groceries:scanReceipt', s.scanReceiptSchema, async (req) => {
+  handle('pantry:update', (req) => services.groceries.pantryUpdate(req))
+  handle('pantry:adjust', (req) => services.groceries.pantryAdjust(req.id, req.delta))
+  handle('pantry:remove', (req) => services.groceries.pantryRemove(req.id))
+  handle('shopping:add', (req) => services.groceries.shoppingAdd(req))
+  handle('shopping:update', (req) => services.groceries.shoppingUpdate(req))
+  handle('shopping:toggle', (req) => services.groceries.shoppingToggle(req.id))
+  handle('shopping:remove', (req) => services.groceries.shoppingRemove(req.id))
+  handle('shopping:clearChecked', () => services.groceries.shoppingClearChecked())
+  handle('shopping:addLowStock', () => services.groceries.shoppingAddLowStock())
+  handle('groceries:scanReceipt', async (req) => {
     const bytes = decodeReceiptImage(req.data)
     return services.receipts.scan(bytes)
   })
-  handle('groceries:applyReceipt', s.applyReceiptSchema, (req) => services.groceries.applyReceipt(req.scanId, req.items))
-  handle('groceries:listReceipts', null, () => services.groceries.listReceipts())
-  handle('groceries:receiptDetail', s.scanIdSchema, (req) => services.receipts.getScanDetail(req.scanId))
-  handle('groceries:receiptImage', s.scanIdSchema, (req) => ({ dataUrl: services.receipts.getImageDataUrl(req.scanId) }))
-  handle('groceries:openFrys', s.openFrysSchema, (req) => {
+  handle('groceries:applyReceipt', (req) => services.groceries.applyReceipt(req.scanId, req.items))
+  handle('groceries:listReceipts', () => services.groceries.listReceipts())
+  handle('groceries:receiptDetail', (req) => services.receipts.getScanDetail(req.scanId))
+  handle('groceries:receiptImage', (req) => ({ dataUrl: services.receipts.getImageDataUrl(req.scanId) }))
+  handle('groceries:openFrys', (req) => {
     const base = services.settings.getAll().groceries.storeBaseUrl
     const url = req.query ? frysSearchUrl(base, req.query) : frysSearchUrl(base, '')
     void shell.openExternal(url)
     return { url }
   })
-  handle('groceries:copyList', s.copyListSchema, (req) => {
+  handle('groceries:copyList', (req) => {
     const base = services.settings.getAll().groceries.storeBaseUrl
     const lines: FrysLine[] = services.groceries
       .getState()
@@ -459,41 +325,43 @@ export function buildChannelTable(services: Services, version: string): ChannelT
     return { text }
   })
 
-  handle('rss:getFeed', s.rssFeedSchema, (req) => services.rss.getFeed(req.feedId))
+  handle('rss:getFeed', (req) => services.rss.getFeed(req.feedId))
 
-  handle('birdnet:getDetections', s.birdnetUrlSchema, (req) => services.birdnet.getDetections(req.url))
+  handle('birdnet:getDetections', (req) => services.birdnet.getDetections(req.url))
 
-  handle('camera:list', null, () => services.camera.list())
-  handle('camera:status', null, () => services.camera.status())
-  handle('camera:add', s.cameraAddSchema, (req) => services.camera.add(req.name, req.url))
-  handle('camera:remove', s.cameraIdSchema, (req) => services.camera.remove(req.cameraId))
-  handle('camera:start', s.cameraIdSchema, (req) => services.camera.start(req.cameraId))
-  handle('camera:stop', s.cameraSessionSchema, (req) => services.camera.stop(req.sessionId))
-  handle('unifi:getStatus', null, () => services.unifi.getStatus())
-  handle('unifi:connect', s.unifiConnectSchema, (req) => services.unifi.connect(req))
-  handle('unifi:disconnect', null, () => services.unifi.disconnect())
-  handle('unifi:listCameras', null, () => services.unifi.listCameras())
-  handle('unifi:importCamera', s.unifiImportSchema, (req) => services.unifi.importCamera(req.unifiCameraId))
-  handle('unifi:recentMotion', s.unifiRecentMotionSchema, (req) => services.unifi.recentMotion(req))
-  handle('webdav:getStatus', null, () => services.webdav.getStatus())
-  handle('webdav:connect', s.webdavConnectSchema, async (req) => {
+  handle('camera:list', () => services.camera.list())
+  handle('camera:status', () => services.camera.status())
+  handle('camera:add', (req) => services.camera.add(req.name, req.url))
+  handle('camera:remove', (req) => services.camera.remove(req.cameraId))
+  handle('camera:start', (req) => services.camera.start(req.cameraId))
+  handle('camera:stop', (req) => services.camera.stop(req.sessionId))
+  handle('unifi:getStatus', () => services.unifi.getStatus())
+  handle('unifi:connect', (req) => services.unifi.connect(req))
+  handle('unifi:disconnect', () => services.unifi.disconnect())
+  handle('unifi:listCameras', () => services.unifi.listCameras())
+  handle('unifi:importCamera', (req) => services.unifi.importCamera(req.unifiCameraId))
+  handle('unifi:recentMotion', (req) => services.unifi.recentMotion(req))
+  handle('webdav:getStatus', () => services.webdav.getStatus())
+  handle('webdav:connect', async (req) => {
     await services.webdav.connect(req)
     services.syncManager.syncNow()
   })
-  handle('webdav:disconnect', null, () => services.webdav.disconnect())
-  handle('webdav:syncNow', null, async () => ({ changed: await services.webdav.pull() }))
-  handle('immich:getStatus', null, () => services.immich.getStatus())
-  handle('immich:connect', s.immichConnectSchema, async (req) => {
+  handle('webdav:disconnect', () => services.webdav.disconnect())
+  handle('webdav:syncNow', async () => ({ changed: await services.webdav.pull() }))
+  handle('immich:getStatus', () => services.immich.getStatus())
+  handle('immich:connect', async (req) => {
     await services.immich.connect(req)
     services.syncManager.syncNow()
   })
-  handle('immich:disconnect', null, () => services.immich.disconnect())
-  handle('immich:syncNow', null, async () => ({ changed: await services.immich.pull() }))
-  handle('ai:getStatus', null, () => services.ai.getStatus())
-  handle('recipes:list', null, () => services.recipeLibrary.list())
-  handle('recipes:importUrl', s.recipeImportSchema, (req) => services.recipeLibrary.importUrl(req.url))
-  handle('recipes:delete', s.idSchema, (req) => services.recipeLibrary.remove(req.id))
-  handle('aiScan:getPending', null, () => {
+  handle('immich:disconnect', () => services.immich.disconnect())
+  handle('immich:syncNow', async () => ({ changed: await services.immich.pull() }))
+  handle('ai:getStatus', () => services.ai.getStatus())
+  handle('recipes:list', () => services.recipeLibrary.list())
+  handle('recipes:create', (req) => services.recipeLibrary.create(req))
+  handle('recipes:update', (req) => services.recipeLibrary.update(req))
+  handle('recipes:importUrl', (req) => services.recipeLibrary.importUrl(req.url))
+  handle('recipes:delete', (req) => services.recipeLibrary.remove(req.id))
+  handle('aiScan:getPending', () => {
     const raw = services.settings.getRaw('aiScan.pending')
     try {
       return (raw ? JSON.parse(raw) : []) as { drafts: AiEventDraft[]; source: string }[]
@@ -501,8 +369,8 @@ export function buildChannelTable(services: Services, version: string): ChannelT
       return []
     }
   })
-  handle('aiScan:clear', null, () => services.settings.setRaw('aiScan.pending', '[]'))
-  handle('aiScan:removeDraft', s.aiScanRemoveSchema, (req) => {
+  handle('aiScan:clear', () => services.settings.setRaw('aiScan.pending', '[]'))
+  handle('aiScan:removeDraft', (req) => {
     const raw = services.settings.getRaw('aiScan.pending')
     try {
       const pending = (raw ? JSON.parse(raw) : []) as { drafts: unknown[]; source: string }[]
@@ -516,12 +384,12 @@ export function buildChannelTable(services: Services, version: string): ChannelT
       services.settings.setRaw('aiScan.pending', '[]')
     }
   })
-  handle('ai:setConfig', s.aiConfigSchema, (req) => services.ai.setConfig(req))
-  handle('ai:clearConfig', null, () => services.ai.clearConfig())
-  handle('ai:importEvents', s.aiImportSchema, async (req) => ({
+  handle('ai:setConfig', (req) => services.ai.setConfig(req))
+  handle('ai:clearConfig', () => services.ai.clearConfig())
+  handle('ai:importEvents', async (req) => ({
     drafts: await services.ai.importEvents(req)
   }))
-  handle('backup:exportToFile', null, async () => {
+  handle('backup:exportToFile', async () => {
     const file = services.backup.exportBackup()
     const path = `openskylight-backup-${DateTime.now().toFormat('yyyyMMdd-HHmm')}.json`
     const result = await dialog.showSaveDialog({
@@ -533,7 +401,7 @@ export function buildChannelTable(services: Services, version: string): ChannelT
     writeFileSync(result.filePath, JSON.stringify(file, null, 2))
     return { path: result.filePath }
   })
-  handle('backup:restoreFromFile', null, async () => {
+  handle('backup:restoreFromFile', async () => {
     const result = await dialog.showOpenDialog({
       title: 'Choose a backup to restore',
       filters: [{ name: 'OpenSkyLight backup', extensions: ['json'] }],
@@ -549,17 +417,17 @@ export function buildChannelTable(services: Services, version: string): ChannelT
     broadcast('push:dataChanged', { domain: 'settings' })
     return counts
   })
-  handle('backup:uploadNow', null, async () => {
+  handle('backup:uploadNow', async () => {
     const file = services.backup.exportBackup()
     const fileName = `openskylight-backup-${DateTime.now().toFormat('yyyyMMdd-HHmm')}.json`
     await services.webdav.uploadFile(fileName, Buffer.from(JSON.stringify(file)))
     return { fileName }
   })
-  handle('backup:listRemote', null, async () => {
+  handle('backup:listRemote', async () => {
     const files = await services.webdav.listBackups()
     return files.sort((a, b) => b.name.localeCompare(a.name)).slice(0, 30)
   })
-  handle('backup:restoreFromRemote', s.backupRestoreSchema, async (req) => {
+  handle('backup:restoreFromRemote', async (req) => {
     const bytes = await services.webdav.downloadBackup(req.name)
     const raw = JSON.parse(bytes.toString('utf8'))
     const counts = services.backup.restoreBackup(raw)
@@ -570,8 +438,8 @@ export function buildChannelTable(services: Services, version: string): ChannelT
     broadcast('push:dataChanged', { domain: 'settings' })
     return counts
   })
-  handle('backup:getStatus', null, () => services.backup.autoStatus())
-  handle('wallnote:get', null, () => {
+  handle('backup:getStatus', () => services.backup.autoStatus())
+  handle('wallnote:get', () => {
     const raw = services.settings.getRaw('wallnote.v1')
     if (!raw) return { text: '', updatedAt: null }
     try {
@@ -580,14 +448,14 @@ export function buildChannelTable(services: Services, version: string): ChannelT
       return { text: '', updatedAt: null }
     }
   })
-  handle('wallnote:set', s.wallnoteSetSchema, (req) => {
+  handle('wallnote:set', (req) => {
     const updatedAt = new Date().toISOString()
     services.settings.setRaw('wallnote.v1', JSON.stringify({ text: req.text, updatedAt }))
     broadcast('push:wallnoteChanged', { text: req.text, updatedAt })
     return { text: req.text, updatedAt }
   })
-  handle('doorbell:getStatus', null, () => services.doorbell.getStatus())
-  handle('doorbell:setCamera', s.doorbellCameraSchema, (req) => {
+  handle('doorbell:getStatus', () => services.doorbell.getStatus())
+  handle('doorbell:setCamera', (req) => {
     // if the chosen camera came from UniFi Protect, remember its native id for snapshots
     let unifiId: string | null | undefined = undefined
     if (req.cameraId) {
@@ -603,31 +471,31 @@ export function buildChannelTable(services: Services, version: string): ChannelT
     }
     return services.doorbell.setCamera(req.cameraId, unifiId)
   })
-  handle('doorbell:rotateToken', null, () => services.doorbell.rotateToken())
+  handle('doorbell:rotateToken', () => services.doorbell.rotateToken())
 
-  handle('weather:get', null, () => services.weather.get())
-  handle('weather:searchCity', s.citySearchSchema, (req) => services.weather.searchCity(req.query))
+  handle('weather:get', () => services.weather.get())
+  handle('weather:searchCity', (req) => services.weather.searchCity(req.query))
 
-  handle('screensaver:pickFolder', null, () => services.kiosk.pickFolder())
-  handle('screensaver:listMedia', null, () => services.kiosk.listMedia())
-  handle('screensaver:listAlbums', null, () => services.kiosk.listAlbums())
-  handle('screensaver:setCaption', s.screensaverCaptionSchema, (req) => services.kiosk.setCaption(req))
-  handle('kiosk:previewScreensaver', null, () => services.kiosk.previewScreensaver())
-  handle('kiosk:reportIdle', s.idleReportSchema, (req) => services.kiosk.reportIdle(req.seconds))
-  handle('kiosk:activity', null, () => services.kiosk.reportActivity())
+  handle('screensaver:pickFolder', () => services.kiosk.pickFolder())
+  handle('screensaver:listMedia', () => services.kiosk.listMedia())
+  handle('screensaver:listAlbums', () => services.kiosk.listAlbums())
+  handle('screensaver:setCaption', (req) => services.kiosk.setCaption(req))
+  handle('kiosk:previewScreensaver', () => services.kiosk.previewScreensaver())
+  handle('kiosk:reportIdle', (req) => services.kiosk.reportIdle(req.seconds))
+  handle('kiosk:activity', () => services.kiosk.reportActivity())
 
-  handle('companion:getStatus', null, () => services.companion.getStatus())
-  handle('companion:issueToken', null, () => services.companion.issueToken())
-  handle('companion:pairCode', null, () => services.companion.issuePairCode())
-  handle('companion:unpairAll', null, () => services.companion.unpairAll())
+  handle('companion:getStatus', () => services.companion.getStatus())
+  handle('companion:issueToken', () => services.companion.issueToken())
+  handle('companion:pairCode', () => services.companion.issuePairCode())
+  handle('companion:unpairAll', () => services.companion.unpairAll())
 
-  handle('auth:getStatus', null, () => ({
+  handle('auth:getStatus', () => ({
     pinSet: services.auth.pinSet(),
     unlocked: services.auth.isUnlocked()
   }))
-  handle('auth:verifyPin', s.pinVerifySchema, (req) => ({ valid: services.auth.verifyPin(req.pin) }))
-  handle('auth:setPin', s.pinSetSchema, (req) => services.auth.setPin(req.pin))
-  handle('auth:lock', null, () => services.auth.lock())
+  handle('auth:verifyPin', (req) => ({ valid: services.auth.verifyPin(req.pin) }))
+  handle('auth:setPin', (req) => services.auth.setPin(req.pin))
+  handle('auth:lock', () => services.auth.lock())
 
   return table
 }

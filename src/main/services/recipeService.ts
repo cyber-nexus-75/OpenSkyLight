@@ -4,7 +4,7 @@ import type { AppDb } from '../db/client'
 import { recipes } from '../db/schema'
 import { uuidv7 } from '@shared/uuid'
 import { isoUtc } from '@shared/dates'
-import type { RecipeDto } from '@shared/types'
+import type { RecipeCreateInput, RecipeDto, RecipeUpdateInput } from '@shared/types'
 import { AppError, invalid, notFound } from './errors'
 
 /**
@@ -152,7 +152,46 @@ export function createRecipeService(db: AppDb) {
     if (result.changes === 0) throw notFound('Recipe')
   }
 
-  return { list, importUrl, remove }
+  /**
+   * Create and update moved here from mealsService, so all five recipes:*
+   * channels have one owner (they were split across two services and two
+   * registrations each for list/delete, with Map.set silently picking a
+   * winner). Logic unchanged; the DTO mapper is this module's toDto, which
+   * behaves identically to the one mealsService used.
+   */
+  function create(input: RecipeCreateInput): RecipeDto {
+    const id = uuidv7()
+    db.insert(recipes)
+      .values({
+        id,
+        title: input.title.trim(),
+        ingredients: JSON.stringify(input.ingredients ?? []),
+        instructions: input.instructions ?? null,
+        tags: JSON.stringify(input.tags ?? []),
+        createdAt: isoUtc(DateTime.utc())
+      })
+      .run()
+    const [row] = db.select().from(recipes).where(eq(recipes.id, id)).all()
+    return toDto(row)
+  }
+
+  function update(input: RecipeUpdateInput): RecipeDto {
+    const patch: Partial<typeof recipes.$inferInsert> = {}
+    if (input.title !== undefined) patch.title = input.title.trim()
+    if (input.ingredients !== undefined) patch.ingredients = JSON.stringify(input.ingredients)
+    if (input.instructions !== undefined) patch.instructions = input.instructions
+    if (input.tags !== undefined) patch.tags = JSON.stringify(input.tags)
+    const result = db
+      .update(recipes)
+      .set(patch)
+      .where(and(eq(recipes.id, input.id), isNull(recipes.deletedAt)))
+      .run()
+    if (result.changes === 0) throw notFound('Recipe')
+    const [row] = db.select().from(recipes).where(eq(recipes.id, input.id)).all()
+    return toDto(row)
+  }
+
+  return { list, importUrl, remove, create, update }
 }
 
 export type RecipeService = ReturnType<typeof createRecipeService>

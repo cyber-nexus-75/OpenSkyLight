@@ -1,3 +1,4 @@
+import type { BroadcastFn } from '../ipc/bus'
 import { and, eq, isNull } from 'drizzle-orm'
 import type { AppDb } from '../db/client'
 import { calendars } from '../db/schema'
@@ -28,7 +29,7 @@ export function createSyncManager(deps: {
   outbox: OutboxWorker
   ics: IcsSync
   settings?: Pick<SettingsService, 'getAll'>
-  broadcast: (channel: string, payload: unknown) => void
+  broadcast: BroadcastFn
 }) {
   const { db, caldav, outbox, ics, broadcast } = deps
   let running = false
