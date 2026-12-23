@@ -1,0 +1,41 @@
+# OpenSkyLight
+
+The vocabulary of the family calendar wall: what the display is, what the phone
+is, and what travels between them.
+
+## Language
+
+**Wall**:
+The display the app runs on — the renderer surface in the kiosk session, the
+thing a family glances at. The main process owns the machine; the wall renders
+what it is given.
+_Avoid_: Display, screen, kiosk UI (the kiosk session is the display manager's
+word for the session, not the app)
+
+**Companion**:
+The paired phone's web app, served by the main process over the LAN. A thin
+client over the same **Channels** the wall uses; pairing is minted at the wall
+behind the PIN, so a phone holding a token is already the credential.
+_Avoid_: Phone app, remote, mobile client
+
+**Channel**:
+One operation in the IPC contract between a surface (wall or companion) and the
+main process — `chores:complete`, `settings:set`. Each channel declares its
+metadata once (its request schema, whether it needs the parent credential, the
+domain a mutation broadcasts, whether the companion may call it); the gate
+list, the domain map and the companion policy derive from those declarations.
+_Avoid_: Endpoint, route, RPC method, message
+
+**Push event**:
+A notification from the main process to a surface that something changed —
+`push:dataChanged` with its domain, `push:doorbellRing`, `push:syncStatus`.
+Typed by `MainPushEvents`; a surface subscribes through the bridge and refetches
+the domain it names.
+_Avoid_: Notification, broadcast (the bus verb), websocket message
+
+**Domain**:
+The refetch vocabulary a **Push event** carries: `events`, `people`,
+`calendars`, `settings`, `lists`, `meals`, `recipes`, `chores`, `groceries`,
+`reminders`, `messages`. One union, shared by main (which broadcasts it) and the
+surfaces (which invalidate their queries against it).
+_Avoid_: Category, topic, slice
