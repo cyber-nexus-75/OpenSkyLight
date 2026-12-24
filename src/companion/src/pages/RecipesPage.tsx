@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { RecipeDto } from '@shared/types'
 import { useRecipeMutations, useRecipes } from '../api/hooks'
-import { Card, EmptyNote, GhostButton, PrimaryButton, TextInput } from '../components/ui'
+import { Card, EmptyNote, GhostButton, TextInput } from '../components/ui'
 
 export function RecipesPage() {
   const { data: recipes = [], isPending } = useRecipes()
