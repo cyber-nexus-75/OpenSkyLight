@@ -12,6 +12,13 @@ what it is given.
 _Avoid_: Display, screen, kiosk UI (the kiosk session is the display manager's
 word for the session, not the app)
 
+**Backup**:
+The versioned, secret-free JSON snapshot of the family dataset a **Wall**
+exports — the portable tables and settings, never credentials, the PIN, or
+pairing tokens. Named for the wall that produced it so several walls can
+share one remote folder; a restore applies exactly what the export wrote.
+_Avoid_: Dump, raw database copy, archive
+
 **Companion**:
 The paired phone's web app, served by the main process over the LAN. A thin
 client over the same **Channels** the wall uses; pairing is minted at the wall
