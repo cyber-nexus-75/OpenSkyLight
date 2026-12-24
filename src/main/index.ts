@@ -1,5 +1,6 @@
 import { app, BrowserWindow, protocol } from 'electron'
 import { join } from 'path'
+import { hostname } from 'os'
 import { DateTime } from 'luxon'
 import { openDatabase } from './db/client'
 import { createSettingsService } from './services/settingsService'
@@ -90,7 +91,8 @@ app.whenReady().then(() => {
       sqlite,
       getAllSettings: () => settings.getAll() as unknown as Record<string, unknown>,
       getRaw: (key) => settings.getRaw(key),
-      setRaw: (key, value) => settings.setRaw(key, value)
+      setRaw: (key, value) => settings.setRaw(key, value),
+      wall: () => hostname()
     })
     const avatars = createAvatarService({ rootDir: app.getPath('userData') })
     const webdavService = createWebdavService({
@@ -156,8 +158,7 @@ app.whenReady().then(() => {
       webdav: webdavService,
       immich: immichService,
       backup: {
-        autoBackup: () =>
-          backupService.autoBackup((fileName, bytes) => webdavService.uploadFile(fileName, bytes))
+        autoBackup: () => backupService.autoBackup(webdavService.backupStore())
       },
       aiScan: { scanNow: () => aiScanService.scanNow() },
       outbox,

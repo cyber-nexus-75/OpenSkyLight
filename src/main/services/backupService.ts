@@ -66,6 +66,23 @@ export interface BackupFile {
 
 const AUTO_INTERVAL_MS = 24 * 60 * 60 * 1000
 
+/** Remote backups kept per wall before the oldest are pruned. */
+const KEEP_BACKUPS = 30
+
+/**
+ * A backup filename is the fixed prefix, the wall tag, and a seconds
+ * timestamp. The tag is CAPTURED, not prefix-matched: a startsWith check
+ * would let wall 'kitchen' match wall 'kitchen-2''s files and prune them.
+ */
+const BACKUP_NAME = /^openskylight-backup-(.+)-(\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2})\.json$/
+
+/** The remote backup folder as the module sees it: upload, list, remove. */
+export interface BackupStore {
+  upload: (fileName: string, bytes: Buffer) => Promise<void>
+  list: () => Promise<{ name: string }[]>
+  remove: (fileName: string) => Promise<void>
+}
+
 /** Pure shape validation — testable without a database. */
 export function validateBackupShape(raw: unknown): BackupFile {
   if (raw === null || typeof raw !== 'object') throw invalid('Not a backup file')
@@ -96,8 +113,10 @@ export function createBackupService(deps: {
   /** store raw settings keys for the auto-backup bookkeeping */
   getRaw: (key: string) => string | null
   setRaw: (key: string, value: string) => void
+  /** the wall's identity (its hostname), injected so tests stay hermetic */
+  wall: () => string
 }) {
-  const { sqlite, getAllSettings, getRaw, setRaw } = deps
+  const { sqlite, getAllSettings, getRaw, setRaw, wall } = deps
   const KEY_LAST_AUTO = 'backup.lastAutoAt'
   const KEY_LAST_ERROR = 'backup.lastError'
 
@@ -167,6 +186,14 @@ export function createBackupService(deps: {
         }
         counts[table] = rows.length
       }
+      // Settings ride in the same transaction: the portable allowlist is the
+      // single decision point for what crosses a wall, unknown keys in the
+      // file are ignored, and a rollback covers tables and settings together.
+      for (const key of PORTABLE_SETTING_KEYS) {
+        const value = backup.settings[key]
+        if (value === undefined) continue
+        setRaw(key, JSON.stringify(value))
+      }
     })()
     return { counts }
   }
@@ -179,31 +206,94 @@ export function createBackupService(deps: {
     }
   }
 
+  /** The wall's tag in filenames: the hostname as one safe path segment. */
+  function wallTag(): string {
+    const tag = wall()
+      .trim()
+      .replace(/[^A-Za-z0-9.-]/g, '-')
+      .replace(/^\.+/, '')
+    return tag || 'wall'
+  }
+
+  /** Every backup filename starts with this, followed by the timestamp. */
+  function backupPrefix(): string {
+    return `openskylight-backup-${wallTag()}-`
+  }
+
   /**
-   * Scheduled upload to the configured WebDAV folder. Returns true when a
-   * backup was written. Failures are recorded, never thrown — a backup
-   * outage must not break the sync loop.
+   * One naming scheme for auto and manual backups: the wall plus a
+   * seconds-precision timestamp, so filename sort is chronological order.
    */
-  async function autoBackup(
-    uploadFile: (fileName: string, bytes: Buffer) => Promise<void>,
-    now = Date.now()
-  ): Promise<boolean> {
+  function backupFileName(now = Date.now()): string {
+    const stamp = new Date(now).toISOString().slice(0, 19).replace(/:/g, '-')
+    return `${backupPrefix()}${stamp}.json`
+  }
+
+  /**
+   * Delete all but the newest KEEP_BACKUPS of this wall's own files. The
+   * captured tag must equal this wall's tag exactly — the safety seam that
+   * keeps one wall from pruning another's backups, which cross-wall
+   * restore depends on seeing.
+   */
+  async function pruneBackups(store: BackupStore): Promise<void> {
+    const tag = wallTag()
+    const mine = (await store.list())
+      .map((file) => file.name)
+      .filter((name) => {
+        const match = BACKUP_NAME.exec(name)
+        return match !== null && match[1] === tag
+      })
+      .sort()
+      .reverse()
+    for (const name of mine.slice(KEEP_BACKUPS)) await store.remove(name)
+  }
+
+  /**
+   * Export, upload under this wall's name, then prune. An upload failure
+   * throws; a prune failure is recorded in the bookkeeping and never fails
+   * the backup the caller asked for.
+   */
+  async function uploadBackup(store: BackupStore, now = Date.now()): Promise<{ fileName: string }> {
+    const file = exportBackup()
+    const fileName = backupFileName(now)
+    await store.upload(fileName, Buffer.from(JSON.stringify(file)))
+    try {
+      await pruneBackups(store)
+      setRaw(KEY_LAST_ERROR, '')
+    } catch (err) {
+      setRaw(KEY_LAST_ERROR, `prune failed: ${err instanceof Error ? err.message : 'unknown error'}`)
+    }
+    return { fileName }
+  }
+
+  /**
+   * Scheduled upload to the configured WebDAV folder. Returns false only
+   * when the cadence says not yet due. Failures are recorded, never
+   * thrown — a backup outage must not break the sync loop.
+   */
+  async function autoBackup(store: BackupStore, now = Date.now()): Promise<boolean> {
     // stored as epoch ms so the cadence check is a plain number compare
     const last = Number(getRaw(KEY_LAST_AUTO) ?? 0)
     if (Number.isFinite(last) && now - last < AUTO_INTERVAL_MS) return false
     try {
-      const file = exportBackup()
-      const fileName = `openskylight-backup-${new Date(now).toISOString().slice(0, 10)}.json`
-      await uploadFile(fileName, Buffer.from(JSON.stringify(file)))
+      await uploadBackup(store, now)
       setRaw(KEY_LAST_AUTO, String(now))
-      setRaw(KEY_LAST_ERROR, '')
     } catch (err) {
       setRaw(KEY_LAST_ERROR, err instanceof Error ? err.message : 'backup failed')
     }
     return true
   }
 
-  return { exportBackup, validateBackup: validateBackupShape, restoreBackup, autoStatus, autoBackup }
+  return {
+    exportBackup,
+    validateBackup: validateBackupShape,
+    restoreBackup,
+    autoStatus,
+    autoBackup,
+    uploadBackup,
+    backupFileName,
+    pruneBackups
+  }
 }
 
 function quoteIdent(name: string): string {

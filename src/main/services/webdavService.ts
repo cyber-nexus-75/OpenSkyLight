@@ -6,6 +6,7 @@ import { safeStorage } from 'electron'
 import { XMLParser } from 'fast-xml-parser'
 import { DateTime } from 'luxon'
 import type { SettingsService } from './settingsService'
+import type { BackupStore } from './backupService'
 import { AppError, invalid } from './errors'
 import { isoUtc } from '@shared/dates'
 
@@ -360,7 +361,16 @@ export function createWebdavService(deps: {
     }
   }
 
-  return { getStatus, connect, disconnect, pull, upload, uploadFile, listFolder, listBackups, downloadFromFolder, downloadBackup, deleteFromFolder, listCache }
+  /** The backups/ folder as the BackupStore port the backup module consumes. */
+  function backupStore(): BackupStore {
+    return {
+      upload: (fileName, bytes) => uploadFile(fileName, bytes),
+      list: () => listBackups(),
+      remove: (fileName) => deleteFromFolder('backups', fileName)
+    }
+  }
+
+  return { getStatus, connect, disconnect, pull, upload, uploadFile, listFolder, listBackups, downloadFromFolder, downloadBackup, deleteFromFolder, listCache, backupStore }
 }
 
 export type WebdavService = ReturnType<typeof createWebdavService>

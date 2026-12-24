@@ -3,17 +3,79 @@ import {
   createBackupService,
   validateBackupShape,
   BACKUP_TABLES,
-  BACKUP_VERSION
+  BACKUP_VERSION,
+  type BackupStore
 } from '../../src/main/services/backupService'
 import { openDatabase } from '../../src/main/db/client'
+import { createSettingsService } from '../../src/main/services/settingsService'
 import type Database from 'better-sqlite3'
 
 /**
- * Pure-logic backup tests. The SQLite round-trip (exportBackup/restoreBackup)
- * requires better-sqlite3 compiled for Electron's Node ABI, which this
- * sandbox's plain-Node vitest cannot load — those paths are covered by the
- * restore smoke on real hardware. Everything testable without the DB is here.
+ * Round-trip paths run against in-memory SQLite; everything remote is a stub
+ * BackupStore. No network and no Electron ABI are involved.
  */
+
+const NOW = Date.parse('2026-12-23T22:49:38.123Z')
+
+function makeStubService(
+  opts: {
+    lastAutoAt?: string
+    fail?: boolean
+    failPrune?: boolean
+    wall?: string
+    remoteNames?: string[]
+  } = {}
+) {
+  const bookkeeping = new Map<string, string>()
+  if (opts.lastAutoAt) bookkeeping.set('backup.lastAutoAt', String(Date.parse(opts.lastAutoAt)))
+  const uploads: { name: string; bytes: Buffer }[] = []
+  const removed: string[] = []
+  // a stub sqlite good enough for exportBackup: every SELECT returns no rows
+  const fakeSqlite = {
+    prepare: () => ({ all: () => [] }),
+    exec: () => undefined,
+    transaction: (fn: () => void) => fn
+  } as unknown as Database.Database
+  const svc = createBackupService({
+    sqlite: fakeSqlite,
+    getAllSettings: () => ({}),
+    getRaw: (k) => bookkeeping.get(k) ?? null,
+    setRaw: (k, v) => void bookkeeping.set(k, v),
+    wall: () => opts.wall ?? 'kitchen'
+  })
+  const store: BackupStore = {
+    upload: async (name, bytes) => {
+      if (opts.fail) throw new Error('webdav down')
+      uploads.push({ name, bytes })
+    },
+    list: async () => (opts.remoteNames ?? []).map((name) => ({ name })),
+    remove: async (name) => {
+      if (opts.failPrune) throw new Error('prune down')
+      removed.push(name)
+    }
+  }
+  return { svc, uploads, removed, bookkeeping, store }
+}
+
+function makeRealService(setRawOverride?: (key: string, value: string) => void) {
+  const handle = openDatabase(':memory:')
+  const settings = createSettingsService(handle.db)
+  const svc = createBackupService({
+    sqlite: handle.sqlite,
+    getAllSettings: () => settings.getAll() as unknown as Record<string, unknown>,
+    getRaw: (key) => settings.getRaw(key),
+    setRaw: setRawOverride ?? ((key, value) => settings.setRaw(key, value)),
+    wall: () => 'kitchen'
+  })
+  return { handle, settings, svc }
+}
+
+function ownNames(count: number, wall = 'kitchen'): string[] {
+  return Array.from(
+    { length: count },
+    (_, i) => `openskylight-backup-${wall}-2026-12-23T22-49-${String(i).padStart(2, '0')}.json`
+  )
+}
 
 describe('backup validation', () => {
   it('accepts a well-formed backup of the current version', () => {
@@ -95,80 +157,203 @@ describe('backup validation', () => {
   })
 })
 
-describe('autoBackup cadence', () => {
-  function makeService(opts: { lastAutoAt?: string; fail?: boolean }) {
-    const store = new Map<string, string>()
-    if (opts.lastAutoAt) store.set('backup.lastAutoAt', String(Date.parse(opts.lastAutoAt)))
-    const uploads: { name: string; bytes: Buffer }[] = []
-    // a stub sqlite good enough for exportBackup: every SELECT returns no rows
-    const fakeSqlite = {
-      prepare: () => ({ all: () => [] }),
-      exec: () => undefined,
-      transaction: (fn: () => void) => fn
-    } as unknown as Database.Database
-    const svc = createBackupService({
-      sqlite: fakeSqlite,
-      getAllSettings: () => ({}),
-      getRaw: (k) => store.get(k) ?? null,
-      setRaw: (k, v) => void store.set(k, v)
-    })
-    return {
-      svc,
-      uploads,
-      store,
-      uploadFile: async (name: string, bytes: Buffer) => {
-        if (opts.fail) throw new Error('webdav down')
-        uploads.push({ name, bytes })
-      }
-    }
-  }
+describe('backup filenames', () => {
+  it('names the wall and a seconds-precision timestamp', () => {
+    const { svc } = makeStubService()
+    expect(svc.backupFileName(NOW)).toBe('openskylight-backup-kitchen-2026-12-23T22-49-38.json')
+  })
 
+  it('sanitizes the hostname into one safe path segment', () => {
+    expect(makeStubService({ wall: 'Kitchen Wall' }).svc.backupFileName(NOW)).toBe(
+      'openskylight-backup-Kitchen-Wall-2026-12-23T22-49-38.json'
+    )
+    expect(makeStubService({ wall: '' }).svc.backupFileName(NOW)).toBe(
+      'openskylight-backup-wall-2026-12-23T22-49-38.json'
+    )
+    expect(makeStubService({ wall: '..' }).svc.backupFileName(NOW)).toBe(
+      'openskylight-backup-wall-2026-12-23T22-49-38.json'
+    )
+  })
+
+  it('sorts chronologically as plain strings', () => {
+    const { svc } = makeStubService()
+    const earlier = svc.backupFileName(NOW)
+    const later = svc.backupFileName(NOW + 1000)
+    expect([later, earlier].sort()).toEqual([earlier, later])
+  })
+})
+
+describe('autoBackup cadence', () => {
   it('uploads when due and records the timestamp', async () => {
-    const { svc, uploads, store, uploadFile } = makeService({})
-    const NOW = Date.now()
-    const ran = await svc.autoBackup(uploadFile, NOW)
+    const { svc, uploads, bookkeeping, store } = makeStubService()
+    const ran = await svc.autoBackup(store, NOW)
     expect(ran).toBe(true)
     expect(uploads.length).toBe(1)
-    expect(uploads[0].name).toMatch(/^openskylight-backup-\d{4}-\d{2}-\d{2}\.json$/)
-    expect(store.get('backup.lastAutoAt')).toBeTruthy()
-    expect(store.get('backup.lastError')).toBe('')
+    expect(uploads[0].name).toMatch(/^openskylight-backup-kitchen-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}\.json$/)
+    expect(bookkeeping.get('backup.lastAutoAt')).toBe(String(NOW))
+    expect(bookkeeping.get('backup.lastError')).toBe('')
   })
 
   it('skips when the last backup is under 24h old', async () => {
-    const now = Date.now()
-    const { svc, uploads, uploadFile } = makeService({
-      lastAutoAt: new Date(now - 60_000).toISOString()
+    const { svc, uploads, store } = makeStubService({
+      lastAutoAt: new Date(NOW - 60_000).toISOString()
     })
-    const ran = await svc.autoBackup(uploadFile, now)
+    const ran = await svc.autoBackup(store, NOW)
     expect(ran).toBe(false)
     expect(uploads.length).toBe(0)
   })
 
   it('runs again after 24h', async () => {
-    const now = Date.now()
-    const { svc, uploads, uploadFile } = makeService({
-      lastAutoAt: new Date(now - 25 * 60 * 60 * 1000).toISOString()
+    const { svc, uploads, store } = makeStubService({
+      lastAutoAt: new Date(NOW - 25 * 60 * 60 * 1000).toISOString()
     })
-    const ran = await svc.autoBackup(uploadFile, now)
+    const ran = await svc.autoBackup(store, NOW)
     expect(ran).toBe(true)
     expect(uploads.length).toBe(1)
   })
 
   it('records failures without throwing, and retries next cycle', async () => {
-    const { svc, store, uploadFile } = makeService({ fail: true })
-    const ran = await svc.autoBackup(uploadFile, Date.now())
+    const { svc, bookkeeping, store } = makeStubService({ fail: true })
+    const ran = await svc.autoBackup(store, NOW)
     expect(ran).toBe(true)
-    expect(store.get('backup.lastError')).toBe('webdav down')
-    expect(store.get('backup.lastAutoAt')).toBeFalsy() // no timestamp → retried
+    expect(bookkeeping.get('backup.lastError')).toBe('webdav down')
+    expect(bookkeeping.get('backup.lastAutoAt')).toBeFalsy() // no timestamp → retried
+  })
+
+  it('keeps the backup timestamp when only the prune fails', async () => {
+    const { svc, uploads, bookkeeping, store } = makeStubService({ failPrune: true, remoteNames: ownNames(35) })
+    const ran = await svc.autoBackup(store, NOW)
+    expect(ran).toBe(true)
+    expect(uploads.length).toBe(1)
+    expect(bookkeeping.get('backup.lastAutoAt')).toBe(String(NOW))
+    expect(bookkeeping.get('backup.lastError')).toContain('prune failed')
   })
 
   it('autoStatus reports the bookkeeping', async () => {
-    const { svc, uploadFile } = makeService({})
+    const { svc, store } = makeStubService()
     expect(svc.autoStatus()).toEqual({ lastAutoBackupAt: null, lastAutoBackupError: null })
-    await svc.autoBackup(uploadFile, Date.now())
+    await svc.autoBackup(store, NOW)
     const st = svc.autoStatus()
     expect(st.lastAutoBackupAt).toBeTruthy()
     expect(st.lastAutoBackupError).toBeNull() // clean run → null, not ''
+  })
+})
+
+describe('retention pruning', () => {
+  it('deletes the oldest own-wall files beyond the newest 30', async () => {
+    const own = ownNames(35)
+    const others = ownNames(2, 'garage')
+    const { svc, removed, store } = makeStubService({ remoteNames: [...own, ...others] })
+    await svc.pruneBackups(store)
+    expect([...removed].sort()).toEqual(own.slice(0, 5).sort())
+    expect(removed.some((name) => name.includes('garage'))).toBe(false)
+  })
+
+  it('does nothing at or under 30 own-wall files', async () => {
+    const { svc, removed, store } = makeStubService({ remoteNames: ownNames(30) })
+    await svc.pruneBackups(store)
+    expect(removed).toEqual([])
+  })
+
+  it('never prunes another wall, however many files it has', async () => {
+    const { svc, removed, store } = makeStubService({
+      remoteNames: [...ownNames(40, 'garage'), ...ownNames(2)]
+    })
+    await svc.pruneBackups(store)
+    expect(removed).toEqual([])
+  })
+
+  it('does not match a wall whose hostname merely extends yours', async () => {
+    // 'kitchen' is a prefix of 'kitchen-2': a startsWith match would prune
+    // the extended wall's files, so the tag must be compared exactly
+    const own = ownNames(35, 'kitchen')
+    const extended = ownNames(40, 'kitchen-2')
+    const { svc, removed, store } = makeStubService({
+      remoteNames: [...own, ...extended]
+    })
+    await svc.pruneBackups(store)
+    expect([...removed].sort()).toEqual(own.slice(0, 5).sort())
+    expect(removed.some((name) => extended.includes(name))).toBe(false)
+  })
+
+  it('the extended wall prunes only itself, never the shorter name', async () => {
+    const own = ownNames(35, 'kitchen-2')
+    const { svc, removed, store } = makeStubService({
+      wall: 'kitchen-2',
+      remoteNames: [...own, ...ownNames(40, 'kitchen')]
+    })
+    await svc.pruneBackups(store)
+    expect([...removed].sort()).toEqual(own.slice(0, 5).sort())
+  })
+
+  it('prunes after a successful manual upload', async () => {
+    const own = ownNames(35)
+    const { svc, uploads, removed, store } = makeStubService({ remoteNames: own })
+    const { fileName } = await svc.uploadBackup(store, NOW)
+    expect(fileName).toBe('openskylight-backup-kitchen-2026-12-23T22-49-38.json')
+    expect(uploads.length).toBe(1)
+    expect(removed.length).toBe(5)
+  })
+
+  it('records a prune failure without failing the upload', async () => {
+    const { svc, uploads, bookkeeping, store } = makeStubService({ failPrune: true, remoteNames: ownNames(35) })
+    const { fileName } = await svc.uploadBackup(store, NOW)
+    expect(fileName).toBeTruthy()
+    expect(uploads.length).toBe(1)
+    expect(bookkeeping.get('backup.lastError')).toBe('prune failed: prune down')
+  })
+})
+
+describe('settings restore', () => {
+  it('round-trips the portable settings with the tables', () => {
+    const { settings, svc } = makeRealService()
+    settings.set({ weekStartsOn: 1, timeFormat: '24h', syncIntervalMinutes: 42 })
+    const backup = svc.exportBackup()
+    settings.set({ weekStartsOn: 0, timeFormat: '12h', syncIntervalMinutes: 15 })
+    svc.restoreBackup(backup)
+    const all = settings.getAll()
+    expect(all.weekStartsOn).toBe(1)
+    expect(all.timeFormat).toBe('24h')
+    expect(all.syncIntervalMinutes).toBe(42)
+  })
+
+  it('ignores settings keys outside the portable allowlist', () => {
+    const { settings, svc } = makeRealService()
+    const backup = svc.exportBackup()
+    backup.settings['auth.pinHash'] = '"secret"'
+    backup.settings['neverHeardOfIt'] = 'x'
+    svc.restoreBackup(backup)
+    expect(settings.getRaw('auth.pinHash')).toBeNull()
+    expect(settings.getRaw('neverHeardOfIt')).toBeNull()
+  })
+
+  it('leaves existing settings untouched when the file carries none', () => {
+    const { settings, svc } = makeRealService()
+    settings.set({ weekStartsOn: 1 })
+    const backup = svc.exportBackup()
+    backup.settings = {}
+    svc.restoreBackup(backup)
+    expect(settings.getAll().weekStartsOn).toBe(1)
+  })
+
+  it('rolls back earlier settings writes when a later one fails', () => {
+    const { handle, settings, svc } = makeRealService((key, value) => {
+      if (key === 'timeFormat') throw new Error('settings write failed')
+      settings.setRaw(key, value)
+    })
+    settings.set({ weekStartsOn: 1, timeFormat: '24h' })
+    const backup = svc.exportBackup()
+    settings.set({ weekStartsOn: 0, timeFormat: '12h' })
+    // a post-export table edit proves the table rebuild rolls back too:
+    // without the transaction the restore would have reinserted 'Family'
+    handle.sqlite.prepare("UPDATE calendars SET name = 'Renamed' WHERE name = 'Family'").run()
+    expect(() => svc.restoreBackup(backup)).toThrow('settings write failed')
+    // weekStartsOn is written before timeFormat in the allowlist order; if the
+    // writes were not inside the restore transaction it would still read 1
+    expect(settings.getAll().weekStartsOn).toBe(0)
+    expect(settings.getAll().timeFormat).toBe('12h')
+    const calendars = handle.sqlite.prepare('SELECT name FROM calendars').all() as Array<{ name: string }>
+    expect(calendars.map((c) => c.name)).toEqual(['Renamed'])
   })
 })
 
