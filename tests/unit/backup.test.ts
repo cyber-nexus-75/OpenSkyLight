@@ -263,6 +263,29 @@ describe('retention pruning', () => {
     expect(removed).toEqual([])
   })
 
+  it('does not match a wall whose hostname merely extends yours', async () => {
+    // 'kitchen' is a prefix of 'kitchen-2': a startsWith match would prune
+    // the extended wall's files, so the tag must be compared exactly
+    const own = ownNames(35, 'kitchen')
+    const extended = ownNames(40, 'kitchen-2')
+    const { svc, removed, store } = makeStubService({
+      remoteNames: [...own, ...extended]
+    })
+    await svc.pruneBackups(store)
+    expect([...removed].sort()).toEqual(own.slice(0, 5).sort())
+    expect(removed.some((name) => extended.includes(name))).toBe(false)
+  })
+
+  it('the extended wall prunes only itself, never the shorter name', async () => {
+    const own = ownNames(35, 'kitchen-2')
+    const { svc, removed, store } = makeStubService({
+      wall: 'kitchen-2',
+      remoteNames: [...own, ...ownNames(40, 'kitchen')]
+    })
+    await svc.pruneBackups(store)
+    expect([...removed].sort()).toEqual(own.slice(0, 5).sort())
+  })
+
   it('prunes after a successful manual upload', async () => {
     const own = ownNames(35)
     const { svc, uploads, removed, store } = makeStubService({ remoteNames: own })
@@ -314,18 +337,23 @@ describe('settings restore', () => {
   })
 
   it('rolls back earlier settings writes when a later one fails', () => {
-    const { settings, svc } = makeRealService((key, value) => {
+    const { handle, settings, svc } = makeRealService((key, value) => {
       if (key === 'timeFormat') throw new Error('settings write failed')
       settings.setRaw(key, value)
     })
     settings.set({ weekStartsOn: 1, timeFormat: '24h' })
     const backup = svc.exportBackup()
     settings.set({ weekStartsOn: 0, timeFormat: '12h' })
+    // a post-export table edit proves the table rebuild rolls back too:
+    // without the transaction the restore would have reinserted 'Family'
+    handle.sqlite.prepare("UPDATE calendars SET name = 'Renamed' WHERE name = 'Family'").run()
     expect(() => svc.restoreBackup(backup)).toThrow('settings write failed')
     // weekStartsOn is written before timeFormat in the allowlist order; if the
     // writes were not inside the restore transaction it would still read 1
     expect(settings.getAll().weekStartsOn).toBe(0)
     expect(settings.getAll().timeFormat).toBe('12h')
+    const calendars = handle.sqlite.prepare('SELECT name FROM calendars').all() as Array<{ name: string }>
+    expect(calendars.map((c) => c.name)).toEqual(['Renamed'])
   })
 })
 

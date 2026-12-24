@@ -89,7 +89,7 @@ const backupService = createBackupService({
   getAllSettings: () => settings.getAll() as unknown as Record<string, unknown>,
   getRaw: (key) => settings.getRaw(key),
   setRaw: (key, value) => settings.setRaw(key, value),
-  wall: hostname
+  wall: () => hostname()
 })
 const avatars = createAvatarService({ rootDir: dataDir })
 const webdavService = createWebdavService({

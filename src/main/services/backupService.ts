@@ -69,6 +69,13 @@ const AUTO_INTERVAL_MS = 24 * 60 * 60 * 1000
 /** Remote backups kept per wall before the oldest are pruned. */
 const KEEP_BACKUPS = 30
 
+/**
+ * A backup filename is the fixed prefix, the wall tag, and a seconds
+ * timestamp. The tag is CAPTURED, not prefix-matched: a startsWith check
+ * would let wall 'kitchen' match wall 'kitchen-2''s files and prune them.
+ */
+const BACKUP_NAME = /^openskylight-backup-(.+)-(\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2})\.json$/
+
 /** The remote backup folder as the module sees it: upload, list, remove. */
 export interface BackupStore {
   upload: (fileName: string, bytes: Buffer) => Promise<void>
@@ -208,25 +215,34 @@ export function createBackupService(deps: {
     return tag || 'wall'
   }
 
+  /** Every backup filename starts with this, followed by the timestamp. */
+  function backupPrefix(): string {
+    return `openskylight-backup-${wallTag()}-`
+  }
+
   /**
    * One naming scheme for auto and manual backups: the wall plus a
    * seconds-precision timestamp, so filename sort is chronological order.
    */
   function backupFileName(now = Date.now()): string {
     const stamp = new Date(now).toISOString().slice(0, 19).replace(/:/g, '-')
-    return `openskylight-backup-${wallTag()}-${stamp}.json`
+    return `${backupPrefix()}${stamp}.json`
   }
 
   /**
    * Delete all but the newest KEEP_BACKUPS of this wall's own files. The
-   * prefix match is the safety seam: a wall never prunes another wall's
-   * backups, which cross-wall restore depends on seeing.
+   * captured tag must equal this wall's tag exactly — the safety seam that
+   * keeps one wall from pruning another's backups, which cross-wall
+   * restore depends on seeing.
    */
   async function pruneBackups(store: BackupStore): Promise<void> {
-    const prefix = `openskylight-backup-${wallTag()}-`
+    const tag = wallTag()
     const mine = (await store.list())
       .map((file) => file.name)
-      .filter((name) => name.startsWith(prefix))
+      .filter((name) => {
+        const match = BACKUP_NAME.exec(name)
+        return match !== null && match[1] === tag
+      })
       .sort()
       .reverse()
     for (const name of mine.slice(KEEP_BACKUPS)) await store.remove(name)

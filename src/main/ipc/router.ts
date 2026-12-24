@@ -391,7 +391,7 @@ export function buildChannelTable(services: Services, version: string): ChannelT
   }))
   handle('backup:exportToFile', async () => {
     const file = services.backup.exportBackup()
-    const path = services.backup.backupFileName()
+    const path = `openskylight-backup-${DateTime.now().toFormat('yyyyMMdd-HHmm')}.json`
     const result = await dialog.showSaveDialog({
       title: 'Save backup',
       defaultPath: path,

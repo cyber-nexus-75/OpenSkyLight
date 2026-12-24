@@ -14,22 +14,25 @@ bring-up repo's ADR-0011 rejects the raw-SQLite SSH scripts and routes
 multi-wall backup and restore through this module, which makes those gaps
 load-bearing rather than theoretical.
 
-The decision, four parts. **Wall-scoped names**: every backup file is
-`openskylight-backup-<wall>-<YYYY-MM-DDTHH-MM-SS>.json`, auto and manual
-alike, where `<wall>` is the machine's hostname, injected into
-`createBackupService` as a dependency rather than read inside the module.
-Filename sort is chronological order. **Symmetric restore**: `restoreBackup`
-applies the exported settings, filtered to `PORTABLE_SETTING_KEYS`, inside
-the same SQLite transaction as the table rebuild — the allowlist stays the
-single decision point for what crosses a wall, and a rollback covers tables
-and settings together. **Per-wall retention**: after each successful upload,
-the module prunes to the newest 30 of its own wall's files through the
-existing `listBackups`/`deleteFromFolder` interfaces, matching only its own
-hostname prefix so one wall can never delete another wall's backups.
-**Unchanged reach**: the cadence stays fixed at 24 hours, the format stays
-`BACKUP_VERSION = 3`, and no new transport or CLI is added — headless
-cross-wall restore is `backup:listRemote` + `backup:restoreFromRemote`,
-which move a backup *name* while the bytes come from WebDAV.
+The decision, four parts. **Wall-scoped names**: every uploaded backup file
+is `openskylight-backup-<wall>-<YYYY-MM-DDTHH-MM-SS>.json`, auto and manual
+upload alike (the local save-dialog export keeps its existing name), where
+`<wall>` is the machine's hostname sanitized to a filename-safe tag and
+injected into `createBackupService` as a dependency rather than read inside
+the module. Filename sort is chronological order. **Symmetric restore**:
+`restoreBackup` applies the exported settings, filtered to
+`PORTABLE_SETTING_KEYS`, inside the same SQLite transaction as the table
+rebuild — the allowlist stays the single decision point for what crosses a
+wall, and a rollback covers tables and settings together. **Per-wall
+retention**: after each successful upload, the module prunes to the newest
+30 of its own wall's files through the existing
+`listBackups`/`deleteFromFolder` interfaces, capturing the wall tag out of
+each filename and comparing it for equality — a plain prefix match would
+let wall `kitchen` prune wall `kitchen-2`'s files. **Unchanged reach**: the
+cadence stays fixed at 24 hours, the format stays `BACKUP_VERSION = 3`, and
+no new transport or CLI is added — headless cross-wall restore is
+`backup:listRemote` + `backup:restoreFromRemote`, which move a backup
+*name* while the bytes come from WebDAV.
 
 ## Considered Options
 
@@ -59,23 +62,33 @@ which move a backup *name* while the bytes come from WebDAV.
 
 ## Consequences
 
-- `createBackupService` gains injected dependencies — wall identity, a
-  settings writer, and the store's list/delete operations beside the existing
-  upload — and both call sites (`src/main/index.ts`, `src/server/index.ts`)
-  wire them. The module's interior never reads the hostname, the settings
-  service, or the WebDAV client directly.
+- `createBackupService` gains one injected dependency — wall identity
+  (`wall: () => hostname()` at both call sites, `src/main/index.ts` and
+  `src/server/index.ts`) — and each upload receives a `BackupStore` port
+  (`upload`/`list`/`remove`) built by `webdavService.backupStore()` from the
+  existing `uploadFile`/`listBackups`/`deleteFromFolder`. Settings writes
+  reuse the existing `setRaw` dependency on the same SQLite connection. The
+  module's interior never reads the hostname, the settings service, or the
+  WebDAV client directly.
 - Settings restore is filtered to `PORTABLE_SETTING_KEYS`, so an older or
   hand-edited file cannot write unknown keys; `BACKUP_VERSION` is unchanged
   because the file format is identical — what changes is that restore now
   honors the settings the format always carried.
-- Pruning matches the local wall's own filename prefix only. Cross-wall
-  restore depends on wall B seeing wall A's files, so a wall's retention must
-  never reach another wall's backups; the prefix match is the seam that
-  guarantees it, and the tests pin it.
+- Pruning compares the captured wall tag for equality, and the tests pin
+  both directions of the prefix-extension case (`kitchen` vs `kitchen-2`).
+  Known limitation: the tag is a lossy sanitization of the hostname, so two
+  distinct hostnames that sanitize to the same tag (for example `wall_a`
+  and `wall-a`) are indistinguishable in filenames and would share a
+  retention pool. RFC-1123 hostnames (letters, digits, hyphen, dot) never
+  trigger this; closing it would take an injective encoding or a hash in
+  the name — a separate decision. Cross-wall restore also depends on wall B
+  seeing wall A's files, and the remote list currently shows the newest 30
+  across all walls, which can hide an older file.
 - Restoring an older backup now applies its settings where it previously
   applied none — a deliberate behavior change for existing users, recorded
   here because it is surprising without this context.
 - GLOSSARY.md gains **Backup**. Tests cover wall-scoped naming, chronological
   name order, per-wall prune safety (including the never-delete-another-wall
-  case), the settings round-trip inside the transaction, and the unchanged
-  24h cadence.
+  and prefix-extension cases), the settings round-trip inside the
+  transaction, table-and-settings rollback together, and the unchanged 24h
+  cadence.
