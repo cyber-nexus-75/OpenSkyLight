@@ -1,4 +1,5 @@
 import { mkdirSync, readFileSync } from 'node:fs'
+import { hostname } from 'node:os'
 import { join, resolve } from 'node:path'
 import { DateTime } from 'luxon'
 import { openDatabase } from '../main/db/client'
@@ -87,7 +88,8 @@ const backupService = createBackupService({
   sqlite,
   getAllSettings: () => settings.getAll() as unknown as Record<string, unknown>,
   getRaw: (key) => settings.getRaw(key),
-  setRaw: (key, value) => settings.setRaw(key, value)
+  setRaw: (key, value) => settings.setRaw(key, value),
+  wall: hostname
 })
 const avatars = createAvatarService({ rootDir: dataDir })
 const webdavService = createWebdavService({
@@ -177,8 +179,7 @@ const syncManager = createSyncManager({
   webdav: webdavService,
   immich: immichService,
   backup: {
-    autoBackup: () =>
-      backupService.autoBackup((fileName, bytes) => webdavService.uploadFile(fileName, bytes))
+    autoBackup: () => backupService.autoBackup(webdavService.backupStore())
   },
   aiScan: { scanNow: () => aiScanService.scanNow() },
   outbox,

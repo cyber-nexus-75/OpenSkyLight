@@ -391,7 +391,7 @@ export function buildChannelTable(services: Services, version: string): ChannelT
   }))
   handle('backup:exportToFile', async () => {
     const file = services.backup.exportBackup()
-    const path = `openskylight-backup-${DateTime.now().toFormat('yyyyMMdd-HHmm')}.json`
+    const path = services.backup.backupFileName()
     const result = await dialog.showSaveDialog({
       title: 'Save backup',
       defaultPath: path,
@@ -418,10 +418,7 @@ export function buildChannelTable(services: Services, version: string): ChannelT
     return counts
   })
   handle('backup:uploadNow', async () => {
-    const file = services.backup.exportBackup()
-    const fileName = `openskylight-backup-${DateTime.now().toFormat('yyyyMMdd-HHmm')}.json`
-    await services.webdav.uploadFile(fileName, Buffer.from(JSON.stringify(file)))
-    return { fileName }
+    return services.backup.uploadBackup(services.webdav.backupStore())
   })
   handle('backup:listRemote', async () => {
     const files = await services.webdav.listBackups()
