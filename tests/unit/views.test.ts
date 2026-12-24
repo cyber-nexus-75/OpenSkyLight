@@ -17,6 +17,7 @@ const EVERY_SCREEN: CalendarViewKind[] = [
   'groceries',
   'reminders',
   'rewards',
+  'recipes',
   'assistant'
 ]
 
@@ -31,6 +32,7 @@ describe('the view table', () => {
       'groceries',
       'reminders',
       'rewards',
+      'recipes',
       'assistant'
     ])
   })
@@ -58,7 +60,7 @@ describe('the view table', () => {
     // agenda reads as a week that starts where the focus is
     expect(viewMovement('agenda')).toBe('week')
     // and these have no period to move at all
-    for (const view of ['home', 'lists', 'groceries', 'reminders', 'rewards', 'assistant'] as const) {
+    for (const view of ['home', 'lists', 'groceries', 'reminders', 'rewards', 'recipes', 'assistant'] as const) {
       expect(viewMovement(view)).toBe('none')
       expect(viewHasPeriod(view)).toBe(false)
     }

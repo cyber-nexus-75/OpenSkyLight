@@ -19,6 +19,7 @@ import { ListsView } from './features/lists/ListsView'
 import { GroceriesView } from './features/groceries/GroceriesView'
 import { RemindersView } from './features/reminders/RemindersView'
 import { RewardsView } from './features/rewards/RewardsView'
+import { RecipesView } from './features/recipes/RecipesView'
 import { AssistantView } from './features/assistant/AssistantView'
 import { EventEditor } from './features/calendar/EventEditor'
 import { CountdownBar } from './features/calendar/CountdownBar'
@@ -65,6 +66,7 @@ export default function App() {
         {view === 'groceries' && <GroceriesView />}
         {view === 'reminders' && <RemindersView />}
         {view === 'rewards' && <RewardsView />}
+        {view === 'recipes' && <RecipesView />}
         {view === 'assistant' && <AssistantView />}
       </main>
       {/* the Fab adds an event, so only the screens that show events carry it */}

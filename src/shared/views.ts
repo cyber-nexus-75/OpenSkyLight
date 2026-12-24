@@ -41,6 +41,7 @@ export const VIEWS: readonly ViewEntry[] = [
   { value: 'groceries', label: 'Groceries', group: 'house', movement: 'none' },
   { value: 'reminders', label: 'Reminders', group: 'house', movement: 'none' },
   { value: 'rewards', label: 'Rewards', group: 'house', movement: 'none' },
+  { value: 'recipes', label: 'Recipes', group: 'house', movement: 'none' },
   { value: 'assistant', label: 'Assistant', group: 'house', movement: 'none' }
 ]
 
