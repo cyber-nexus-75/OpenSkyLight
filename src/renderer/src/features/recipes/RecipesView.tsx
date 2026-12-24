@@ -8,7 +8,6 @@ import {
   ArrowLeftIcon,
   BookOpenIcon,
   CheckIcon,
-  ChevronLeftIcon,
   ChefHatIcon,
   PauseIcon,
   PlayIcon,
@@ -16,7 +15,6 @@ import {
   TrashIcon,
   XIcon
 } from '../../components/icons'
-import { textOn } from '../../lib/format'
 import { useToasts } from '../../stores/toastStore'
 
 // ── Cook mode scroll speeds (pixels per second) ──────────────────────────
