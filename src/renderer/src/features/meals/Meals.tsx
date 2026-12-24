@@ -5,7 +5,8 @@ import { useLists, useMealMutations, useMeals, usePeople, useRecipes } from '../
 import { Dialog, BigButton, FieldLabel } from '../../components/ui'
 import { OskInput } from '../../components/Osk'
 import { Avatar } from '../../components/Avatar'
-import { ZONE } from '../../stores/uiStore'
+import { PlayIcon } from '../../components/icons'
+import { ZONE, useUi } from '../../stores/uiStore'
 import { textOn } from '../../lib/format'
 
 export const SLOT_META: Record<MealSlotKind, { letter: string; label: string; color: string }> = {
@@ -213,6 +214,20 @@ export function MealsDialog({
                     </option>
                   ))}
                 </select>
+                {recipe && (
+                  <BigButton
+                    variant="ghost"
+                    onClick={() => {
+                      useUi.getState().openCookMode(recipe.id)
+                      onClose()
+                    }}
+                    className="shrink-0"
+                  >
+                    <span className="flex items-center gap-1.5">
+                      <PlayIcon size={16} /> Cook
+                    </span>
+                  </BigButton>
+                )}
                 {recipe && ingredientLists.length > 0 && (
                   <>
                     <select

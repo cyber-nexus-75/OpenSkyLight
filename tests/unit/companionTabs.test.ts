@@ -20,6 +20,7 @@ describe('the phone tab bar', () => {
       'chores',
       'calendar',
       'groceries',
+      'recipes',
       'messages',
       'settings'
     ])

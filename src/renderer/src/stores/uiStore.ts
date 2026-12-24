@@ -17,6 +17,8 @@ interface UiState {
   hiddenPeople: string[]
   editor: EditorState
   settingsOpen: boolean
+  /** When set, the Recipes view opens this recipe in Cook Mode, then clears it. */
+  cookRecipeId: string | null
 
   setView(view: CalendarViewKind): void
   setFocusedDate(date: string): void
@@ -30,6 +32,9 @@ interface UiState {
   openEdit(occurrence: OccurrenceDto): void
   closeEditor(): void
   setSettingsOpen(open: boolean): void
+  /** Jump to a recipe's Cook Mode from anywhere (e.g. a meal slot). */
+  openCookMode(recipeId: string): void
+  clearCookRecipe(): void
 }
 
 const today = (): string => DateTime.now().setZone(ZONE).toISODate()!
@@ -40,6 +45,7 @@ export const useUi = create<UiState>((set, get) => ({
   hiddenPeople: [],
   editor: { mode: 'closed' },
   settingsOpen: false,
+  cookRecipeId: null,
 
   setView: (view) => set({ view }),
   setFocusedDate: (focusedDate) => set({ focusedDate }),
@@ -70,5 +76,7 @@ export const useUi = create<UiState>((set, get) => ({
   openCreate: (date) => set({ editor: { mode: 'create', date: date ?? get().focusedDate } }),
   openEdit: (occurrence) => set({ editor: { mode: 'edit', occurrence } }),
   closeEditor: () => set({ editor: { mode: 'closed' } }),
-  setSettingsOpen: (settingsOpen) => set({ settingsOpen })
+  setSettingsOpen: (settingsOpen) => set({ settingsOpen }),
+  openCookMode: (recipeId) => set({ view: 'recipes', cookRecipeId: recipeId }),
+  clearCookRecipe: () => set({ cookRecipeId: null })
 }))

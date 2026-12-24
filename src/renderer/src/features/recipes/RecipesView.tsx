@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { RecipeDto } from '@shared/types'
-import { useRecipeMutations, useRecipes } from '../../api/hooks'
+import { normalizeItemName } from '@shared/groceries/normalize'
+import { useRecipeMutations, useRecipes, useGroceries, useGroceriesMutations } from '../../api/hooks'
 import { ipcInvoke } from '../../api/client'
 import { BigButton, Dialog, FieldLabel } from '../../components/ui'
 import { OskInput } from '../../components/Osk'
@@ -16,6 +17,7 @@ import {
   XIcon
 } from '../../components/icons'
 import { useToasts } from '../../stores/toastStore'
+import { useUi } from '../../stores/uiStore'
 
 // ── Cook mode scroll speeds (pixels per second) ──────────────────────────
 
@@ -74,9 +76,13 @@ function CookMode({
   const [playing, setPlaying] = useState(true)
   const [speed, setSpeed] = useState<ScrollSpeed>('slow')
   const [checkedIngredients, setCheckedIngredients] = useState<Set<number>>(new Set())
+  const [pantrySync, setPantrySync] = useState(true)
   const rafRef = useRef<number>(0)
   const lastTimeRef = useRef<number>(0)
   const scrollPosRef = useRef<number>(0)
+  const toasts = useToasts()
+  const { data: groceries } = useGroceries()
+  const groceriesMutations = useGroceriesMutations()
 
   // Auto-scroll loop
   useEffect(() => {
@@ -131,12 +137,41 @@ function CookMode({
   }, [])
 
   const toggleIngredient = (idx: number) => {
+    const ingredients = recipe.ingredients ?? []
+    const ingredient = ingredients[idx]
+    const isChecking = !checkedIngredients.has(idx)
+
     setCheckedIngredients((prev) => {
       const next = new Set(prev)
       if (next.has(idx)) next.delete(idx)
       else next.add(idx)
       return next
     })
+
+    // Pantry sync: when checking off an ingredient, deduct from pantry.
+    // If the pantry item drops to/below its minimum, add it to the shopping list.
+    if (isChecking && pantrySync && ingredient && groceries) {
+      const nameKey = normalizeItemName(ingredient)
+      const pantryItem = groceries.pantry.find((p) => normalizeItemName(p.name) === nameKey)
+      if (pantryItem) {
+        groceriesMutations.pantryAdjust.mutate(
+          { id: pantryItem.id, delta: -1 },
+          {
+            onSuccess: (updated) => {
+              if (updated.quantity <= updated.minQuantity) {
+                groceriesMutations.shoppingAdd.mutate({
+                  name: pantryItem.name,
+                  quantity: 1,
+                  unit: pantryItem.unit,
+                  note: `Low stock — used in ${recipe.title}`
+                })
+                toasts.push(`${pantryItem.name} is running low — added to shopping list`)
+              }
+            }
+          }
+        )
+      }
+    }
   }
 
   const instructions = recipe.instructions ?? 'No instructions.'
@@ -167,7 +202,7 @@ function CookMode({
         </button>
       </div>
 
-      {/* Speed control */}
+      {/* Speed control + pantry sync */}
       <div className="flex items-center justify-center gap-2 border-b border-line px-6 py-2">
         <span className="text-sm font-bold text-ink-faint">Speed:</span>
         {(Object.keys(SCROLL_SPEEDS) as ScrollSpeed[]).map((s) => (
@@ -182,6 +217,17 @@ function CookMode({
             {s}
           </button>
         ))}
+        <span className="mx-2 h-5 w-px bg-line" />
+        <button
+          type="button"
+          onClick={() => setPantrySync((p) => !p)}
+          className={`pressable rounded-full px-4 py-1.5 text-sm font-bold ${
+            pantrySync ? 'bg-ember text-white' : 'bg-paper-deep text-ink-faint'
+          }`}
+          title="Deduct checked ingredients from pantry and add low-stock items to shopping list"
+        >
+          Pantry sync {pantrySync ? 'on' : 'off'}
+        </button>
       </div>
 
       {/* Scrollable content */}
@@ -523,6 +569,16 @@ export function RecipesView() {
   const [viewState, setViewState] = useState<ViewState>({ mode: 'browser' })
   const [addOpen, setAddOpen] = useState(false)
   const [search, setSearch] = useState('')
+  const cookRecipeId = useUi((s) => s.cookRecipeId)
+  const clearCookRecipe = useUi((s) => s.clearCookRecipe)
+
+  // Another screen (e.g. a meal slot) asked us to open a recipe in Cook Mode.
+  useEffect(() => {
+    if (!cookRecipeId || isLoading) return
+    const recipe = recipes.find((r) => r.id === cookRecipeId)
+    clearCookRecipe()
+    if (recipe) setViewState({ mode: 'cook', recipe })
+  }, [cookRecipeId, recipes, isLoading, clearCookRecipe])
 
   const filtered = search.trim()
     ? recipes.filter(

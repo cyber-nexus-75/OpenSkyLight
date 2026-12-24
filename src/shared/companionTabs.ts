@@ -7,7 +7,7 @@
  * JavaScript does not have, so the bar printed the word `U0001F6D2` across a
  * whole tab and pushed the other seven labels on top of each other.
  */
-export type TabId = 'lists' | 'meals' | 'chores' | 'calendar' | 'groceries' | 'messages' | 'settings'
+export type TabId = 'lists' | 'meals' | 'chores' | 'calendar' | 'groceries' | 'recipes' | 'messages' | 'settings'
 
 export const TABS: { id: TabId; label: string; icon: string }[] = [
   { id: 'lists', label: 'Lists', icon: '✓' },
@@ -15,6 +15,7 @@ export const TABS: { id: TabId; label: string; icon: string }[] = [
   { id: 'chores', label: 'Chores', icon: '★' },
   { id: 'calendar', label: 'Calendar', icon: '▤' },
   { id: 'groceries', label: 'Groceries', icon: '🛒' },
+  { id: 'recipes', label: 'Recipes', icon: '🍳' },
   { id: 'messages', label: 'Message', icon: '💬' },
   { id: 'settings', label: 'Settings', icon: '⚙' }
 ]
