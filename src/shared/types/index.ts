@@ -208,6 +208,7 @@ export type CalendarViewKind =
   | 'groceries'
   | 'reminders'
   | 'rewards'
+  | 'recipes'
   | 'assistant'
 
 export type HomeTileType =
