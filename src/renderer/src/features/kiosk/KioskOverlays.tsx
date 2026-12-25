@@ -18,6 +18,7 @@ import {
   useMessageMutations
 } from '../../api/hooks'
 import { chimeOnce, startAlarm, stopAlarm } from '../../lib/alarm'
+import { speak, stopSpeaking } from '../../lib/speech'
 import type { DueEventReminderDto, DueReminderDto, MessageDto, ScreensaverItemDto } from '@shared/types'
 import { ZONE } from '../../stores/uiStore'
 import { useKioskState } from '../../stores/kioskStore'
@@ -480,14 +481,8 @@ function MessageOverlay({ items }: { items: MessageDto[] }) {
   // speak it on arrival when the family asked for that, but never twice
   useEffect(() => {
     if (settings?.messages?.speakOnArrival === false) return
-    try {
-      const speech = new SpeechSynthesisUtterance(current.body)
-      speech.rate = 0.95
-      window.speechSynthesis.speak(speech)
-    } catch {
-      // no voice available: the message is still on screen
-    }
-    return () => window.speechSynthesis.cancel()
+    speak(current.body)
+    return () => stopSpeaking()
   }, [current.id, current.body, settings?.messages?.speakOnArrival])
 
   return (
@@ -500,15 +495,7 @@ function MessageOverlay({ items }: { items: MessageDto[] }) {
         <div className="flex gap-4">
           <button
             type="button"
-            onClick={() => {
-              try {
-                const speech = new SpeechSynthesisUtterance(current.body)
-                speech.rate = 0.95
-                window.speechSynthesis.speak(speech)
-              } catch {
-                /* nothing to speak with */
-              }
-            }}
+            onClick={() => speak(current.body)}
             className="pressable min-h-16 rounded-2xl bg-paper/15 px-10 text-2xl font-extrabold"
           >
             🔊 Read it

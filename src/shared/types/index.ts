@@ -775,7 +775,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   palette: DEFAULT_PALETTE,
   eventReminders: { enabled: false, minutesBefore: 30, chime: true },
   countdowns: { leadDays: 90 },
-  messages: { speakOnArrival: false },
+  messages: { speakOnArrival: true },
   display: { textScale: 'medium' },
   updates: { auto: true },
   weather: null,
