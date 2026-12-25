@@ -173,6 +173,7 @@ export const CHANNELS: Record<IpcChannel, ChannelMeta> = {
   'screensaver:listMedia': { schema: null },
   'screensaver:listAlbums': { schema: null },
   'screensaver:setCaption': { schema: s.screensaverCaptionSchema, parentGated: true },
+  'screensaver:savePhoto': { schema: s.screensaverSavePhotoSchema, parentGated: true },
   'webdav:getStatus': { schema: null },
   'webdav:connect': { schema: s.webdavConnectSchema, parentGated: true },
   'webdav:disconnect': { schema: null, parentGated: true },

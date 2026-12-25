@@ -477,6 +477,7 @@ export function buildChannelTable(services: Services, version: string): ChannelT
   handle('screensaver:listMedia', () => services.kiosk.listMedia())
   handle('screensaver:listAlbums', () => services.kiosk.listAlbums())
   handle('screensaver:setCaption', (req) => services.kiosk.setCaption(req))
+  handle('screensaver:savePhoto', (req) => services.kiosk.savePhoto(req))
   handle('kiosk:previewScreensaver', () => services.kiosk.previewScreensaver())
   handle('kiosk:reportIdle', (req) => services.kiosk.reportIdle(req.seconds))
   handle('kiosk:activity', () => services.kiosk.reportActivity())

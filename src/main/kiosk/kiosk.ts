@@ -1,13 +1,14 @@
 import type { BroadcastFn } from '../ipc/bus'
 import { app, dialog, net, powerMonitor, powerSaveBlocker, protocol } from 'electron'
 import { createReadStream, rmSync, statSync, writeFileSync, existsSync } from 'node:fs'
-import { extname } from 'node:path'
+import { extname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { Readable } from 'node:stream'
 import type { ScreensaverItemDto } from '@shared/types'
 import { DateTime } from 'luxon'
 import type { SettingsService } from '../services/settingsService'
 import type { AvatarService } from '../services/avatarService'
+import { AppError, invalid } from '../services/errors'
 import { isInSleepWindow } from '@shared/sleepWindow'
 import { captionPathFor, isVideoName, resolveMediaInDir } from './photoGuard'
 import { albumsIn, listMediaInDir } from './mediaList'
@@ -213,6 +214,27 @@ export function createKiosk(deps: {
     writeFileSync(sidecar, text, 'utf8')
   }
 
+  /**
+   * Save a photo captured from the device camera into the screensaver folder.
+   * The renderer captures via getUserMedia and sends base64 JPEG; we write it
+   * with a timestamped name so captures never collide, plus an optional
+   * caption sidecar. The photo joins the screensaver rotation immediately.
+   */
+  function savePhoto(input: { data: string; caption?: string }): { name: string } {
+    const folder = settings.getAll().screensaver.folder
+    if (!folder) throw new AppError('NO_FOLDER', 'Set a screensaver photo folder first')
+    const bytes = Buffer.from(input.data, 'base64')
+    if (bytes.length === 0) throw invalid('Empty photo data')
+    const stamp = DateTime.utc().toFormat('yyyy-MM-dd_HH-mm-ss')
+    const name = `capture_${stamp}.jpg`
+    const full = join(folder, name)
+    writeFileSync(full, bytes)
+    const caption = input.caption?.trim().slice(0, 200)
+    if (caption) writeFileSync(captionPathFor(full), caption, 'utf8')
+    broadcast('push:screensaverPhotos', { changed: 1 })
+    return { name }
+  }
+
   async function pickFolder(): Promise<{ folder: string | null }> {
     const result = await dialog.showOpenDialog({
       title: 'Choose a photo folder',
@@ -306,6 +328,7 @@ export function createKiosk(deps: {
     listMedia,
     listAlbums,
     setCaption,
+    savePhoto,
     pickFolder,
     previewScreensaver,
     setLaunchOnStartup,

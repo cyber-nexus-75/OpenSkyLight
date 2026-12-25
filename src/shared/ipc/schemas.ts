@@ -103,6 +103,13 @@ export const screensaverCaptionSchema = z.object({
   caption: z.string().trim().max(200)
 })
 
+export const screensaverSavePhotoSchema = z.object({
+  /** Base64-encoded JPEG data (no data URL prefix). */
+  data: z.string().min(1).max(20 * 1024 * 1024),
+  /** Optional caption shown on the screensaver. */
+  caption: z.string().trim().max(200).optional()
+})
+
 export const messageCreateSchema = z.object({
   body: z.string().trim().min(1).max(2000),
   personId: id.nullish(),

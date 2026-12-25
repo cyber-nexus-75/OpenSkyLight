@@ -333,6 +333,7 @@ export type IpcContract = {
   'screensaver:listMedia': { req: void; res: ScreensaverItemDto[] }
   'screensaver:listAlbums': { req: void; res: string[] }
   'screensaver:setCaption': { req: { name: string; caption: string }; res: void }
+  'screensaver:savePhoto': { req: { data: string; caption?: string }; res: { name: string } }
   'webdav:getStatus': {
     req: void
     res: { configured: boolean; url: string | null; username: string | null; lastSyncedAt: string | null; cachedCount: number; lastError: string | null }

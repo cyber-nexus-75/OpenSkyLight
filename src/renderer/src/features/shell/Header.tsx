@@ -1,13 +1,15 @@
 import { DateTime } from 'luxon'
+import { useState } from 'react'
 import { usePeople, useSettings } from '../../api/hooks'
 import { useUi, ZONE } from '../../stores/uiStore'
 import { SegmentedControl, IconButton } from '../../components/ui'
-import { ChevronLeftIcon, ChevronRightIcon, GearIcon, PlusIcon } from '../../components/icons'
+import { CameraIcon, ChevronLeftIcon, ChevronRightIcon, GearIcon, PlusIcon } from '../../components/icons'
 import { WeatherButton } from '../weather/WeatherHeader'
 import { Avatar } from '../../components/Avatar'
 import { useNow } from '../../lib/useNow'
 import { VIEWS, viewHasPeriod, viewMovement } from '@shared/views'
 import type { CalendarViewKind } from '@shared/types'
+import { CameraCaptureDialog } from '../kiosk/CameraCaptureDialog'
 
 /**
  * The period the header shows, for the screens that have one. How far the arrows
@@ -49,6 +51,7 @@ export function Header() {
   const setSettingsOpen = useUi((s) => s.setSettingsOpen)
   const weekStartsOn = settings?.weekStartsOn ?? 0
   const timeFormat = settings?.timeFormat ?? '12h'
+  const [cameraOpen, setCameraOpen] = useState(false)
   return (
     // Two rows: the day, the weather, the period you are looking at and who is on
     // the wall stay level with the clock, and the screens get a row of their own.
@@ -129,6 +132,10 @@ export function Header() {
           </div>
         )}
 
+        <IconButton label="Take a photo" onClick={() => setCameraOpen(true)}>
+          <CameraIcon size={26} />
+        </IconButton>
+
         <IconButton label="Settings" onClick={() => setSettingsOpen(true)}>
           <GearIcon size={26} />
         </IconButton>
@@ -142,6 +149,7 @@ export function Header() {
         onChange={setView}
         options={VIEWS.map(({ value, label }) => ({ value, label }))}
       />
+      <CameraCaptureDialog open={cameraOpen} onClose={() => setCameraOpen(false)} />
     </header>
   )
 }
