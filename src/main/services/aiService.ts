@@ -2,7 +2,7 @@ import { safeStorage } from 'electron'
 import { DateTime } from 'luxon'
 import { z } from 'zod'
 import type { SettingsService } from './settingsService'
-import type { AiEventDraft } from '@shared/types'
+import type { AiEventDraft, AiRecipeDraft } from '@shared/types'
 import { AppError, invalid } from './errors'
 
 /**
@@ -74,6 +74,27 @@ Rules: resolve relative dates ("next Tuesday") using the given today/timezone; u
 all-day events have null times and allDay=true; leave repeat null unless the input clearly states
 recurrence; put anything you are unsure about in "note" rather than guessing; return {"events":[]} if
 the input contains no events.`
+
+/** Model output contract — one extracted recipe. Zod-validated. */
+const recipeDraftSchema = z.object({
+  title: z.string().min(1).max(120),
+  ingredients: z.array(z.string().min(1).max(120)).max(50),
+  instructions: z.array(z.string().min(1).max(1000)).max(60),
+  servings: z.number().int().min(1).max(1000).nullable(),
+  prepMinutes: z.number().int().min(0).max(100000).nullable(),
+  cookMinutes: z.number().int().min(0).max(100000).nullable(),
+  tags: z.array(z.string().min(1).max(30)).max(20)
+})
+const recipeReplySchema = z.object({ recipe: recipeDraftSchema.nullable() })
+
+export const RECIPE_SYSTEM_PROMPT = `You are a recipe assistant. Extract ONE recipe from the user's input
+(pasted recipe text, a photo of a recipe card or cookbook page, a PDF). Reply with ONLY a JSON object of
+this exact shape — no prose, no code fences:
+{"recipe":{"title":string,"ingredients":string[],"instructions":string[],"servings":number|null,"prepMinutes":number|null,"cookMinutes":number|null,"tags":string[]}|null}
+Rules: one ingredient per entry, written as a cook would say it ("200 g spaghetti", "1–2 tbsp olive oil",
+"salt to taste"); one step per instructions entry, in order; servings, prepMinutes and cookMinutes are
+null when the input does not state them; tags are up to 8 short cuisine or occasion labels; if the input
+contains no recipe, reply {"recipe":null}.`
 
 export type ChatFetch = (url: string, body: unknown, apiKey: string) => Promise<unknown>
 
@@ -221,7 +242,43 @@ export function createAiService(deps: { settings: SettingsService }) {
       })
   }
 
-  return { getStatus, setConfig, clearConfig, importEvents, complete }
+  /**
+   * Extract one recipe from pasted text and/or photo/PDF attachments. Returns
+   * a DRAFT — the caller reviews it and creates the recipe through the normal
+   * recipes:create pipeline, same never-auto-commit rule as importEvents.
+   */
+  async function importRecipe(
+    input: { text: string; images: string[] },
+    fetchFn: ChatFetch = chatFetch
+  ): Promise<AiRecipeDraft> {
+    if (!input.text.trim() && input.images.length === 0) throw invalid('Paste text or attach a photo first')
+    if (input.images.length > 5) throw invalid('At most 5 attachments')
+
+    const content: Record<string, unknown>[] = [
+      { type: 'text', text: input.text.trim() || 'Extract the recipe from the attachment.' }
+    ]
+    for (const img of input.images) {
+      const kind = sniffKind(img)
+      content.push({ type: 'image_url', image_url: { url: `data:${kind};base64,${img}` } })
+    }
+
+    const text = await complete(
+      [
+        { role: 'system', content: RECIPE_SYSTEM_PROMPT },
+        { role: 'user', content: content.length === 1 ? (content[0].text as string) : content }
+      ],
+      fetchFn
+    )
+
+    const parsed = recipeReplySchema.safeParse(extractJson(text))
+    if (!parsed.success) {
+      throw new AppError('AI_ERROR', 'The model reply did not match the expected shape')
+    }
+    if (!parsed.data.recipe) throw invalid('No recipe found in that input')
+    return parsed.data.recipe
+  }
+
+  return { getStatus, setConfig, clearConfig, importEvents, importRecipe, complete }
 }
 
 export type AiService = ReturnType<typeof createAiService>

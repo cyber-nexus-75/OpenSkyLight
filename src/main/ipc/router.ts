@@ -381,6 +381,7 @@ export function buildChannelTable(services: Services, version: string): ChannelT
   handle('recipes:delete', (req) => services.recipeLibrary.remove(req.id))
   handle('recipes:rate', (req) => services.recipeLibrary.rate(req.id, req.rating))
   handle('recipes:setImage', (req) => services.recipeLibrary.setImage(req.id, req.data))
+  handle('recipes:importAi', (req) => services.ai.importRecipe(req))
   handle('aiScan:getPending', () => services.aiScan.pending())
   handle('aiScan:clear', () => services.aiScan.clear())
   handle('aiScan:removeDraft', (req) => services.aiScan.removeDraft(req.batch, req.index))

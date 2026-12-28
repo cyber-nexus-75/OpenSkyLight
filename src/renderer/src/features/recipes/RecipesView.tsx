@@ -719,8 +719,12 @@ function AddRecipeDialog({ open, onClose }: { open: boolean; onClose: () => void
   const [prepMinutes, setPrepMinutes] = useState('')
   const [cookMinutes, setCookMinutes] = useState('')
   const [importUrl, setImportUrl] = useState('')
-  const [mode, setMode] = useState<'manual' | 'url'>('manual')
+  const [mode, setMode] = useState<'manual' | 'url' | 'ai'>('manual')
   const [importing, setImporting] = useState(false)
+  const [aiText, setAiText] = useState('')
+  const [aiImages, setAiImages] = useState<string[]>([])
+  const [aiBusy, setAiBusy] = useState(false)
+  const aiFileRef = useRef<HTMLInputElement>(null)
 
   const reset = () => {
     setTitle('')
@@ -730,7 +734,44 @@ function AddRecipeDialog({ open, onClose }: { open: boolean; onClose: () => void
     setPrepMinutes('')
     setCookMinutes('')
     setImportUrl('')
+    setAiText('')
+    setAiImages([])
     setMode('manual')
+  }
+
+  const addAiFile = (file: File | undefined) => {
+    if (!file) return
+    if (aiImages.length >= 5) {
+      toasts.push('At most 5 attachments')
+      return
+    }
+    const reader = new FileReader()
+    reader.onload = () => {
+      const dataUrl = String(reader.result ?? '')
+      setAiImages((prev) => [...prev, dataUrl.slice(dataUrl.indexOf(',') + 1)])
+    }
+    reader.readAsDataURL(file)
+  }
+
+  const handleAiExtract = async () => {
+    if (!aiText.trim() && aiImages.length === 0) return
+    setAiBusy(true)
+    try {
+      const draft = await ipcInvoke('recipes:importAi', { text: aiText, images: aiImages })
+      // fill the manual form so the draft is reviewed before it is created
+      setTitle(draft.title)
+      setIngredientsText(draft.ingredients.join('\n'))
+      setInstructions(draft.instructions.join('\n'))
+      setServings(draft.servings ? String(draft.servings) : '')
+      setPrepMinutes(draft.prepMinutes ? String(draft.prepMinutes) : '')
+      setCookMinutes(draft.cookMinutes ? String(draft.cookMinutes) : '')
+      setMode('manual')
+      toasts.push('Draft extracted — review it, then Add')
+    } catch (err) {
+      toasts.push(err instanceof Error ? err.message : 'AI import failed — is the AI endpoint configured?')
+    } finally {
+      setAiBusy(false)
+    }
   }
 
   const handleCreate = () => {
@@ -795,9 +836,76 @@ function AddRecipeDialog({ open, onClose }: { open: boolean; onClose: () => void
         >
           From URL
         </button>
+        <button
+          type="button"
+          onClick={() => setMode('ai')}
+          className={`pressable flex-1 rounded-xl px-4 py-2 text-sm font-bold ${
+            mode === 'ai' ? 'bg-ember text-white' : 'bg-paper-deep text-ink-faint'
+          }`}
+        >
+          With AI
+        </button>
       </div>
 
-      {mode === 'manual' ? (
+      {mode === 'ai' ? (
+        <div className="flex flex-col gap-3">
+          <div>
+            <FieldLabel>Paste recipe text</FieldLabel>
+            <textarea
+              value={aiText}
+              onChange={(e) => setAiText(e.target.value)}
+              placeholder="Paste a recipe from a website, email or message…"
+              rows={5}
+              className="w-full rounded-xl border border-line bg-card px-4 py-3 text-base"
+            />
+          </div>
+          <div>
+            <FieldLabel>…or attach photos / a PDF of the recipe (up to 5)</FieldLabel>
+            <input
+              ref={aiFileRef}
+              type="file"
+              accept="image/png,image/jpeg,image/webp,application/pdf"
+              multiple
+              className="hidden"
+              onChange={(e) => {
+                for (const file of Array.from(e.target.files ?? [])) addAiFile(file)
+                e.target.value = ''
+              }}
+            />
+            <div className="flex flex-wrap items-center gap-2">
+              <BigButton variant="ghost" onClick={() => aiFileRef.current?.click()}>
+                <span className="flex items-center gap-2">
+                  <CameraIcon size={18} /> Attach
+                </span>
+              </BigButton>
+              {aiImages.map((_, i) => (
+                <span key={i} className="flex items-center gap-1 rounded-full bg-paper-deep px-3 py-1 text-sm font-bold text-ink-soft">
+                  Attachment {i + 1}
+                  <button
+                    type="button"
+                    onClick={() => setAiImages((prev) => prev.filter((_, j) => j !== i))}
+                    aria-label="Remove attachment"
+                  >
+                    <XIcon size={14} />
+                  </button>
+                </span>
+              ))}
+            </div>
+          </div>
+          <p className="text-sm text-ink-faint">
+            Uses the configured AI endpoint. The extracted draft fills the Manual form — nothing is
+            saved until you review it and press Add.
+          </p>
+          <div className="mt-2 flex justify-end gap-2">
+            <BigButton variant="ghost" onClick={onClose}>
+              Cancel
+            </BigButton>
+            <BigButton onClick={handleAiExtract} disabled={aiBusy || (!aiText.trim() && aiImages.length === 0)}>
+              {aiBusy ? 'Extracting…' : 'Extract with AI'}
+            </BigButton>
+          </div>
+        </div>
+      ) : mode === 'manual' ? (
         <div className="flex flex-col gap-3">
           <div>
             <FieldLabel>Title</FieldLabel>

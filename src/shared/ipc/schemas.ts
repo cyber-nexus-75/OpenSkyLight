@@ -521,6 +521,11 @@ export const recipeSetImageSchema = z.object({
   data: z.string().min(1).max(20_000_000)
 })
 
+export const aiRecipeImportSchema = z.object({
+  text: z.string().max(20000).default(''),
+  images: z.array(z.string().min(1).max(20_000_000)).max(5).default([])
+})
+
 export const storeCreateSchema = z.object({
   name: z.string().trim().min(1).max(60),
   color: z.string().trim().max(20).optional(),

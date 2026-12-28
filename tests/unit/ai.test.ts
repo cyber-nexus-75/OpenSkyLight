@@ -204,3 +204,76 @@ describe('chatFetch error mapping', () => {
     global.fetch = origFetch
   })
 })
+
+describe('importRecipe', () => {
+  const GOOD_RECIPE_REPLY = {
+    choices: [
+      {
+        message: {
+          content: JSON.stringify({
+            recipe: {
+              title: 'Chicken Cacciatore',
+              ingredients: ['6 chicken thighs', '2 tbsp olive oil', '1–2 onions', 'salt to taste'],
+              instructions: ['Brown the chicken in the oil.', 'Add onions and simmer 20 minutes.'],
+              servings: 4,
+              prepMinutes: 15,
+              cookMinutes: 35,
+              tags: ['dinner', 'Italian']
+            }
+          })
+        }
+      }
+    ]
+  }
+
+  function recipeTransport(reply: unknown, seen: { body: unknown }[] = []): ChatFetch {
+    return async (_url, body) => {
+      seen.push({ body })
+      return reply
+    }
+  }
+
+  it('extracts a recipe draft from a model reply', async () => {
+    const ai = createAiService({ settings: settingsStub() })
+    ai.setConfig({ endpointUrl: 'https://x/v1/chat/completions', model: 'm', apiKey: 'k' })
+    const draft = await ai.importRecipe({ text: 'cacciatore recipe…', images: [] }, recipeTransport(GOOD_RECIPE_REPLY))
+    expect(draft).toMatchObject({
+      title: 'Chicken Cacciatore',
+      servings: 4,
+      prepMinutes: 15,
+      cookMinutes: 35,
+      tags: ['dinner', 'Italian']
+    })
+    expect(draft.ingredients).toHaveLength(4)
+    expect(draft.instructions).toHaveLength(2)
+  })
+
+  it('sends attachments as multimodal content parts', async () => {
+    const ai = createAiService({ settings: settingsStub() })
+    ai.setConfig({ endpointUrl: 'https://x/v1/chat/completions', model: 'm', apiKey: 'k' })
+    const seen: { body: unknown }[] = []
+    const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='
+    await ai.importRecipe({ text: '', images: [png] }, recipeTransport(GOOD_RECIPE_REPLY, seen))
+    const body = seen[0].body as { messages: { role: string; content: unknown }[] }
+    const content = body.messages[1].content as Array<Record<string, unknown>>
+    expect(Array.isArray(content)).toBe(true)
+    expect(content[1]).toMatchObject({ type: 'image_url' })
+    expect(JSON.stringify(content[1])).toContain('data:image/png;base64')
+  })
+
+  it('refuses empty input, recipe-less replies and malformed shapes', async () => {
+    const ai = createAiService({ settings: settingsStub() })
+    ai.setConfig({ endpointUrl: 'https://x/v1/chat/completions', model: 'm', apiKey: 'k' })
+    await expect(ai.importRecipe({ text: '  ', images: [] }, recipeTransport(GOOD_RECIPE_REPLY))).rejects.toThrow(
+      /paste text or attach/i
+    )
+    const noRecipe = { choices: [{ message: { content: '{"recipe":null}' } }] }
+    await expect(ai.importRecipe({ text: 'shopping list', images: [] }, recipeTransport(noRecipe))).rejects.toThrow(
+      /no recipe/i
+    )
+    const malformed = { choices: [{ message: { content: '{"recipe":{"title":""}}' } }] }
+    await expect(ai.importRecipe({ text: 'x', images: [] }, recipeTransport(malformed))).rejects.toThrow(
+      /expected shape/i
+    )
+  })
+})

@@ -22,6 +22,16 @@ export interface ParsedRecipe {
   ingredients: string[]
   instructions: string | null
   tags: string[]
+  /** photo URL from the JSON-LD image field, when present */
+  image: string | null
+}
+
+/** The page's og:image — the photo recipe sites put on their cards. */
+export function extractOgImage(html: string): string | null {
+  const m =
+    /<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["']/i.exec(html) ??
+    /<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:image["']/i.exec(html)
+  return m?.[1] ?? null
 }
 
 /** Find and parse the first schema.org Recipe in a page's JSON-LD blocks. */
@@ -71,7 +81,18 @@ export function extractRecipeJsonLd(html: string): ParsedRecipe | null {
         .map((t) => String(t).trim())
         .filter(Boolean)
         .slice(0, 8)
-      return { title: name.trim(), ingredients, instructions, tags }
+      const rawImage = rec.image
+      const image =
+        typeof rawImage === 'string'
+          ? rawImage
+          : Array.isArray(rawImage)
+            ? typeof rawImage[0] === 'string'
+              ? rawImage[0]
+              : ((rawImage[0] as Record<string, unknown> | undefined)?.url as string | undefined) ?? null
+            : typeof rawImage === 'object' && rawImage !== null
+              ? ((rawImage as Record<string, unknown>).url as string | undefined) ?? null
+              : null
+      return { title: name.trim(), ingredients, instructions, tags, image: image ?? null }
     }
     // @graph wrapper
     const graph = rec['@graph']
@@ -227,8 +248,26 @@ export function createRecipeService(db: AppDb, deps: RecipeServiceDeps = {}) {
       })
       .run()
     writeIngredientRows(id, parsed.ingredients)
+    // photo: JSON-LD image first, og:image as the fallback — optional, never fails the import
+    const imageUrl = parsed.image ?? extractOgImage(html)
+    if (imageUrl && deps.imagesDir) {
+      try {
+        const imgRes = await fetch(new URL(imageUrl, url).toString(), {
+          headers: { 'User-Agent': 'Mozilla/5.0 (compatible; OpenSkyLight/1.0)' },
+          signal: AbortSignal.timeout(15_000)
+        })
+        if (imgRes.ok) {
+          const buf = Buffer.from(await imgRes.arrayBuffer())
+          if (buf.length > 0 && buf.length <= MAX_RECIPE_IMAGE_BYTES) {
+            setImage(id, buf.toString('base64'))
+          }
+        }
+      } catch {
+        // no photo — the recipe still imports
+      }
+    }
     const [row] = db.select().from(recipes).where(eq(recipes.id, id)).all()
-    return { ...toDto(row), sourceUrl: url }
+    return toDto(row)
   }
 
   function remove(id: string): void {

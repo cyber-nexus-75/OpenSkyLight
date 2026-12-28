@@ -242,6 +242,17 @@ export interface ProvenanceDto {
   summary: string | null
 }
 
+/** A recipe extracted by AI, awaiting review before recipes:create. */
+export interface AiRecipeDraft {
+  title: string
+  ingredients: string[]
+  instructions: string[]
+  servings: number | null
+  prepMinutes: number | null
+  cookMinutes: number | null
+  tags: string[]
+}
+
 export interface RecipeDto {
   id: string
   title: string

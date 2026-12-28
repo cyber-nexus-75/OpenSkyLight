@@ -123,6 +123,7 @@ export const CHANNELS: Record<IpcChannel, ChannelMeta> = {
   'recipes:delete': { schema: s.idSchema, parentGated: true, domain: 'recipes' },
   'recipes:rate': { schema: s.recipeRateSchema, parentGated: true, domain: 'recipes' },
   'recipes:setImage': { schema: s.recipeSetImageSchema, parentGated: true, domain: 'recipes' },
+  'recipes:importAi': { schema: s.aiRecipeImportSchema, parentGated: true },
   'groceries:getState': { schema: null },
   'pantry:add': { schema: s.pantryAddSchema, domain: 'groceries' },
   'pantry:update': { schema: s.pantryUpdateSchema, domain: 'groceries' },

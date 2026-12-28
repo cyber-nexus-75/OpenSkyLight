@@ -1,5 +1,6 @@
 import type {
   AiEventDraft,
+  AiRecipeDraft,
   AssistantAskInput,
   AssistantReply,
   AppSettings,
@@ -199,6 +200,8 @@ export type IpcContract = {
   'recipes:rate': { req: { id: string; rating: number }; res: RecipeDto }
   /** set the recipe photo (base64 PNG/JPEG/WebP); stored under the wall's recipe-images dir */
   'recipes:setImage': { req: { id: string; data: string }; res: RecipeDto }
+  /** extract a recipe draft from pasted text and/or photo/PDF attachments (AI); review before create */
+  'recipes:importAi': { req: { text: string; images: string[] }; res: AiRecipeDraft }
 
   'groceries:getState': { req: void; res: GroceriesStateDto }
   'pantry:add': {
