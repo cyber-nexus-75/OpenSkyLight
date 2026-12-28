@@ -509,7 +509,7 @@ export function usePushInvalidation(): void {
       void queryClient.invalidateQueries({ queryKey: ['syncStatus'] })
     })
     const offConflict = window.osl.on('push:syncConflict', (data) => {
-      const title = (data as { title?: string })?.title ?? 'An event'
+      const title = data.title
       pushToast(`"${title}" was changed elsewhere — showing the latest version`)
     })
     return () => {

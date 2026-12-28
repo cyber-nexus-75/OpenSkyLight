@@ -445,46 +445,5 @@ export type IpcChannel = keyof IpcContract
 export type IpcReq<K extends IpcChannel> = IpcContract[K]['req']
 export type IpcRes<K extends IpcChannel> = IpcContract[K]['res']
 
-/** Channel prefixes the preload bridge will allow through. */
-export const ALLOWED_CHANNEL_PREFIXES = [
-  'app:',
-  'settings:',
-  'people:',
-  'calendars:',
-  'events:',
-  'caldav:',
-  'ics:',
-  'sync:',
-  'weather:',
-  'auth:',
-  'chores:',
-  'stars:',
-  'rewards:',
-  'lists:',
-  'listItems:',
-  'meals:',
-  'groceries:',
-  'pantry:',
-  'shopping:',
-  'screensaver:',
-  'kiosk:',
-  'rss:',
-  'camera:',
-  'unifi:',
-  'webdav:',
-  'immich:',
-  'ai:',
-  'aiScan:',
-  'recipes:',
-  'doorbell:',
-  'backup:',
-  'wallnote:',
-  'companion:',
-  'birdnet:',
-  'messages:',
-  'reminders:',
-  'assistant:'
-] as const
-
 /** Envelope used for every invoke result so errors cross the bridge cleanly. */
 export type IpcResult<T> = { ok: true; data: T } | { ok: false; error: { code: string; message: string } }

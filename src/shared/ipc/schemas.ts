@@ -1,6 +1,18 @@
 import { z } from 'zod'
 import { PALETTE_SETTINGS, type PaletteSetting } from '../themes'
-import { HOME_TILE_TYPES } from '../home'
+import { HOME_COLS, HOME_ROWS, HOME_TILE_TYPES, TILE_SPECS } from '../home'
+import {
+  CALENDAR_VIEW_KINDS,
+  CHORE_RECUR_FROM,
+  CHORE_ROUTINES,
+  EDIT_SCOPES,
+  EVENT_REMINDER_ACK_STATUSES,
+  LIST_KINDS,
+  MEAL_SLOTS,
+  PERSON_ROLES,
+  RECURRENCE_FREQS,
+  REMINDER_ACK_STATUSES
+} from '../types'
 import { isEmoji } from '../emoji'
 
 const isoInstant = z.string().refine((s) => !Number.isNaN(Date.parse(s)), 'invalid ISO datetime')
@@ -11,14 +23,14 @@ const id = z.string().min(1)
 export const personCreateSchema = z.object({
   name: z.string().trim().min(1).max(60),
   color: hexColor,
-  role: z.enum(['parent', 'child'])
+  role: z.enum(PERSON_ROLES)
 })
 
 export const personUpdateSchema = z.object({
   id,
   name: z.string().trim().min(1).max(60).optional(),
   color: hexColor.optional(),
-  role: z.enum(['parent', 'child']).optional(),
+  role: z.enum(PERSON_ROLES).optional(),
   sortOrder: z.number().int().optional(),
   birthday: z
     .string()
@@ -46,7 +58,7 @@ export const calendarUpdateSchema = z.object({
 })
 
 export const recurrenceSchema = z.object({
-  freq: z.enum(['daily', 'weekly', 'monthly', 'yearly']),
+  freq: z.enum(RECURRENCE_FREQS),
   interval: z.number().int().min(1).max(99).optional(),
   byWeekdays: z.array(z.number().int().min(0).max(6)).max(7).optional(),
   untilDate: isoDate.optional(),
@@ -87,14 +99,14 @@ export const eventPatchSchema = z.object({
 
 export const eventUpdateSchema = z.object({
   id,
-  scope: z.enum(['this', 'following', 'all']),
+  scope: z.enum(EDIT_SCOPES),
   occurrenceStart: isoInstant.optional(),
   changes: eventPatchSchema
 })
 
 export const eventDeleteSchema = z.object({
   id,
-  scope: z.enum(['this', 'following', 'all']),
+  scope: z.enum(EDIT_SCOPES),
   occurrenceStart: isoInstant.optional()
 })
 
@@ -119,7 +131,7 @@ export const messageCreateSchema = z.object({
 export const eventReminderAckSchema = z.object({
   eventId: id,
   occurrenceStart: isoInstant,
-  status: z.enum(['dismissed', 'snoozed']),
+  status: z.enum(EVENT_REMINDER_ACK_STATUSES),
   snoozeMinutes: z.number().int().min(1).max(120).optional()
 })
 
@@ -128,25 +140,31 @@ export const occurrenceQuerySchema = z.object({
   end: isoInstant
 })
 
-const homeTileSchema = z.object({
+// Every config key any tile type declares in TILE_SPECS, so a key the wall
+// can draw is a key it can save — the per-type restriction itself stays in
+// sanitizeLayout (home.ts), which reads the same TILE_SPECS.
+const HOME_TILE_CONFIG_KEYS = [
+  ...new Set(Object.values(TILE_SPECS).flatMap((spec) => spec.configKeys))
+]
+
+export const homeTileSchema = z.object({
   id: z.string().min(1).max(80),
   // every type TILE_SPECS knows, so a tile the wall can draw is a tile it can
   // save — the two lists drifting apart silently dropped whole layouts
   type: z.enum(HOME_TILE_TYPES),
-  x: z.number().int().min(0).max(11),
-  y: z.number().int().min(0).max(5),
-  w: z.number().int().min(1).max(12),
-  h: z.number().int().min(1).max(6),
+  // grid bounds derive from the same constants the renderer lays out with
+  x: z.number().int().min(0).max(HOME_COLS - 1),
+  y: z.number().int().min(0).max(HOME_ROWS - 1),
+  w: z.number().int().min(1).max(HOME_COLS),
+  h: z.number().int().min(1).max(HOME_ROWS),
   // value bounds must be >= what sanitizeLayout keeps (1..200), or a renderable
   // layout could be unsaveable
   config: z
-    .object({
-      listId: z.string().min(1).max(200).optional(),
-      feedId: z.string().min(1).max(200).optional(),
-      cameraId: z.string().min(1).max(200).optional(),
-      cameraMode: z.string().min(1).max(200).optional(),
-      birdnetUrl: z.string().min(1).max(200).optional()
-    })
+    .object(
+      Object.fromEntries(
+        HOME_TILE_CONFIG_KEYS.map((key) => [key, z.string().min(1).max(200).optional()])
+      )
+    )
     .optional()
 })
 
@@ -177,7 +195,7 @@ export const settingsPatchSchema = z.object({
     .object({
       weekStartsOn: z.union([z.literal(0), z.literal(1)]).optional(),
       defaultView: z
-        .enum(['home', 'day', 'week', 'month', 'agenda', 'chores', 'tasks', 'lists', 'groceries', 'reminders', 'rewards', 'assistant'])
+        .enum(CALENDAR_VIEW_KINDS)
         .optional(),
       homeLayout: z.array(homeTileSchema).max(24).optional(),
       timeFormat: z.enum(['12h', '24h']).optional(),
@@ -215,7 +233,6 @@ export const settingsPatchSchema = z.object({
 })
 
 export const idSchema = z.object({ id })
-export const voidSchema = z.void().or(z.undefined()).or(z.null())
 
 export const accountIdSchema = z.object({ accountId: id })
 
@@ -256,7 +273,7 @@ export const aiEventDraftSchema = z.object({
   allDay: z.boolean(),
   location: z.string().nullable(),
   description: z.string().nullable(),
-  repeat: z.enum(['daily', 'weekly', 'monthly', 'yearly']).nullable(),
+  repeat: z.enum(RECURRENCE_FREQS).nullable(),
   note: z.string().nullable()
 })
 export const aiCommitDraftSchema = z.object({
@@ -301,7 +318,7 @@ export const caldavCalendarPersonSchema = z.object({
   personId: id.nullable()
 })
 
-const routine = z.enum(['morning', 'afternoon', 'evening']).nullable()
+const routine = z.enum(CHORE_ROUTINES).nullable()
 
 /**
  * One picture, checked by the rule the renderer draws it with: a chore or a
@@ -328,7 +345,7 @@ export const choreCreateSchema = z.object({
   routine: routine.optional(),
   upForGrabs: z.boolean().optional(),
   repeatAfter: z.boolean().optional(),
-  recurFrom: z.enum(['scheduled', 'completed']).optional(),
+  recurFrom: z.enum(CHORE_RECUR_FROM).optional(),
   recurDelayDays: z.number().int().min(0).max(30).optional(),
   linkedChoreIds: z.array(id).max(20).optional()
 })
@@ -347,7 +364,7 @@ export const choreUpdateSchema = z.object({
   routine: routine.optional(),
   upForGrabs: z.boolean().optional(),
   repeatAfter: z.boolean().optional(),
-  recurFrom: z.enum(['scheduled', 'completed']).optional(),
+  recurFrom: z.enum(CHORE_RECUR_FROM).optional(),
   recurDelayDays: z.number().int().min(0).max(30).optional(),
   linkedChoreIds: z.array(id).max(20).optional(),
   active: z.boolean().optional()
@@ -404,7 +421,7 @@ export const reminderUpdateSchema = z.object({
 export const reminderAckSchema = z.object({
   reminderId: id,
   occurrenceStart: isoInstant,
-  status: z.enum(['done', 'dismissed', 'snoozed']),
+  status: z.enum(REMINDER_ACK_STATUSES),
   snoozeMinutes: z.number().int().min(1).max(1440).optional()
 })
 
@@ -413,12 +430,14 @@ export const reminderDueSchema = z.object({
   lookbackMinutes: z.number().int().min(0).max(1440).optional()
 })
 
+export const assistantTurnSchema = z.object({
+  role: z.enum(['user', 'assistant']),
+  text: z.string().max(2000)
+})
+
 export const assistantAskSchema = z.object({
   question: z.string().trim().min(1).max(500),
-  history: z
-    .array(z.object({ role: z.enum(['user', 'assistant']), text: z.string().max(2000) }))
-    .max(12)
-    .optional()
+  history: z.array(assistantTurnSchema).max(12).optional()
 })
 
 export const reminderUpcomingSchema = z.object({
@@ -428,7 +447,7 @@ export const reminderUpcomingSchema = z.object({
 export const listCreateSchema = z.object({
   name: z.string().trim().min(1).max(80),
   color: hexColor,
-  kind: z.enum(['grocery', 'todo', 'custom'])
+  kind: z.enum(LIST_KINDS)
 })
 
 export const listUpdateSchema = z.object({
@@ -443,7 +462,7 @@ export const listIdSchema = z.object({ listId: id })
 export const mealsRangeSchema = z.object({ start: isoDate, end: isoDate })
 export const mealSetSchema = z.object({
   date: isoDate,
-  slot: z.enum(['breakfast', 'lunch', 'dinner', 'snack']),
+  slot: z.enum(MEAL_SLOTS),
   text: z.string().trim().max(200).nullable(),
   recipeId: id.nullable().optional(),
   personIds: z.array(id).max(20).optional()
@@ -451,7 +470,7 @@ export const mealSetSchema = z.object({
 export const mealMoveSchema = z.object({
   id,
   date: isoDate,
-  slot: z.enum(['breakfast', 'lunch', 'dinner', 'snack'])
+  slot: z.enum(MEAL_SLOTS)
 })
 export const mealAddIngredientsSchema = z.object({ mealSlotId: id, listId: id.optional() })
 
@@ -534,3 +553,41 @@ export const pinVerifySchema = z.object({ pin: z.string().regex(/^\d{4,8}$/) })
 export const idleReportSchema = z.object({ seconds: z.number().int().min(0).max(7 * 24 * 3600) })
 
 export const pinSetSchema = z.object({ pin: z.string().regex(/^\d{4,8}$/).nullable() })
+
+// ── Inferred request types ──────────────────────────────────────────────
+// The request types derive from the schemas that validate them (z.infer), so
+// a field cannot exist in the type but be rejected — or stripped — at
+// runtime. src/shared/types re-exports these at their old import path, which
+// is what ADR-0001 deferred: the migration happens here, schema by schema,
+// not as a big-bang rewrite of IpcContract. Response DTOs and the settings
+// shape stay hand-written for now (see docs/adr/0009).
+
+export type PersonCreateInput = z.infer<typeof personCreateSchema>
+/** MM-DD or null to clear; undefined = leave unchanged. */
+export type PersonUpdateInput = z.infer<typeof personUpdateSchema>
+/** Raw avatar upload: PNG/JPEG image bytes, base64-encoded. Main resizes to 256x256. */
+export type AvatarSetInput = z.infer<typeof avatarSetSchema>
+export type CalendarCreateInput = z.infer<typeof calendarCreateSchema>
+export type CalendarUpdateInput = z.infer<typeof calendarUpdateSchema>
+/** Simplified recurrence model used by the UI; converted to/from RRULE strings. */
+export type RecurrenceInput = z.infer<typeof recurrenceSchema>
+export type EventPatch = z.infer<typeof eventPatchSchema>
+export type EventCreateInput = z.infer<typeof eventCreateSchema>
+export type EventUpdateInput = z.infer<typeof eventUpdateSchema>
+export type EventDeleteInput = z.infer<typeof eventDeleteSchema>
+export type EventReminderAckInput = z.infer<typeof eventReminderAckSchema>
+/** One AI-proposed event, shown on a review screen — never auto-committed. */
+export type AiEventDraft = z.infer<typeof aiEventDraftSchema>
+export type MessageCreateInput = z.infer<typeof messageCreateSchema>
+export type RecipeCreateInput = z.infer<typeof recipeCreateSchema>
+export type RecipeUpdateInput = z.infer<typeof recipeUpdateSchema>
+export type ChoreCreateInput = z.infer<typeof choreCreateSchema>
+export type ChoreUpdateInput = z.infer<typeof choreUpdateSchema>
+export type RewardCreateInput = z.infer<typeof rewardCreateSchema>
+export type RewardUpdateInput = z.infer<typeof rewardUpdateSchema>
+/** atTime defaults to today in the device zone on the service side. */
+export type ReminderCreateInput = z.infer<typeof reminderCreateSchema>
+export type ReminderUpdateInput = z.infer<typeof reminderUpdateSchema>
+export type ReminderAckInput = z.infer<typeof reminderAckSchema>
+export type AssistantTurn = z.infer<typeof assistantTurnSchema>
+export type AssistantAskInput = z.infer<typeof assistantAskSchema>

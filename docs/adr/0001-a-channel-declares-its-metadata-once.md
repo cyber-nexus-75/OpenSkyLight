@@ -66,3 +66,14 @@ test proves the declared keys and the registered handlers agree exactly.
   are touched, not as a big-bang rewrite.
 - GLOSSARY.md gains **Wall**, **Companion**, **Channel**, **Push event** and
   **Domain**.
+
+## Update — the deferral is partially discharged (ADR-0009)
+
+[ADR-0009](0009-request-types-derive-from-their-schemas.md) migrated the
+request side: 24 hand-written mirror interfaces became `z.infer` re-exports
+of the schemas that validate them, the shared string unions became
+const arrays both the types and the zod enums derive from, and
+`ALLOWED_CHANNEL_PREFIXES` now derives from the `CHANNELS` key set. The
+push-payload casts this ADR claimed were gone were in fact six still
+surviving; they are deleted there too. Response DTOs, `AppSettings` and the
+inline request literals remain hand-written — each a future increment.

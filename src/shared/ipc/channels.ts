@@ -223,3 +223,15 @@ export const CHANNELS: Record<IpcChannel, ChannelMeta> = {
   'sync:now': { schema: null },
   'sync:getStatus': { schema: null }
 }
+
+/**
+ * Channel prefixes the transports allow through, derived from the CHANNELS
+ * key set — the same compile-time tie `Record<IpcChannel, ChannelMeta>`
+ * gives the metadata. A domain added to the contract cannot be reachable
+ * through a stale hand-maintained prefix list (and a prefix with no channel
+ * cannot linger). The trailing colon keeps `startsWith` exact: 'ai:' never
+ * matches 'aiScan:'.
+ */
+export const ALLOWED_CHANNEL_PREFIXES: readonly string[] = [
+  ...new Set((Object.keys(CHANNELS) as IpcChannel[]).map((channel) => `${channel.split(':')[0]}:`))
+]

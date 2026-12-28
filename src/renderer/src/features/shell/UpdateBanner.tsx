@@ -11,7 +11,7 @@ export function UpdateBanner() {
 
   useEffect(() => {
     return window.osl.on('push:updateReady', (data) => {
-      setVersion((data as { version?: string })?.version ?? null)
+      setVersion(data.version)
       setDismissed(false)
       setProblem(null)
     })

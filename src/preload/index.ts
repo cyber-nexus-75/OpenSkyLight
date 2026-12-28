@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron'
-import { ALLOWED_CHANNEL_PREFIXES } from '@shared/ipc/contract'
+import { ALLOWED_CHANNEL_PREFIXES } from '@shared/ipc/channels'
 import type { MainPushEvents, PushChannel } from '@shared/ipc/events'
 
 const ALLOWED_INVOKE_PREFIXES = ALLOWED_CHANNEL_PREFIXES

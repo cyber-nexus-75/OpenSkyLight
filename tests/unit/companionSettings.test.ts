@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { ALLOWED_CHANNEL_PREFIXES } from '../../src/shared/ipc/contract'
+import { ALLOWED_CHANNEL_PREFIXES } from '../../src/shared/ipc/channels'
 import { companionChannelAllowed } from '../../src/shared/ipc/companionChannels'
 
 /**

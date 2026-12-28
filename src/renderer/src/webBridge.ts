@@ -1,4 +1,4 @@
-import { ALLOWED_CHANNEL_PREFIXES } from '@shared/ipc/contract'
+import { ALLOWED_CHANNEL_PREFIXES } from '@shared/ipc/channels'
 import { rewriteBridgeUrls } from '@shared/webBridgeUrls'
 
 /**
@@ -116,5 +116,5 @@ export function installWebBridge(): void {
       })
       .catch(() => {})
   }
-  window.osl.on('push:sleepState', (d) => syncWakeLock(Boolean((d as { sleeping?: boolean })?.sleeping)))
+  window.osl.on('push:sleepState', (d) => syncWakeLock(d.sleeping))
 }

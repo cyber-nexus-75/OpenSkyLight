@@ -1,4 +1,17 @@
-export type PersonRole = 'parent' | 'child'
+/**
+ * String-union vocabularies are declared once as const arrays; the type
+ * derives from the array and the zod request schemas derive their enums from
+ * the same array (see ipc/schemas.ts), so a value cannot exist in the type
+ * but be rejected at runtime — the defaultView/'recipes' drift this fixed.
+ *
+ * The request *Input mirrors below are re-exports of the z.infer types in
+ * ipc/schemas.ts (ADR-0009): the schema that validates a request owns its
+ * type. This file keeps the old import path so consumers did not move.
+ */
+import type { RecurrenceInput } from '../ipc/schemas'
+
+export const PERSON_ROLES = ['parent', 'child'] as const
+export type PersonRole = (typeof PERSON_ROLES)[number]
 
 export interface PersonDto {
   id: string
@@ -14,29 +27,12 @@ export interface PersonDto {
   birthYear: number | null
 }
 
-export interface PersonCreateInput {
-  name: string
-  color: string
-  role: PersonRole
-}
+export type { PersonCreateInput } from '../ipc/schemas'
 
-export interface PersonUpdateInput {
-  id: string
-  name?: string
-  color?: string
-  role?: PersonRole
-  sortOrder?: number
-  /** MM-DD or null to clear; undefined = leave unchanged */
-  birthday?: string | null
-  /** null clears; undefined = leave unchanged */
-  birthYear?: number | null
-}
+export type { PersonUpdateInput } from '../ipc/schemas'
 
 /** Raw avatar upload: PNG/JPEG image bytes, base64-encoded. Main resizes to 256x256. */
-export interface AvatarSetInput {
-  personId: string
-  data: string
-}
+export type { AvatarSetInput } from '../ipc/schemas'
 
 export type CalendarProvider = 'local' | 'ics' | 'caldav'
 
@@ -51,30 +47,15 @@ export interface CalendarDto {
   personId: string | null
 }
 
-export interface CalendarCreateInput {
-  name: string
-  color: string
-}
+export type { CalendarCreateInput } from '../ipc/schemas'
 
-export interface CalendarUpdateInput {
-  id: string
-  name?: string
-  color?: string
-  visible?: boolean
-}
+export type { CalendarUpdateInput } from '../ipc/schemas'
 
-export type RecurrenceFreq = 'daily' | 'weekly' | 'monthly' | 'yearly'
+export const RECURRENCE_FREQS = ['daily', 'weekly', 'monthly', 'yearly'] as const
+export type RecurrenceFreq = (typeof RECURRENCE_FREQS)[number]
 
 /** Simplified recurrence model used by the UI; converted to/from RRULE strings. */
-export interface RecurrenceInput {
-  freq: RecurrenceFreq
-  interval?: number
-  /** 0 = Monday ... 6 = Sunday (rrule convention) */
-  byWeekdays?: number[]
-  /** ISO date (inclusive last day the rule applies) */
-  untilDate?: string
-  count?: number
-}
+export type { RecurrenceInput } from '../ipc/schemas'
 
 export type EventStatus = 'confirmed' | 'cancelled'
 
@@ -129,87 +110,36 @@ export interface OccurrenceDto {
   personIds: string[]
 }
 
-export interface EventPatch {
-  title?: string
-  description?: string | null
-  location?: string | null
-  start?: string
-  end?: string
-  tz?: string
-  allDay?: boolean
-  personIds?: string[]
-  /** minutes before start; null = family default, -1 = off */
-  reminderMinutes?: number | null
-  countdown?: boolean
-  countdownEmoji?: string | null
-  /** undefined = leave unchanged; null = remove recurrence */
-  recurrence?: RecurrenceInput | null
-}
+export type { EventPatch } from '../ipc/schemas'
 
-export interface EventCreateInput {
-  calendarId: string
-  title: string
-  description?: string | null
-  location?: string | null
-  start: string
-  end: string
-  tz: string
-  allDay: boolean
-  personIds: string[]
-  /** minutes before start; null/omitted = family default, -1 = off */
-  reminderMinutes?: number | null
-  countdown?: boolean
-  countdownEmoji?: string | null
-  recurrence?: RecurrenceInput | null
-}
+export type { EventCreateInput } from '../ipc/schemas'
 
 /** One AI-proposed event, shown on a review screen — never auto-committed. */
-export interface AiEventDraft {
-  title: string
-  /** ISO date (yyyy-MM-dd) the draft lands on */
-  date: string
-  /** 24h local time, e.g. '16:30'; null = all-day */
-  startTime: string | null
-  endTime: string | null
-  allDay: boolean
-  location: string | null
-  description: string | null
-  /** recurrence freq the model proposed, if any */
-  repeat: 'daily' | 'weekly' | 'monthly' | 'yearly' | null
-  /** model's own note about what it was unsure of */
-  note: string | null
-}
+export type { AiEventDraft } from '../ipc/schemas'
 
-export type EditScope = 'this' | 'following' | 'all'
+export const EDIT_SCOPES = ['this', 'following', 'all'] as const
+export type EditScope = (typeof EDIT_SCOPES)[number]
 
-export interface EventUpdateInput {
-  id: string
-  scope: EditScope
-  /** Required when scope is 'this' or 'following' on a recurring event */
-  occurrenceStart?: string
-  changes: EventPatch
-}
+export type { EventUpdateInput } from '../ipc/schemas'
 
-export interface EventDeleteInput {
-  id: string
-  scope: EditScope
-  occurrenceStart?: string
-}
+export type { EventDeleteInput } from '../ipc/schemas'
 
-export type CalendarViewKind =
-  | 'home'
-  | 'day'
-  | 'week'
-  | 'month'
-  | 'agenda'
-  | 'chores'
-  | 'tasks'
-  | 'lists'
-  | 'groceries'
-  | 'reminders'
-  | 'rewards'
-  | 'recipes'
-  | 'assistant'
+export const CALENDAR_VIEW_KINDS = [
+  'home',
+  'day',
+  'week',
+  'month',
+  'agenda',
+  'chores',
+  'tasks',
+  'lists',
+  'groceries',
+  'reminders',
+  'rewards',
+  'recipes',
+  'assistant'
+] as const
+export type CalendarViewKind = (typeof CALENDAR_VIEW_KINDS)[number]
 
 export type HomeTileType =
   | 'todayEvents'
@@ -265,7 +195,8 @@ export interface HomeTile {
   config?: HomeTileConfig
 }
 
-export type ListKind = 'grocery' | 'todo' | 'custom'
+export const LIST_KINDS = ['grocery', 'todo', 'custom'] as const
+export type ListKind = (typeof LIST_KINDS)[number]
 
 export interface ListItemDto {
   id: string
@@ -282,9 +213,8 @@ export interface ListDto {
   items: ListItemDto[]
 }
 
-export type MealSlotKind = 'breakfast' | 'lunch' | 'dinner' | 'snack'
-
-export const MEAL_SLOTS: MealSlotKind[] = ['breakfast', 'lunch', 'dinner', 'snack']
+export const MEAL_SLOTS = ['breakfast', 'lunch', 'dinner', 'snack'] as const
+export type MealSlotKind = (typeof MEAL_SLOTS)[number]
 
 export interface RecipeDto {
   id: string
@@ -296,22 +226,9 @@ export interface RecipeDto {
   sourceUrl: string | null
 }
 
-export interface RecipeCreateInput {
-  title: string
-  ingredients?: string[]
-  instructions?: string | null
-  tags?: string[]
-  sourceUrl?: string | null
-}
+export type { RecipeCreateInput } from '../ipc/schemas'
 
-export interface RecipeUpdateInput {
-  id: string
-  title?: string
-  ingredients?: string[]
-  instructions?: string | null
-  tags?: string[]
-  sourceUrl?: string | null
-}
+export type { RecipeUpdateInput } from '../ipc/schemas'
 
 export interface MealSlotDto {
   id: string
@@ -326,10 +243,12 @@ export interface MealSlotDto {
   sortOrder: number
 }
 
-export type ChoreRoutine = 'morning' | 'afternoon' | 'evening' | null
+export const CHORE_ROUTINES = ['morning', 'afternoon', 'evening'] as const
+export type ChoreRoutine = (typeof CHORE_ROUTINES)[number] | null
 
 /** Where the next due date comes from: the schedule, or the last time it was done. */
-export type ChoreRecurFrom = 'scheduled' | 'completed'
+export const CHORE_RECUR_FROM = ['scheduled', 'completed'] as const
+export type ChoreRecurFrom = (typeof CHORE_RECUR_FROM)[number]
 
 export interface ChoreDto {
   id: string
@@ -360,48 +279,9 @@ export interface ChoreDto {
   sortOrder: number
 }
 
-export interface ChoreCreateInput {
-  title: string
-  /** one emoji a child can recognise the chore by; null = no picture */
-  icon?: string | null
-  /** null = up for grabs */
-  personId: string | null
-  /** 2+ ids = rotate weekly between these people; omit/empty = fixed personId */
-  rotationPersonIds?: string[]
-  /** 2+ ids = each of these people owes the chore and checks it off separately; mutually exclusive with personId, rotation and upForGrabs */
-  assigneeIds?: string[]
-  starsValue: number
-  recurrence?: RecurrenceInput | null
-  anchorDate?: string
-  routine?: ChoreRoutine
-  upForGrabs?: boolean
-  repeatAfter?: boolean
-  recurFrom?: ChoreRecurFrom
-  recurDelayDays?: number
-  linkedChoreIds?: string[]
-}
+export type { ChoreCreateInput } from '../ipc/schemas'
 
-export interface ChoreUpdateInput {
-  id: string
-  title?: string
-  /** one emoji; null clears it, undefined leaves it alone */
-  icon?: string | null
-  personId?: string | null
-  /** empty array clears the rotation; undefined = leave unchanged */
-  rotationPersonIds?: string[]
-  /** 2+ ids = multi-assign (clears personId/rotation); empty array clears a multi-assign; undefined = leave unchanged */
-  assigneeIds?: string[]
-  starsValue?: number
-  recurrence?: RecurrenceInput | null
-  anchorDate?: string
-  routine?: ChoreRoutine
-  upForGrabs?: boolean
-  repeatAfter?: boolean
-  recurFrom?: ChoreRecurFrom
-  recurDelayDays?: number
-  linkedChoreIds?: string[]
-  active?: boolean
-}
+export type { ChoreUpdateInput } from '../ipc/schemas'
 
 export interface DayChoreDto {
   choreId: string
@@ -440,21 +320,9 @@ export interface StarBalanceDto {
   balance: number
 }
 
-export interface RewardCreateInput {
-  title: string
-  /** one emoji a child can recognise the reward by; null = no picture */
-  icon?: string | null
-  costStars: number
-}
+export type { RewardCreateInput } from '../ipc/schemas'
 
-export interface RewardUpdateInput {
-  id: string
-  title?: string
-  /** one emoji; null clears it, undefined leaves it alone */
-  icon?: string | null
-  costStars?: number
-  active?: boolean
-}
+export type { RewardUpdateInput } from '../ipc/schemas'
 
 export interface RewardDto {
   id: string
@@ -488,24 +356,9 @@ export interface ReminderDto {
   active: boolean
 }
 
-export interface ReminderCreateInput {
-  title: string
-  personId?: string | null
-  /** defaults to today in the device zone */
-  anchorDate?: string
-  atTime: string
-  recurrence?: RecurrenceInput | null
-}
+export type { ReminderCreateInput } from '../ipc/schemas'
 
-export interface ReminderUpdateInput {
-  id: string
-  title?: string
-  personId?: string | null
-  anchorDate?: string
-  atTime?: string
-  recurrence?: RecurrenceInput | null
-  active?: boolean
-}
+export type { ReminderUpdateInput } from '../ipc/schemas'
 
 /** One occurrence of a reminder, resolved to the instant it should alert. */
 export interface DueReminderDto {
@@ -576,11 +429,7 @@ export interface MessageDto {
   dismissedAt: string | null
 }
 
-export interface MessageCreateInput {
-  body: string
-  personId?: string | null
-  scheduledFor?: string | null
-}
+export type { MessageCreateInput } from '../ipc/schemas'
 
 /** One event shown as a countdown: emoji, arrival day and distance. */
 export interface CountdownDto {
@@ -613,13 +462,10 @@ export interface DueEventReminderDto {
   snoozed: boolean
 }
 
-export interface EventReminderAckInput {
-  eventId: string
-  occurrenceStart: string
-  status: 'dismissed' | 'snoozed'
-  /** minutes to wait before it comes back; only for 'snoozed' */
-  snoozeMinutes?: number
-}
+export const EVENT_REMINDER_ACK_STATUSES = ['dismissed', 'snoozed'] as const
+export type EventReminderAckStatus = (typeof EVENT_REMINDER_ACK_STATUSES)[number]
+
+export type { EventReminderAckInput } from '../ipc/schemas'
 
 /**
  * Something the assistant proposes but never does on its own. The renderer
@@ -648,26 +494,14 @@ export interface AssistantReply {
   actions: AssistantAction[]
 }
 
-export interface AssistantTurn {
-  role: 'user' | 'assistant'
-  text: string
-}
+export type { AssistantTurn } from '../ipc/schemas'
 
-export interface AssistantAskInput {
-  question: string
-  /** earlier turns, oldest first — the display keeps them */
-  history?: AssistantTurn[]
-}
+export type { AssistantAskInput } from '../ipc/schemas'
 
-export type ReminderAckStatus = 'done' | 'dismissed' | 'snoozed'
+export const REMINDER_ACK_STATUSES = ['done', 'dismissed', 'snoozed'] as const
+export type ReminderAckStatus = (typeof REMINDER_ACK_STATUSES)[number]
 
-export interface ReminderAckInput {
-  reminderId: string
-  occurrenceStart: string
-  status: ReminderAckStatus
-  /** only for status 'snoozed' */
-  snoozeMinutes?: number
-}
+export type { ReminderAckInput } from '../ipc/schemas'
 
 export type PantrySource = 'manual' | 'receipt' | 'voice'
 

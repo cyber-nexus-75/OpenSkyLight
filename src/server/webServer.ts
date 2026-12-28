@@ -3,7 +3,8 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { promises as fs } from 'node:fs'
 import { extname, join, normalize, sep } from 'node:path'
 import type { Duplex } from 'node:stream'
-import { ALLOWED_CHANNEL_PREFIXES, type IpcChannel, type IpcResult } from '@shared/ipc/contract'
+import { ALLOWED_CHANNEL_PREFIXES } from '@shared/ipc/channels'
+import type { IpcChannel, IpcResult } from '@shared/ipc/contract'
 import { addBroadcastSink } from '../main/ipc/bus'
 import type { ProtocolHandler } from './electronStub'
 

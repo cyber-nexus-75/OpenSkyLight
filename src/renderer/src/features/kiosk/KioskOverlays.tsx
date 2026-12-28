@@ -244,15 +244,15 @@ export function KioskOverlays() {
 
   useEffect(() => {
     const offRing = window.osl.on('push:doorbellRing', (d) => {
-      setRingAt((d as { at?: string })?.at ?? new Date().toISOString())
+      setRingAt(d.at)
       // a ring wakes the screensaver so the door is shown immediately
       setScreensaver(false)
     })
     const offIdle = window.osl.on('push:kioskIdle', (d) => {
-      setScreensaver((d as { state?: string })?.state === 'screensaver')
+      setScreensaver(d.state === 'screensaver')
     })
     const offSleep = window.osl.on('push:sleepState', (d) => {
-      const isSleeping = Boolean((d as { sleeping?: boolean })?.sleeping)
+      const isSleeping = d.sleeping
       setSleeping(isSleeping)
       if (!isSleeping) {
         // waking from an overnight sleep in the morning → show the briefing
