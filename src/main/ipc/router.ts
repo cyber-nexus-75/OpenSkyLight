@@ -2,7 +2,7 @@ import { clipboard, dialog, shell } from 'electron'
 import { DateTime } from 'luxon'
 import { ZodError } from 'zod'
 import type { IpcChannel, IpcContract, IpcResult } from '@shared/ipc/contract'
-import { CHANNELS } from '@shared/ipc/channels'
+import { CHANNELS, MUTATION_DOMAINS } from '@shared/ipc/channels'
 import { frysCsv, frysSearchUrl, frysTextList, type FrysLine } from '@shared/groceries/frys'
 import { AppError, notFound } from '../services/errors'
 import { secretsStoredAsPlainText } from '../secretStorage'
@@ -91,6 +91,15 @@ interface ChannelEntry {
   fn: (req: unknown) => unknown
 }
 export type ChannelTable = Map<IpcChannel, ChannelEntry>
+
+/**
+ * A restore rewrites the whole portable dataset, so it announces every domain —
+ * enumerated from MUTATION_DOMAINS, not hand-listed (the old copies named 5 of
+ * the 12 and left most of the restored data stale on every other surface).
+ */
+function broadcastAllDomains(): void {
+  for (const domain of MUTATION_DOMAINS) broadcast('push:dataChanged', { domain })
+}
 
 /**
  * Run one request through the full pipeline: gate → validate → handler →
@@ -410,11 +419,7 @@ export function buildChannelTable(services: Services, version: string): ChannelT
     if (result.canceled || result.filePaths.length === 0) throw new AppError('CANCELLED', 'Restore cancelled')
     const raw = JSON.parse(readFileSync(result.filePaths[0], 'utf8'))
     const counts = services.backup.restoreBackup(raw)
-    broadcast('push:dataChanged', { domain: 'events' })
-    broadcast('push:dataChanged', { domain: 'people' })
-    broadcast('push:dataChanged', { domain: 'chores' })
-    broadcast('push:dataChanged', { domain: 'calendars' })
-    broadcast('push:dataChanged', { domain: 'settings' })
+    broadcastAllDomains()
     return counts
   })
   handle('backup:uploadNow', async () => {
@@ -428,11 +433,7 @@ export function buildChannelTable(services: Services, version: string): ChannelT
     const bytes = await services.webdav.downloadBackup(req.name)
     const raw = JSON.parse(bytes.toString('utf8'))
     const counts = services.backup.restoreBackup(raw)
-    broadcast('push:dataChanged', { domain: 'events' })
-    broadcast('push:dataChanged', { domain: 'people' })
-    broadcast('push:dataChanged', { domain: 'chores' })
-    broadcast('push:dataChanged', { domain: 'calendars' })
-    broadcast('push:dataChanged', { domain: 'settings' })
+    broadcastAllDomains()
     return counts
   })
   handle('backup:getStatus', () => services.backup.autoStatus())

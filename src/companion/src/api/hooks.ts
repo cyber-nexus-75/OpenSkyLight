@@ -1,19 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import type {
-  AppSettings,
-  CalendarCreateInput,
-  CalendarUpdateInput,
-  ChoreCreateInput,
-  ChoreUpdateInput,
-  EventCreateInput,
-  EventDeleteInput,
-  EventUpdateInput,
-  MessageCreateInput,
-  PersonCreateInput,
-  PersonUpdateInput,
-  RewardCreateInput,
-  RewardUpdateInput
-} from '@shared/types'
+import type { IpcChannel, IpcContract } from '@shared/ipc/contract'
+import { CHANNELS } from '@shared/ipc/channels'
+import { DOMAIN_KEYS } from '@shared/ipc/domainKeys'
+import type { AppSettings } from '@shared/types'
 import { rpc, uploadAvatar } from './client'
 
 /** Phone tabs get suspended constantly — focus/reconnect refetch is the real
@@ -73,32 +62,34 @@ export function useInvalidatingMutation<TInput, TOutput>(
   })
 }
 
+/**
+ * A mutation parameterized by channel, over the phone's rpc transport. The
+ * invalidation list derives from the channel's declared domain via DOMAIN_KEYS
+ * — the same map the Wall's push subscription and mutation hooks use — so the
+ * phone's lists can no longer drift from the Wall's (the phone used to
+ * invalidate ['history'], a key no query anywhere uses). Channels that declare
+ * no domain pass their status keys as extras.
+ */
+function useChannelMutation<K extends IpcChannel>(channel: K, extraKeys: string[][] = []) {
+  const domain = CHANNELS[channel].domain
+  const keys = [...(domain ? DOMAIN_KEYS[domain] : []), ...extraKeys]
+  return useInvalidatingMutation((input: IpcContract[K]['req']) => rpc(channel, input), keys)
+}
+
 export function useListMutations() {
-  const keys = [['lists']]
   return {
-    create: useInvalidatingMutation(
-      (input: { name: string; color: string; kind: 'grocery' | 'todo' | 'custom' }) => rpc('lists:create', input),
-      keys
-    ),
-    addItem: useInvalidatingMutation((input: { listId: string; text: string }) => rpc('listItems:add', input), keys),
-    toggleItem: useInvalidatingMutation((input: { id: string }) => rpc('listItems:toggle', input), keys),
-    clearChecked: useInvalidatingMutation((input: { listId: string }) => rpc('listItems:clearChecked', input), keys)
+    create: useChannelMutation('lists:create'),
+    addItem: useChannelMutation('listItems:add'),
+    toggleItem: useChannelMutation('listItems:toggle'),
+    clearChecked: useChannelMutation('listItems:clearChecked')
   }
 }
 
 export function useMealMutations() {
   return {
-    set: useInvalidatingMutation(
-      (input: Parameters<typeof rpc<'meals:set'>>[1]) => rpc('meals:set', input),
-      [['meals']]
-    ),
-    move: useInvalidatingMutation((input: Parameters<typeof rpc<'meals:move'>>[1]) => rpc('meals:move', input), [
-      ['meals']
-    ]),
-    addIngredients: useInvalidatingMutation(
-      (input: Parameters<typeof rpc<'meals:addIngredients'>>[1]) => rpc('meals:addIngredients', input),
-      [['meals'], ['lists']]
-    )
+    set: useChannelMutation('meals:set'),
+    move: useChannelMutation('meals:move'),
+    addIngredients: useChannelMutation('meals:addIngredients')
   }
 }
 
@@ -107,18 +98,11 @@ export function useRecipes() {
 }
 
 export function useChoreMutations() {
-  const keys = [['choresDay'], ['choresTasks'], ['chores'], ['balances']]
   return {
-    create: useInvalidatingMutation((input: ChoreCreateInput) => rpc('chores:create', input), keys),
-    update: useInvalidatingMutation((input: ChoreUpdateInput) => rpc('chores:update', input), keys),
-    complete: useInvalidatingMutation(
-      (input: { choreId: string; date: string; personId?: string }) => rpc('chores:complete', input),
-      keys
-    ),
-    uncomplete: useInvalidatingMutation(
-      (input: { choreId: string; date: string; personId?: string }) => rpc('chores:uncomplete', input),
-      keys
-    )
+    create: useChannelMutation('chores:create'),
+    update: useChannelMutation('chores:update'),
+    complete: useChannelMutation('chores:complete'),
+    uncomplete: useChannelMutation('chores:uncomplete')
   }
 }
 
@@ -139,26 +123,17 @@ export interface EventDraft {
 }
 
 export function useEventMutations() {
-  const keys = [['occurrences']]
-  const create = useInvalidatingMutation(
-    (input: EventCreateInput) => rpc('events:create', input),
-    keys
-  )
-  const update = useInvalidatingMutation(
-    (input: EventUpdateInput) => rpc('events:update', input),
-    keys
-  )
-  const remove = useInvalidatingMutation(
-    (input: EventDeleteInput) => rpc('events:delete', input),
-    keys
-  )
-  return { create, update, remove }
+  return {
+    create: useChannelMutation('events:create'),
+    update: useChannelMutation('events:update'),
+    remove: useChannelMutation('events:delete')
+  }
 }
 
 export function useAiImport() {
   return useInvalidatingMutation(
     (input: { text: string; images: string[]; tz: string }) => rpc('ai:importEvents', input),
-    [['occurrences']]
+    DOMAIN_KEYS['events']
   )
 }
 
@@ -166,7 +141,7 @@ export function useAvatarMutation() {
   // raw bytes over the dedicated large-body route — a 256px PNG busts the 64 KB RPC cap
   return useInvalidatingMutation(
     (input: { personId: string; bytes: ArrayBuffer }) => uploadAvatar(input.personId, input.bytes),
-    [['people']]
+    DOMAIN_KEYS['people']
   )
 }
 
@@ -190,20 +165,16 @@ export function useMessages() {
 }
 
 export function useMessageMutations() {
-  const keys = [['messages']]
   return {
-    create: useInvalidatingMutation((input: MessageCreateInput) => rpc('messages:create', input), keys),
-    remove: useInvalidatingMutation((input: { id: string }) => rpc('messages:delete', input), keys)
+    create: useChannelMutation('messages:create'),
+    remove: useChannelMutation('messages:delete')
   }
 }
 
 export function useRecipeMutations() {
   return {
-    importUrl: useInvalidatingMutation(
-      (input: { url: string }) => rpc('recipes:importUrl', input),
-      [['recipes']]
-    ),
-    remove: useInvalidatingMutation((input: { id: string }) => rpc('recipes:delete', input), [['recipes']])
+    importUrl: useChannelMutation('recipes:importUrl'),
+    remove: useChannelMutation('recipes:delete')
   }
 }
 
@@ -216,30 +187,17 @@ export function useReceipts() {
 }
 
 export function useGroceriesMutations() {
-  const keys = [['groceries']]
   return {
-    pantryAdd: useInvalidatingMutation((input: Parameters<typeof rpc<'pantry:add'>>[1]) => rpc('pantry:add', input), keys),
-    pantryUpdate: useInvalidatingMutation(
-      (input: Parameters<typeof rpc<'pantry:update'>>[1]) => rpc('pantry:update', input),
-      keys
-    ),
-    pantryAdjust: useInvalidatingMutation(
-      (input: Parameters<typeof rpc<'pantry:adjust'>>[1]) => rpc('pantry:adjust', input),
-      keys
-    ),
-    pantryRemove: useInvalidatingMutation((input: { id: string }) => rpc('pantry:remove', input), keys),
-    shoppingAdd: useInvalidatingMutation(
-      (input: Parameters<typeof rpc<'shopping:add'>>[1]) => rpc('shopping:add', input),
-      keys
-    ),
-    shoppingToggle: useInvalidatingMutation((input: { id: string }) => rpc('shopping:toggle', input), keys),
-    shoppingRemove: useInvalidatingMutation((input: { id: string }) => rpc('shopping:remove', input), keys),
-    shoppingClear: useInvalidatingMutation(() => rpc('shopping:clearChecked', undefined), keys),
-    addLowStock: useInvalidatingMutation(() => rpc('shopping:addLowStock', undefined), keys),
-    applyReceipt: useInvalidatingMutation(
-      (input: Parameters<typeof rpc<'groceries:applyReceipt'>>[1]) => rpc('groceries:applyReceipt', input),
-      keys
-    ),
+    pantryAdd: useChannelMutation('pantry:add'),
+    pantryUpdate: useChannelMutation('pantry:update'),
+    pantryAdjust: useChannelMutation('pantry:adjust'),
+    pantryRemove: useChannelMutation('pantry:remove'),
+    shoppingAdd: useChannelMutation('shopping:add'),
+    shoppingToggle: useChannelMutation('shopping:toggle'),
+    shoppingRemove: useChannelMutation('shopping:remove'),
+    shoppingClear: useChannelMutation('shopping:clearChecked'),
+    addLowStock: useChannelMutation('shopping:addLowStock'),
+    applyReceipt: useChannelMutation('groceries:applyReceipt'),
     receiptDetail: useMutation({ mutationFn: (scanId: string) => rpc('groceries:receiptDetail', { scanId }) })
   }
 }
@@ -255,8 +213,11 @@ export function useSettingsPatch() {
     mutationFn: (patch: Partial<AppSettings>) => rpc('settings:set', { patch }),
     onSuccess: (settings) => {
       queryClient.setQueryData(['settings'], settings)
-      // the palette and the frame change what every other page looks like
-      void queryClient.invalidateQueries()
+      // what a settings change refetches is declared once in DOMAIN_KEYS; the
+      // phone polls every 20s regardless, so anything the map misses self-heals
+      for (const key of DOMAIN_KEYS['settings']) {
+        void queryClient.invalidateQueries({ queryKey: key })
+      }
     }
   })
 }
@@ -276,26 +237,21 @@ export function useRedemptions() {
 }
 
 export function useRewardMutations() {
-  const keys = [['rewards'], ['balances'], ['redemptions'], ['history']]
   return {
-    create: useInvalidatingMutation((input: RewardCreateInput) => rpc('rewards:create', input), keys),
-    update: useInvalidatingMutation((input: RewardUpdateInput) => rpc('rewards:update', input), keys),
-    remove: useInvalidatingMutation((input: { id: string }) => rpc('rewards:delete', input), keys),
-    grant: useInvalidatingMutation((input: { redemptionId: string }) => rpc('rewards:grant', input), keys)
+    create: useChannelMutation('rewards:create'),
+    update: useChannelMutation('rewards:update'),
+    remove: useChannelMutation('rewards:delete'),
+    grant: useChannelMutation('rewards:grant')
   }
 }
 
 export function useCalendarMutations() {
-  const keys = [['calendars'], ['occurrences'], ['syncStatus']]
   return {
-    create: useInvalidatingMutation((input: CalendarCreateInput) => rpc('calendars:create', input), keys),
-    update: useInvalidatingMutation((input: CalendarUpdateInput) => rpc('calendars:update', input), keys),
-    remove: useInvalidatingMutation((input: { id: string }) => rpc('calendars:delete', input), keys),
-    addUsHolidays: useInvalidatingMutation(() => rpc('calendars:addUsHolidays', undefined), keys),
-    setPerson: useInvalidatingMutation(
-      (input: { calendarId: string; personId: string | null }) => rpc('caldav:setCalendarPerson', input),
-      keys
-    )
+    create: useChannelMutation('calendars:create', [['syncStatus']]),
+    update: useChannelMutation('calendars:update', [['syncStatus']]),
+    remove: useChannelMutation('calendars:delete', [['syncStatus']]),
+    addUsHolidays: useChannelMutation('calendars:addUsHolidays', [['syncStatus']]),
+    setPerson: useChannelMutation('caldav:setCalendarPerson', [['syncStatus']])
   }
 }
 
@@ -317,16 +273,15 @@ export function useSyncNow() {
  * so a phone that cannot add one cannot set anything else up.
  */
 export function usePeopleMutations() {
-  const keys = [['people'], ['chores'], ['choresDay'], ['balances'], ['occurrences']]
   return {
-    create: useInvalidatingMutation((input: PersonCreateInput) => rpc('people:create', input), keys),
-    update: useInvalidatingMutation((input: PersonUpdateInput) => rpc('people:update', input), keys),
-    remove: useInvalidatingMutation((input: { id: string }) => rpc('people:delete', input), keys),
-    removeAvatar: useInvalidatingMutation((input: { id: string }) => rpc('people:removeAvatar', input), keys),
+    create: useChannelMutation('people:create'),
+    update: useChannelMutation('people:update'),
+    remove: useChannelMutation('people:delete'),
+    removeAvatar: useChannelMutation('people:removeAvatar'),
     /** The photo goes through the large-body route; main crops it to 256×256. */
     setAvatar: useInvalidatingMutation(
       (input: { personId: string; bytes: ArrayBuffer }) => uploadAvatar(input.personId, input.bytes),
-      keys
+      DOMAIN_KEYS['people']
     )
   }
 }

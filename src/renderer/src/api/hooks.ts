@@ -1,19 +1,10 @@
 import { useEffect } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ipcInvoke } from './client'
-import type {
-  AvatarSetInput,
-  CalendarCreateInput,
-  CalendarUpdateInput,
-  EventCreateInput,
-  EventDeleteInput,
-  EventReminderAckInput,
-  MessageCreateInput,
-  EventUpdateInput,
-  PersonCreateInput,
-  PersonUpdateInput,
-  AppSettings
-} from '@shared/types'
+import type { IpcChannel, IpcContract } from '@shared/ipc/contract'
+import { CHANNELS } from '@shared/ipc/channels'
+import { DOMAIN_KEYS } from '@shared/ipc/domainKeys'
+import type { AppSettings } from '@shared/types'
 import type { DateRange } from '@shared/dates'
 import { useToasts } from '../stores/toastStore'
 
@@ -64,49 +55,54 @@ function useInvalidatingMutation<TInput, TOutput>(
   })
 }
 
+/**
+ * A mutation parameterized by channel. The invalidation list derives from the
+ * channel's declared domain via DOMAIN_KEYS, so a local mutation can never
+ * drift from what a push for the same change invalidates on every other
+ * surface. Channels that declare no domain (status and config mutations) pass
+ * their status keys as extras.
+ */
+function useChannelMutation<K extends IpcChannel>(channel: K, extraKeys: string[][] = []) {
+  const domain = CHANNELS[channel].domain
+  const keys = [...(domain ? DOMAIN_KEYS[domain] : []), ...extraKeys]
+  return useInvalidatingMutation((input: IpcContract[K]['req']) => ipcInvoke(channel, input), keys)
+}
+
 export function useEventMutations() {
-  const create = useInvalidatingMutation((input: EventCreateInput) => ipcInvoke('events:create', input), [
-    ['occurrences']
-  ])
-  const update = useInvalidatingMutation((input: EventUpdateInput) => ipcInvoke('events:update', input), [
-    ['occurrences']
-  ])
-  const remove = useInvalidatingMutation((input: EventDeleteInput) => ipcInvoke('events:delete', input), [
-    ['occurrences']
-  ])
-  return { create, update, remove }
+  return {
+    create: useChannelMutation('events:create'),
+    update: useChannelMutation('events:update'),
+    remove: useChannelMutation('events:delete')
+  }
 }
 
 export function usePeopleMutations() {
-  const keys = [['people'], ['occurrences']]
   return {
-    create: useInvalidatingMutation((input: PersonCreateInput) => ipcInvoke('people:create', input), keys),
-    update: useInvalidatingMutation((input: PersonUpdateInput) => ipcInvoke('people:update', input), keys),
-    remove: useInvalidatingMutation((input: { id: string }) => ipcInvoke('people:delete', input), keys)
+    create: useChannelMutation('people:create'),
+    update: useChannelMutation('people:update'),
+    remove: useChannelMutation('people:delete')
   }
 }
 
 export function useAvatarMutations() {
-  const keys = [['people'], ['occurrences']]
   return {
-    set: useInvalidatingMutation((input: AvatarSetInput) => ipcInvoke('people:setAvatar', input), keys),
-    remove: useInvalidatingMutation((input: { id: string }) => ipcInvoke('people:removeAvatar', input), keys)
+    set: useChannelMutation('people:setAvatar'),
+    remove: useChannelMutation('people:removeAvatar')
   }
 }
 
 export function useCalendarMutations() {
-  const keys = [['calendars'], ['occurrences']]
   return {
-    create: useInvalidatingMutation((input: CalendarCreateInput) => ipcInvoke('calendars:create', input), keys),
-    update: useInvalidatingMutation((input: CalendarUpdateInput) => ipcInvoke('calendars:update', input), keys),
-    remove: useInvalidatingMutation((input: { id: string }) => ipcInvoke('calendars:delete', input), keys)
+    create: useChannelMutation('calendars:create'),
+    update: useChannelMutation('calendars:update'),
+    remove: useChannelMutation('calendars:delete')
   }
 }
 
 export function useSettingsMutation() {
   return useInvalidatingMutation(
     (patch: Partial<AppSettings>) => ipcInvoke('settings:set', { patch }),
-    [['settings'], ['occurrences'], ['weather']]
+    DOMAIN_KEYS['settings']
   )
 }
 
@@ -147,47 +143,29 @@ export function useCaldavMutations() {
       (input: { accountId: string }) => ipcInvoke('caldav:disconnect', input),
       calendarKeys
     ),
-    setCalendarSelected: useInvalidatingMutation(
-      (input: {
-        accountId: string
-        calendarUrl: string
-        name: string
-        color: string
-        readOnly: boolean
-        selected: boolean
-        personId: string | null
-      }) => ipcInvoke('caldav:setCalendarSelected', input),
-      calendarKeys
-    ),
-    setCalendarPerson: useInvalidatingMutation(
-      (input: { calendarId: string; personId: string | null }) =>
-        ipcInvoke('caldav:setCalendarPerson', input),
-      [['calendars'], ['occurrences']]
-    )
+    setCalendarSelected: useChannelMutation('caldav:setCalendarSelected', [
+      ['caldavStatus'],
+      ['caldavRemoteCalendars'],
+      ['syncStatus']
+    ]),
+    setCalendarPerson: useChannelMutation('caldav:setCalendarPerson')
   }
 }
 
 export function useIcsMutations() {
   return {
-    add: useInvalidatingMutation(
-      (input: { url: string; name: string; color: string }) => ipcInvoke('ics:add', input),
-      [['calendars'], ['occurrences'], ['syncStatus']]
-    )
+    add: useChannelMutation('ics:add', [['syncStatus']])
   }
 }
 
 export function useAiImport() {
-  const calendarKeys = [['calendars'], ['occurrences']]
   return {
     setConfig: useInvalidatingMutation(
       (input: { endpointUrl: string; model: string; apiKey: string }) => ipcInvoke('ai:setConfig', input),
       [['aiStatus']]
     ),
     clearConfig: useInvalidatingMutation(() => ipcInvoke('ai:clearConfig', undefined), [['aiStatus']]),
-    importEvents: useInvalidatingMutation(
-      (input: { text: string; images: string[]; tz: string }) => ipcInvoke('ai:importEvents', input),
-      calendarKeys
-    )
+    importEvents: useChannelMutation('ai:importEvents', [['calendars']])
   }
 }
 
@@ -252,26 +230,12 @@ export function useBalances() {
 }
 
 export function useChoreMutations() {
-  const defKeys = [['chores'], ['choresDay'], ['choresTasks']]
-  const checkKeys = [['choresDay'], ['choresTasks'], ['balances']]
   return {
-    create: useInvalidatingMutation(
-      (input: Parameters<typeof ipcInvoke<'chores:create'>>[1]) => ipcInvoke('chores:create', input),
-      defKeys
-    ),
-    update: useInvalidatingMutation(
-      (input: Parameters<typeof ipcInvoke<'chores:update'>>[1]) => ipcInvoke('chores:update', input),
-      defKeys
-    ),
-    remove: useInvalidatingMutation((input: { id: string }) => ipcInvoke('chores:delete', input), defKeys),
-    complete: useInvalidatingMutation(
-      (input: { choreId: string; date: string; personId?: string }) => ipcInvoke('chores:complete', input),
-      checkKeys
-    ),
-    uncomplete: useInvalidatingMutation(
-      (input: { choreId: string; date: string; personId?: string }) => ipcInvoke('chores:uncomplete', input),
-      checkKeys
-    )
+    create: useChannelMutation('chores:create'),
+    update: useChannelMutation('chores:update'),
+    remove: useChannelMutation('chores:delete'),
+    complete: useChannelMutation('chores:complete'),
+    uncomplete: useChannelMutation('chores:uncomplete')
   }
 }
 
@@ -296,24 +260,11 @@ export function useRedemptionHistory(limit = 50) {
 
 export function useRewardMutations() {
   return {
-    create: useInvalidatingMutation(
-      (input: { title: string; costStars: number }) => ipcInvoke('rewards:create', input),
-      [['rewards']]
-    ),
-    update: useInvalidatingMutation(
-      (input: { id: string; title?: string; costStars?: number; active?: boolean }) =>
-        ipcInvoke('rewards:update', input),
-      [['rewards']]
-    ),
-    remove: useInvalidatingMutation((input: { id: string }) => ipcInvoke('rewards:delete', input), [['rewards']]),
-    redeem: useInvalidatingMutation(
-      (input: { rewardId: string; personId: string }) => ipcInvoke('rewards:redeem', input),
-      [['balances'], ['redemptions'], ['redemptionHistory']]
-    ),
-    grant: useInvalidatingMutation(
-      (input: { redemptionId: string }) => ipcInvoke('rewards:grant', input),
-      [['redemptions'], ['redemptionHistory']]
-    )
+    create: useChannelMutation('rewards:create'),
+    update: useChannelMutation('rewards:update'),
+    remove: useChannelMutation('rewards:delete'),
+    redeem: useChannelMutation('rewards:redeem'),
+    grant: useChannelMutation('rewards:grant')
   }
 }
 
@@ -373,11 +324,10 @@ export function useMessages() {
 }
 
 export function useMessageMutations() {
-  const keys = [['messages'], ['messagesDue']]
   return {
-    create: useInvalidatingMutation((input: MessageCreateInput) => ipcInvoke('messages:create', input), keys),
-    dismiss: useInvalidatingMutation((input: { id: string }) => ipcInvoke('messages:dismiss', input), keys),
-    remove: useInvalidatingMutation((input: { id: string }) => ipcInvoke('messages:delete', input), keys)
+    create: useChannelMutation('messages:create'),
+    dismiss: useChannelMutation('messages:dismiss'),
+    remove: useChannelMutation('messages:delete')
   }
 }
 
@@ -391,28 +341,15 @@ export function useCountdowns() {
 }
 
 export function useEventReminderAck() {
-  return useInvalidatingMutation(
-    (input: EventReminderAckInput) => ipcInvoke('events:ackReminder', input),
-    [['eventReminderDue']]
-  )
+  return useChannelMutation('events:ackReminder')
 }
 
 export function useReminderMutations() {
-  const defKeys = [['reminders'], ['reminderUpcoming'], ['reminderDue']]
   return {
-    create: useInvalidatingMutation(
-      (input: Parameters<typeof ipcInvoke<'reminders:create'>>[1]) => ipcInvoke('reminders:create', input),
-      defKeys
-    ),
-    update: useInvalidatingMutation(
-      (input: Parameters<typeof ipcInvoke<'reminders:update'>>[1]) => ipcInvoke('reminders:update', input),
-      defKeys
-    ),
-    remove: useInvalidatingMutation((input: { id: string }) => ipcInvoke('reminders:delete', input), defKeys),
-    ack: useInvalidatingMutation(
-      (input: Parameters<typeof ipcInvoke<'reminders:ack'>>[1]) => ipcInvoke('reminders:ack', input),
-      [['reminderDue'], ['reminderUpcoming']]
-    )
+    create: useChannelMutation('reminders:create'),
+    update: useChannelMutation('reminders:update'),
+    remove: useChannelMutation('reminders:delete'),
+    ack: useChannelMutation('reminders:ack')
   }
 }
 
@@ -421,27 +358,14 @@ export function useLists() {
 }
 
 export function useListMutations() {
-  const keys = [['lists']]
   return {
-    create: useInvalidatingMutation(
-      (input: Parameters<typeof ipcInvoke<'lists:create'>>[1]) => ipcInvoke('lists:create', input),
-      keys
-    ),
-    update: useInvalidatingMutation(
-      (input: { id: string; name?: string; color?: string }) => ipcInvoke('lists:update', input),
-      keys
-    ),
-    remove: useInvalidatingMutation((input: { id: string }) => ipcInvoke('lists:delete', input), keys),
-    addItem: useInvalidatingMutation(
-      (input: { listId: string; text: string }) => ipcInvoke('listItems:add', input),
-      keys
-    ),
-    toggleItem: useInvalidatingMutation((input: { id: string }) => ipcInvoke('listItems:toggle', input), keys),
-    removeItem: useInvalidatingMutation((input: { id: string }) => ipcInvoke('listItems:delete', input), keys),
-    clearChecked: useInvalidatingMutation(
-      (input: { listId: string }) => ipcInvoke('listItems:clearChecked', input),
-      keys
-    )
+    create: useChannelMutation('lists:create'),
+    update: useChannelMutation('lists:update'),
+    remove: useChannelMutation('lists:delete'),
+    addItem: useChannelMutation('listItems:add'),
+    toggleItem: useChannelMutation('listItems:toggle'),
+    removeItem: useChannelMutation('listItems:delete'),
+    clearChecked: useChannelMutation('listItems:clearChecked')
   }
 }
 
@@ -457,40 +381,21 @@ export function useReceipts() {
 }
 
 export function useGroceriesMutations() {
-  const keys = [['groceries']]
   return {
-    pantryAdd: useInvalidatingMutation(
-      (input: Parameters<typeof ipcInvoke<'pantry:add'>>[1]) => ipcInvoke('pantry:add', input),
-      keys
-    ),
-    pantryUpdate: useInvalidatingMutation(
-      (input: Parameters<typeof ipcInvoke<'pantry:update'>>[1]) => ipcInvoke('pantry:update', input),
-      keys
-    ),
-    pantryAdjust: useInvalidatingMutation(
-      (input: Parameters<typeof ipcInvoke<'pantry:adjust'>>[1]) => ipcInvoke('pantry:adjust', input),
-      keys
-    ),
-    pantryRemove: useInvalidatingMutation((input: { id: string }) => ipcInvoke('pantry:remove', input), keys),
-    shoppingAdd: useInvalidatingMutation(
-      (input: Parameters<typeof ipcInvoke<'shopping:add'>>[1]) => ipcInvoke('shopping:add', input),
-      keys
-    ),
-    shoppingUpdate: useInvalidatingMutation(
-      (input: Parameters<typeof ipcInvoke<'shopping:update'>>[1]) => ipcInvoke('shopping:update', input),
-      keys
-    ),
-    shoppingToggle: useInvalidatingMutation((input: { id: string }) => ipcInvoke('shopping:toggle', input), keys),
-    shoppingRemove: useInvalidatingMutation((input: { id: string }) => ipcInvoke('shopping:remove', input), keys),
-    shoppingClear: useInvalidatingMutation(() => ipcInvoke('shopping:clearChecked', undefined), keys),
-    addLowStock: useInvalidatingMutation(() => ipcInvoke('shopping:addLowStock', undefined), keys),
-    applyReceipt: useInvalidatingMutation(
-      (input: Parameters<typeof ipcInvoke<'groceries:applyReceipt'>>[1]) => ipcInvoke('groceries:applyReceipt', input),
-      keys
-    ),
+    pantryAdd: useChannelMutation('pantry:add'),
+    pantryUpdate: useChannelMutation('pantry:update'),
+    pantryAdjust: useChannelMutation('pantry:adjust'),
+    pantryRemove: useChannelMutation('pantry:remove'),
+    shoppingAdd: useChannelMutation('shopping:add'),
+    shoppingUpdate: useChannelMutation('shopping:update'),
+    shoppingToggle: useChannelMutation('shopping:toggle'),
+    shoppingRemove: useChannelMutation('shopping:remove'),
+    shoppingClear: useChannelMutation('shopping:clearChecked'),
+    addLowStock: useChannelMutation('shopping:addLowStock'),
+    applyReceipt: useChannelMutation('groceries:applyReceipt'),
     scanReceipt: useInvalidatingMutation(
       (data: string) => ipcInvoke('groceries:scanReceipt', { data }),
-      keys
+      DOMAIN_KEYS['groceries']
     ),
     openFrys: useMutation({ mutationFn: (query?: string) => ipcInvoke('groceries:openFrys', { query }) }),
     copyList: useMutation({ mutationFn: (format: 'text' | 'csv') => ipcInvoke('groceries:copyList', { format }) }),
@@ -508,18 +413,9 @@ export function useMeals(start: string, end: string) {
 
 export function useMealMutations() {
   return {
-    set: useInvalidatingMutation(
-      (input: Parameters<typeof ipcInvoke<'meals:set'>>[1]) => ipcInvoke('meals:set', input),
-      [['meals']]
-    ),
-    move: useInvalidatingMutation(
-      (input: Parameters<typeof ipcInvoke<'meals:move'>>[1]) => ipcInvoke('meals:move', input),
-      [['meals']]
-    ),
-    addIngredients: useInvalidatingMutation(
-      (input: Parameters<typeof ipcInvoke<'meals:addIngredients'>>[1]) => ipcInvoke('meals:addIngredients', input),
-      [['meals'], ['lists']]
-    )
+    set: useChannelMutation('meals:set'),
+    move: useChannelMutation('meals:move'),
+    addIngredients: useChannelMutation('meals:addIngredients')
   }
 }
 
@@ -528,17 +424,10 @@ export function useRecipes() {
 }
 
 export function useRecipeMutations() {
-  const keys = [['recipes'], ['meals']]
   return {
-    create: useInvalidatingMutation(
-      (input: Parameters<typeof ipcInvoke<'recipes:create'>>[1]) => ipcInvoke('recipes:create', input),
-      keys
-    ),
-    update: useInvalidatingMutation(
-      (input: Parameters<typeof ipcInvoke<'recipes:update'>>[1]) => ipcInvoke('recipes:update', input),
-      keys
-    ),
-    remove: useInvalidatingMutation((input: { id: string }) => ipcInvoke('recipes:delete', input), keys)
+    create: useChannelMutation('recipes:create'),
+    update: useChannelMutation('recipes:update'),
+    remove: useChannelMutation('recipes:delete')
   }
 }
 
@@ -608,34 +497,11 @@ export function usePushInvalidation(): void {
   useEffect(() => {
     const offData = window.osl.on('push:dataChanged', (data) => {
       // data is typed by MainPushEvents — no cast; the domain union is shared
-      // with main (@shared/ipc/channels), so a domain main broadcasts is one
-      // this chain can name.
-      const domain = data.domain
-      if (domain === 'events') {
-        void queryClient.invalidateQueries({ queryKey: ['occurrences'] })
-        void queryClient.invalidateQueries({ queryKey: ['countdowns'] })
-      }
-      else if (domain) void queryClient.invalidateQueries({ queryKey: [domain] })
-      if (domain === 'calendars') void queryClient.invalidateQueries({ queryKey: ['occurrences'] })
-      if (domain === 'messages') {
-        void queryClient.invalidateQueries({ queryKey: ['messages'] })
-        void queryClient.invalidateQueries({ queryKey: ['messagesDue'] })
-      }
-      if (domain === 'reminders') {
-        void queryClient.invalidateQueries({ queryKey: ['reminderUpcoming'] })
-        void queryClient.invalidateQueries({ queryKey: ['reminderDue'] })
-      }
-      if (domain === 'chores') {
-        // chore day views and star balances key off their own roots
-        void queryClient.invalidateQueries({ queryKey: ['choresDay'] })
-        void queryClient.invalidateQueries({ queryKey: ['choresTasks'] })
-        void queryClient.invalidateQueries({ queryKey: ['balances'] })
-        void queryClient.invalidateQueries({ queryKey: ['streaks'] })
-      }
-      if (domain === 'recipes') {
-        // parity with the local mutation path, which invalidates both keys
-        void queryClient.invalidateQueries({ queryKey: ['recipes'] })
-        void queryClient.invalidateQueries({ queryKey: ['meals'] })
+      // with main (@shared/ipc/channels), and what the domain refetches is
+      // declared once in DOMAIN_KEYS (@shared/ipc/domainKeys) — the if-chain
+      // that used to live here drifted from the mutation hooks' hand lists.
+      for (const key of DOMAIN_KEYS[data.domain]) {
+        void queryClient.invalidateQueries({ queryKey: key })
       }
     })
     const offStatus = window.osl.on('push:syncStatus', () => {

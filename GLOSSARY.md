@@ -43,6 +43,10 @@ _Avoid_: Notification, broadcast (the bus verb), websocket message
 **Domain**:
 The refetch vocabulary a **Push event** carries: `events`, `people`,
 `calendars`, `settings`, `lists`, `meals`, `recipes`, `chores`, `groceries`,
-`reminders`, `messages`. One union, shared by main (which broadcasts it) and the
-surfaces (which invalidate their queries against it).
+`reminders`, `messages`, `cameras`. One union, shared by main (which broadcasts
+it) and the surfaces (which invalidate their queries against it). What each
+domain refetches — its query-key roots — is declared once in
+`src/shared/ipc/domainKeys.ts` (`DOMAIN_KEYS`) and consumed by the Wall's push
+subscription, both surfaces' mutation hooks, and the restore broadcast; those
+lists used to be hand-copied per call site and drifted.
 _Avoid_: Category, topic, slice

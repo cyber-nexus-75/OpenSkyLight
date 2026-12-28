@@ -4,21 +4,28 @@ import * as s from './schemas'
 
 /**
  * The domain the renderer should refetch when a channel mutates data. One union,
- * shared by main (which broadcasts it) and the renderer (which invalidates
+ * shared by main (which broadcasts it) and the surfaces (which invalidate
  * against it) — the two used to keep separate copies and drift.
+ *
+ * The runtime array is the source; the type derives from it, so a domain added
+ * to the union exists at runtime for the restore broadcast to enumerate.
+ * What each domain refetches is declared once in ./domainKeys (DOMAIN_KEYS).
  */
-export type MutationDomain =
-  | 'events'
-  | 'people'
-  | 'calendars'
-  | 'settings'
-  | 'lists'
-  | 'meals'
-  | 'recipes'
-  | 'chores'
-  | 'groceries'
-  | 'reminders'
-  | 'messages'
+export const MUTATION_DOMAINS = [
+  'events',
+  'people',
+  'calendars',
+  'settings',
+  'lists',
+  'meals',
+  'recipes',
+  'chores',
+  'groceries',
+  'reminders',
+  'messages',
+  'cameras'
+] as const
+export type MutationDomain = (typeof MUTATION_DOMAINS)[number]
 
 /**
  * Everything a transport or client must know about one channel, declared once.
@@ -108,7 +115,7 @@ export const CHANNELS: Record<IpcChannel, ChannelMeta> = {
   'meals:getRange': { schema: s.mealsRangeSchema },
   'meals:set': { schema: s.mealSetSchema, domain: 'meals' },
   'meals:move': { schema: s.mealMoveSchema, domain: 'meals' },
-  'meals:addIngredients': { schema: s.mealAddIngredientsSchema, domain: 'lists' },
+  'meals:addIngredients': { schema: s.mealAddIngredientsSchema, domain: 'meals' },
   'recipes:list': { schema: null },
   'recipes:create': { schema: s.recipeCreateSchema, parentGated: true, domain: 'recipes' },
   'recipes:update': { schema: s.recipeUpdateSchema, parentGated: true, domain: 'recipes' },
@@ -155,15 +162,15 @@ export const CHANNELS: Record<IpcChannel, ChannelMeta> = {
   'assistant:ask': { schema: s.assistantAskSchema },
   'camera:list': { schema: null },
   'camera:status': { schema: null },
-  'camera:add': { schema: s.cameraAddSchema, parentGated: true },
-  'camera:remove': { schema: s.cameraIdSchema, parentGated: true },
+  'camera:add': { schema: s.cameraAddSchema, parentGated: true, domain: 'cameras' },
+  'camera:remove': { schema: s.cameraIdSchema, parentGated: true, domain: 'cameras' },
   'camera:start': { schema: s.cameraIdSchema },
   'camera:stop': { schema: s.cameraSessionSchema },
   'unifi:getStatus': { schema: null },
   'unifi:connect': { schema: s.unifiConnectSchema, parentGated: true },
   'unifi:disconnect': { schema: null, parentGated: true },
   'unifi:listCameras': { schema: null },
-  'unifi:importCamera': { schema: s.unifiImportSchema, parentGated: true },
+  'unifi:importCamera': { schema: s.unifiImportSchema, parentGated: true, domain: 'cameras' },
   'unifi:recentMotion': { schema: s.unifiRecentMotionSchema },
   'rss:getFeed': { schema: s.rssFeedSchema },
   'birdnet:getDetections': { schema: s.birdnetUrlSchema },
@@ -194,12 +201,12 @@ export const CHANNELS: Record<IpcChannel, ChannelMeta> = {
   'wallnote:set': { schema: s.wallnoteSetSchema },
   'backup:getStatus': { schema: null },
   'doorbell:getStatus': { schema: null },
-  'doorbell:setCamera': { schema: s.doorbellCameraSchema, parentGated: true },
+  'doorbell:setCamera': { schema: s.doorbellCameraSchema, parentGated: true, domain: 'cameras' },
   'doorbell:rotateToken': { schema: null, parentGated: true },
   'aiScan:getPending': { schema: null },
   'aiScan:clear': { schema: null },
   'aiScan:removeDraft': { schema: s.aiScanRemoveSchema },
-  'ai:importEvents': { schema: s.aiImportSchema },
+  'ai:importEvents': { schema: s.aiImportSchema, domain: 'events' },
   'kiosk:previewScreensaver': { schema: null },
   'kiosk:reportIdle': { schema: s.idleReportSchema },
   'kiosk:activity': { schema: null },

@@ -7,6 +7,7 @@ import { UnifiSection } from './UnifiSection'
 import { THEMES, type PaletteTheme } from '@shared/themes'
 import { useActivePalette } from '../../lib/useTheme'
 import { normalizeStoreBaseUrl } from '@shared/groceries/frys'
+import { allDomainKeys } from '@shared/ipc/domainKeys'
 import {
   useAuthMutations,
   useAuthStatus,
@@ -1671,10 +1672,10 @@ function BackupSection() {
     onSuccess: (_data, fn) => {
       void queryClient.invalidateQueries({ queryKey: ['backupStatus'] })
       void queryClient.invalidateQueries({ queryKey: ['backupRemote'] })
-      void queryClient.invalidateQueries({ queryKey: ['people'] })
-      void queryClient.invalidateQueries({ queryKey: ['calendars'] })
-      void queryClient.invalidateQueries({ queryKey: ['occurrences'] })
-      void queryClient.invalidateQueries({ queryKey: ['settings'] })
+      // a restore rewrites the whole portable dataset — refetch every domain's
+      // keys, declared once in DOMAIN_KEYS (the hand list here named 6 keys and
+      // left most of the restored data stale)
+      for (const key of allDomainKeys()) void queryClient.invalidateQueries({ queryKey: key })
       fn === undefined // no-op to keep ts happy about the unused arg
     },
     onError: (err: Error) => pushToast(err.message)
