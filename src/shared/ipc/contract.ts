@@ -204,6 +204,16 @@ export type IpcContract = {
   }
   /** relative quantity change (voice: "used 2 eggs"); floored at 0 */
   'pantry:adjust': { req: { id: string; delta: number }; res: PantryItemDto }
+  /**
+   * Cook-mode "used this ingredient": match the pantry row by normalized name,
+   * deduct one, and add it to the shopping list when it drops to/below its
+   * minimum — one main-side transaction, where the renderer used to compose
+   * the same steps as a non-atomic saga.
+   */
+  'pantry:consumeIngredient': {
+    req: { name: string; recipeTitle?: string }
+    res: { consumed: boolean; item: PantryItemDto | null; addedToShopping: boolean }
+  }
   'pantry:remove': { req: { id: string }; res: void }
   'shopping:add': { req: { name: string; quantity?: number; unit?: string | null; note?: string | null }; res: ShoppingItemDto }
   'shopping:update': { req: { id: string; name?: string; quantity?: number; note?: string | null }; res: ShoppingItemDto }
@@ -382,6 +392,16 @@ export type IpcContract = {
   'ai:importEvents': {
     req: { text: string; images: string[]; tz: string }
     res: { drafts: AiEventDraft[] }
+  }
+  /**
+   * Commit one AI draft to a calendar. The draft→event conversion is the
+   * shared pure function draftToEventInput; when `source` names a pending-queue
+   * batch, the draft is also removed from the queue — the two steps the
+   * renderer used to chain itself.
+   */
+  'ai:commitDraft': {
+    req: { calendarId: string; draft: AiEventDraft; tz: string; source?: { batch: number; index: number } }
+    res: EventDto
   }
   'kiosk:previewScreensaver': { req: void; res: void }
   /** Web-kiosk clients report their own idle time so the screensaver works without OS power APIs. */

@@ -164,6 +164,65 @@ export function createGroceriesService(db: AppDb) {
     return pantryUpdate({ id, quantity: Math.max(0, row.quantity + delta) })
   }
 
+  /**
+   * Cook-mode "used this ingredient": match the pantry row by normalized name,
+   * deduct one (floored at zero), and put it on the shopping list when it drops
+   * to/below its minimum — all inside one transaction, so a crash between the
+   * deduct and the list add cannot lose either half. The renderer used to
+   * compose these steps as a saga across three channels; the match also moves
+   * main-side, onto the nameKey column groceries already maintains.
+   */
+  function consumeIngredient(input: { name: string; recipeTitle?: string }): {
+    consumed: boolean
+    item: PantryItemDto | null
+    addedToShopping: boolean
+  } {
+    const nameKey = normalizeItemName(input.name)
+    return db.transaction((tx) => {
+      const row = tx
+        .select()
+        .from(pantryItems)
+        .where(and(eq(pantryItems.nameKey, nameKey), isNull(pantryItems.deletedAt)))
+        .get()
+      if (!row) return { consumed: false, item: null, addedToShopping: false }
+      const quantity = Math.max(0, row.quantity - 1)
+      tx.update(pantryItems).set({ quantity, updatedAt: now() }).where(eq(pantryItems.id, row.id)).run()
+      let addedToShopping = false
+      if (quantity <= row.minQuantity) {
+        // same bump-or-insert semantics as shoppingAdd, inside this transaction
+        const note = input.recipeTitle ? `Low stock — used in ${input.recipeTitle}` : null
+        const existing = tx
+          .select()
+          .from(shoppingItems)
+          .where(and(eq(shoppingItems.nameKey, nameKey), eq(shoppingItems.checked, false)))
+          .get()
+        if (existing) {
+          tx.update(shoppingItems)
+            .set({ quantity: existing.quantity + 1, note: note ?? existing.note })
+            .where(eq(shoppingItems.id, existing.id))
+            .run()
+        } else {
+          const [{ value: maxSort }] = tx.select({ value: max(shoppingItems.sortOrder) }).from(shoppingItems).all()
+          tx.insert(shoppingItems)
+            .values({
+              id: uuidv7(),
+              name: row.name,
+              nameKey,
+              quantity: 1,
+              unit: row.unit,
+              note,
+              checked: false,
+              sortOrder: (maxSort ?? 0) + 1,
+              createdAt: now()
+            })
+            .run()
+        }
+        addedToShopping = true
+      }
+      return { consumed: true, item: pantryDto({ ...row, quantity }), addedToShopping }
+    })
+  }
+
   function pantryRemove(id: string): void {
     const result = db
       .update(pantryItems)
@@ -279,6 +338,7 @@ export function createGroceriesService(db: AppDb) {
     pantryAdd,
     pantryUpdate,
     pantryAdjust,
+    consumeIngredient,
     pantryRemove,
     shoppingAdd,
     shoppingUpdate,

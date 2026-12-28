@@ -1960,26 +1960,9 @@ function AiImportSection() {
     const cal = writable[0]
     if (!cal) return
     const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
-    const start = draft.allDay
-      ? new Date(`${draft.date}T00:00:00`).toISOString()
-      : new Date(`${draft.date}T${draft.startTime}:00`).toISOString()
-    const end = draft.allDay
-      ? new Date(new Date(`${draft.date}T00:00:00`).getTime() + 86400000).toISOString()
-      : draft.endTime
-        ? new Date(`${draft.date}T${draft.endTime}:00`).toISOString()
-        : new Date(new Date(`${draft.date}T${draft.startTime}:00`).getTime() + 3600000).toISOString()
-    void ipcInvoke('events:create', {
-      calendarId: cal.id,
-      title: draft.title,
-      location: draft.location,
-      description: draft.description,
-      start,
-      end,
-      tz: zone,
-      allDay: draft.allDay,
-      personIds: [],
-      recurrence: draft.repeat ? { freq: draft.repeat } : null
-    }).then(() => {
+    // one channel commits the draft — the draft→event conversion is the shared
+    // draftToEventInput, not a copy inside this file (ADR-0007)
+    void ipcInvoke('ai:commitDraft', { calendarId: cal.id, draft, tz: zone }).then(() => {
       void queryClient.invalidateQueries({ queryKey: ['occurrences'] })
       setDrafts((d) => (d ?? []).filter((x) => x !== draft))
     })
@@ -2050,27 +2033,14 @@ function AiImportSection() {
                     <button
                       type="button"
                       onClick={() => {
-                        void ipcInvoke('events:create', {
+                        // commit + dequeue in one channel call (ADR-0007)
+                        void ipcInvoke('ai:commitDraft', {
                           calendarId: writable[0].id,
-                          title: d.title,
-                          location: d.location,
-                          description: d.description,
-                          start: d.allDay
-                            ? new Date(`${d.date}T00:00:00`).toISOString()
-                            : new Date(`${d.date}T${d.startTime}:00`).toISOString(),
-                          end: d.allDay
-                            ? new Date(new Date(`${d.date}T00:00:00`).getTime() + 86400000).toISOString()
-                            : d.endTime
-                              ? new Date(`${d.date}T${d.endTime}:00`).toISOString()
-                              : new Date(new Date(`${d.date}T${d.startTime}:00`).getTime() + 3600000).toISOString(),
+                          draft: d,
                           tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
-                          allDay: d.allDay,
-                          personIds: [],
-                          recurrence: d.repeat ? { freq: d.repeat } : null
+                          source: { batch: bi, index: di }
                         }).then(() => {
-                          void ipcInvoke('aiScan:removeDraft', { batch: bi, index: di }).then(() => {
-                            void queryClient.invalidateQueries({ queryKey: ['aiScanPending'] })
-                          })
+                          void queryClient.invalidateQueries({ queryKey: ['aiScanPending'] })
                           void queryClient.invalidateQueries({ queryKey: ['occurrences'] })
                         })
                       }}

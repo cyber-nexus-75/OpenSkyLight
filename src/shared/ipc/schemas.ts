@@ -248,6 +248,23 @@ export const aiImportSchema = z.object({
   images: z.array(z.string().min(1).max(14_000_000)).max(5),
   tz: z.string().min(1).max(64)
 })
+export const aiEventDraftSchema = z.object({
+  title: z.string().min(1),
+  date: z.string().min(1),
+  startTime: z.string().nullable(),
+  endTime: z.string().nullable(),
+  allDay: z.boolean(),
+  location: z.string().nullable(),
+  description: z.string().nullable(),
+  repeat: z.enum(['daily', 'weekly', 'monthly', 'yearly']).nullable(),
+  note: z.string().nullable()
+})
+export const aiCommitDraftSchema = z.object({
+  calendarId: id,
+  draft: aiEventDraftSchema,
+  tz: z.string().min(1).max(64),
+  source: z.object({ batch: z.number().int().min(0), index: z.number().int().min(0) }).optional()
+})
 export const webdavConnectSchema = z.object({
   url: z.string().trim().min(8).max(2000),
   username: z.string().trim().min(1).max(200),
@@ -472,6 +489,7 @@ export const pantryUpdateSchema = z.object({
 })
 
 export const pantryAdjustSchema = z.object({ id, delta: z.number().min(-100000).max(100000) })
+export const pantryConsumeSchema = z.object({ name: z.string().trim().min(1).max(500), recipeTitle: z.string().max(500).optional() })
 
 export const shoppingAddSchema = z.object({
   name: z.string().trim().min(1).max(120),

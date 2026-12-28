@@ -385,6 +385,7 @@ export function useGroceriesMutations() {
     pantryAdd: useChannelMutation('pantry:add'),
     pantryUpdate: useChannelMutation('pantry:update'),
     pantryAdjust: useChannelMutation('pantry:adjust'),
+    consumeIngredient: useChannelMutation('pantry:consumeIngredient'),
     pantryRemove: useChannelMutation('pantry:remove'),
     shoppingAdd: useChannelMutation('shopping:add'),
     shoppingUpdate: useChannelMutation('shopping:update'),

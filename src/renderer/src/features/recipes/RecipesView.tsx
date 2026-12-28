@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { RecipeDto } from '@shared/types'
-import { normalizeItemName } from '@shared/groceries/normalize'
-import { useRecipeMutations, useRecipes, useGroceries, useGroceriesMutations } from '../../api/hooks'
+import { useRecipeMutations, useRecipes, useGroceriesMutations } from '../../api/hooks'
 import { ipcInvoke } from '../../api/client'
 import { BigButton, Dialog, FieldLabel } from '../../components/ui'
 import { OskInput } from '../../components/Osk'
@@ -81,7 +80,6 @@ function CookMode({
   const lastTimeRef = useRef<number>(0)
   const scrollPosRef = useRef<number>(0)
   const toasts = useToasts()
-  const { data: groceries } = useGroceries()
   const groceriesMutations = useGroceriesMutations()
 
   // Auto-scroll loop
@@ -150,27 +148,19 @@ function CookMode({
 
     // Pantry sync: when checking off an ingredient, deduct from pantry.
     // If the pantry item drops to/below its minimum, add it to the shopping list.
-    if (isChecking && pantrySync && ingredient && groceries) {
-      const nameKey = normalizeItemName(ingredient)
-      const pantryItem = groceries.pantry.find((p) => normalizeItemName(p.name) === nameKey)
-      if (pantryItem) {
-        groceriesMutations.pantryAdjust.mutate(
-          { id: pantryItem.id, delta: -1 },
-          {
-            onSuccess: (updated) => {
-              if (updated.quantity <= updated.minQuantity) {
-                groceriesMutations.shoppingAdd.mutate({
-                  name: pantryItem.name,
-                  quantity: 1,
-                  unit: pantryItem.unit,
-                  note: `Low stock — used in ${recipe.title}`
-                })
-                toasts.push(`${pantryItem.name} is running low — added to shopping list`)
-              }
+    // One channel does match + deduct + low-stock add in a single main-side
+    // transaction (ADR-0007) — the renderer used to compose the steps itself.
+    if (isChecking && pantrySync && ingredient) {
+      groceriesMutations.consumeIngredient.mutate(
+        { name: ingredient, recipeTitle: recipe.title },
+        {
+          onSuccess: (result) => {
+            if (result.addedToShopping && result.item) {
+              toasts.push(`${result.item.name} is running low — added to shopping list`)
             }
           }
-        )
-      }
+        }
+      )
     }
   }
 

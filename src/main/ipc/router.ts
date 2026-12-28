@@ -4,6 +4,7 @@ import { ZodError } from 'zod'
 import type { IpcChannel, IpcContract, IpcResult } from '@shared/ipc/contract'
 import { CHANNELS, MUTATION_DOMAINS } from '@shared/ipc/channels'
 import { frysCsv, frysSearchUrl, frysTextList, type FrysLine } from '@shared/groceries/frys'
+import { draftToEventInput } from '@shared/ai/draftToEvent'
 import { AppError, notFound } from '../services/errors'
 import { secretsStoredAsPlainText } from '../secretStorage'
 import { decodeBase64Image } from '../services/avatarService'
@@ -304,6 +305,7 @@ export function buildChannelTable(services: Services, version: string): ChannelT
   )
   handle('pantry:update', (req) => services.groceries.pantryUpdate(req))
   handle('pantry:adjust', (req) => services.groceries.pantryAdjust(req.id, req.delta))
+  handle('pantry:consumeIngredient', (req) => services.groceries.consumeIngredient(req))
   handle('pantry:remove', (req) => services.groceries.pantryRemove(req.id))
   handle('shopping:add', (req) => services.groceries.shoppingAdd(req))
   handle('shopping:update', (req) => services.groceries.shoppingUpdate(req))
@@ -380,6 +382,11 @@ export function buildChannelTable(services: Services, version: string): ChannelT
   handle('ai:importEvents', async (req) => ({
     drafts: await services.ai.importEvents(req)
   }))
+  handle('ai:commitDraft', (req) => {
+    const created = services.events.create({ calendarId: req.calendarId, ...draftToEventInput(req.draft, req.tz) })
+    if (req.source) services.aiScan.removeDraft(req.source.batch, req.source.index)
+    return created
+  })
   handle('backup:exportToFile', async () => {
     const file = services.backup.exportBackup()
     const path = `openskylight-backup-${DateTime.now().toFormat('yyyyMMdd-HHmm')}.json`

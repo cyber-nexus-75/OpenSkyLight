@@ -134,3 +134,64 @@ describe('receiptService (with injected OCR)', () => {
     rmSync(dir, { recursive: true, force: true })
   })
 })
+
+describe('consumeIngredient', () => {
+  let handle: DbHandle
+  let svc: GroceriesService
+
+  beforeEach(() => {
+    handle = openDatabase(':memory:')
+    svc = createGroceriesService(handle.db)
+  })
+
+  it('deducts one from the matched pantry row, matched by normalized name', () => {
+    svc.pantryAdd({ name: 'Milk', quantity: 3, unit: 'gallon', minQuantity: 1 })
+    const result = svc.consumeIngredient({ name: 'MILK 2%' })
+    expect(result.consumed).toBe(true)
+    expect(result.item?.quantity).toBe(2)
+    expect(result.addedToShopping).toBe(false)
+    expect(svc.getState().pantry[0].quantity).toBe(2)
+  })
+
+  it('returns consumed: false when no pantry row matches', () => {
+    const result = svc.consumeIngredient({ name: 'Unobtainium' })
+    expect(result).toEqual({ consumed: false, item: null, addedToShopping: false })
+  })
+
+  it('floors the quantity at zero', () => {
+    svc.pantryAdd({ name: 'Eggs', quantity: 1, minQuantity: 0 })
+    svc.consumeIngredient({ name: 'Eggs' })
+    const result = svc.consumeIngredient({ name: 'Eggs' })
+    expect(result.item?.quantity).toBe(0)
+  })
+
+  it('adds to the shopping list when the row drops to its minimum, with the recipe note', () => {
+    svc.pantryAdd({ name: 'Milk', quantity: 2, unit: 'gallon', minQuantity: 2 })
+    const result = svc.consumeIngredient({ name: 'Milk', recipeTitle: 'Pancakes' })
+    expect(result.addedToShopping).toBe(true)
+    expect(result.item?.quantity).toBe(1)
+    const shopping = svc.getState().shopping
+    expect(shopping).toHaveLength(1)
+    expect(shopping[0].name).toBe('Milk')
+    expect(shopping[0].quantity).toBe(1)
+    expect(shopping[0].unit).toBe('gallon')
+    expect(shopping[0].note).toBe('Low stock — used in Pancakes')
+  })
+
+  it('bumps an existing unchecked shopping line instead of duplicating it', () => {
+    svc.pantryAdd({ name: 'Milk', quantity: 1, minQuantity: 1 })
+    svc.shoppingAdd({ name: 'milk', quantity: 2 })
+    const result = svc.consumeIngredient({ name: 'Milk' })
+    expect(result.addedToShopping).toBe(true)
+    const shopping = svc.getState().shopping
+    expect(shopping).toHaveLength(1)
+    expect(shopping[0].quantity).toBe(3)
+  })
+
+  it('does not add to the shopping list while above the minimum', () => {
+    svc.pantryAdd({ name: 'Milk', quantity: 5, minQuantity: 1 })
+    const result = svc.consumeIngredient({ name: 'Milk' })
+    expect(result.addedToShopping).toBe(false)
+    expect(svc.getState().shopping).toHaveLength(0)
+  })
+})
