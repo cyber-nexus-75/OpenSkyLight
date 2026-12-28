@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { ipcInvoke } from '../../api/client'
+import { videoFrameToJpeg } from '../../lib/image'
 import { BigButton, Dialog } from '../../components/ui'
 import { CameraIcon, RepeatIcon, XIcon } from '../../components/icons'
 import { useToasts } from '../../stores/toastStore'
@@ -195,17 +196,9 @@ export function CameraCaptureDialog({
     if (!video || !video.videoWidth || !liveRef.current || capturing) return
     setCapturing(true)
     try {
-      const canvas = document.createElement('canvas')
-      const scale = Math.min(1, 1800 / Math.max(video.videoWidth, video.videoHeight))
-      canvas.width = Math.max(1, Math.round(video.videoWidth * scale))
-      canvas.height = Math.max(1, Math.round(video.videoHeight * scale))
-      const ctx = canvas.getContext('2d')
-      if (!ctx) return
-      // Mirror the preview so the captured photo matches what the user saw.
-      ctx.translate(canvas.width, 0)
-      ctx.scale(-1, 1)
-      ctx.drawImage(video, 0, 0, canvas.width, canvas.height)
-      const data = canvas.toDataURL('image/jpeg', 0.85).split(',')[1]
+      // mirrored, to match the CSS-mirrored preview — the shared helper (ADR-0008)
+      const data = videoFrameToJpeg(video, { mirror: true })
+      if (!data) return
       const result = await ipcInvoke('screensaver:savePhoto', {
         data,
         caption: caption.trim() || undefined

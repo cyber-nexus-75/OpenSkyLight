@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { DateTime } from 'luxon'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import mpegts from 'mpegts.js'
 import { ipcInvoke } from '../../api/client'
+import { useCameraStream } from '../../lib/useCameraStream'
 import {
   useSettings,
   usePeople,
@@ -333,40 +333,10 @@ function DoorbellOverlay({ ringAt, onDismiss }: { ringAt: string; onDismiss: () 
     return () => window.clearTimeout(timer)
   }, [ringAt, onDismiss])
 
-  // live camera stream while the overlay is up (same pipeline as camera tiles)
-  useEffect(() => {
-    const video = videoRef.current
-    if (!cameraId || !video || dismissedAtRing) return
-    if (typeof mpegts === 'undefined' || !mpegts.isSupported()) return
-    let player: mpegts.Player | null = null
-    let sessionId: string | null = null
-    let stopped = false
-    ipcInvoke('camera:start', { cameraId })
-      .then((res) => {
-        if (stopped) {
-          void ipcInvoke('camera:stop', { sessionId: res.sessionId })
-          return
-        }
-        sessionId = res.sessionId
-        player = mpegts.createPlayer(
-          { type: 'mpegts', isLive: true, url: res.wsUrl },
-          { enableStashBuffer: false, liveBufferLatencyChasing: true }
-        )
-        player.attachMediaElement(video)
-        player.load()
-        void player.play()?.catch(() => undefined)
-      })
-      .catch(() => undefined)
-    return () => {
-      stopped = true
-      try {
-        player?.destroy()
-      } catch {
-        // already torn down
-      }
-      if (sessionId) void ipcInvoke('camera:stop', { sessionId })
-    }
-  }, [cameraId, ringAt, dismissedAtRing])
+  // live camera stream while the overlay is up — the same pipeline as camera
+  // tiles, now literally the same module: this copy used to diverge (no retry,
+  // no watchdog, errors swallowed). ringAt re-attaches on a new ring.
+  useCameraStream(videoRef, { cameraId, enabled: !dismissedAtRing, nonce: ringAt })
 
   return (
     <div className="fixed inset-0 z-[60] flex flex-col bg-ink/95 text-paper">

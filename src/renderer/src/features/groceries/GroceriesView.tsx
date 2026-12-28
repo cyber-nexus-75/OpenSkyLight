@@ -7,6 +7,7 @@ import { frysSearchUrl } from '@shared/groceries/frys'
 import { useGroceries, useGroceriesMutations, useReceipts, useSettings } from '../../api/hooks'
 import { ipcInvoke } from '../../api/client'
 import { useToasts } from '../../stores/toastStore'
+import { imageBlobToJpeg, videoFrameToJpeg } from '../../lib/image'
 import { BigButton, Dialog, FieldLabel, IconButton, SegmentedControl } from '../../components/ui'
 import { OskInput } from '../../components/Osk'
 import {
@@ -30,23 +31,6 @@ function formatQty(q: number): string {
 
 function itemLabel(name: string, quantity: number, unit: string | null): string {
   return `${formatQty(quantity)}${unit ? ` ${unit}` : ''} ${name}`.trim()
-}
-
-/** Downscale any image blob to a JPEG base64 payload (no data: prefix) for IPC/upload. */
-async function imageBlobToBase64(blob: Blob, maxDim = 1800): Promise<string> {
-  const bitmap = await createImageBitmap(blob)
-  try {
-    const scale = Math.min(1, maxDim / Math.max(bitmap.width, bitmap.height))
-    const canvas = document.createElement('canvas')
-    canvas.width = Math.max(1, Math.round(bitmap.width * scale))
-    canvas.height = Math.max(1, Math.round(bitmap.height * scale))
-    const ctx = canvas.getContext('2d')
-    if (!ctx) throw new Error('Canvas unavailable')
-    ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
-    return canvas.toDataURL('image/jpeg', 0.85).split(',')[1]
-  } finally {
-    bitmap.close()
-  }
 }
 
 function CameraModal({ onCapture, onClose }: { onCapture: (base64: string) => void; onClose: () => void }) {
@@ -75,21 +59,15 @@ function CameraModal({ onCapture, onClose }: { onCapture: (base64: string) => vo
 
   const capture = (): void => {
     const video = videoRef.current
-    if (!video || !video.videoWidth) return
-    const canvas = document.createElement('canvas')
-    const scale = Math.min(1, 1800 / Math.max(video.videoWidth, video.videoHeight))
-    canvas.width = Math.max(1, Math.round(video.videoWidth * scale))
-    canvas.height = Math.max(1, Math.round(video.videoHeight * scale))
-    const ctx = canvas.getContext('2d')
-    if (!ctx) return
-    ctx.drawImage(video, 0, 0, canvas.width, canvas.height)
-    onCapture(canvas.toDataURL('image/jpeg', 0.85).split(',')[1])
+    if (!video) return
+    const data = videoFrameToJpeg(video)
+    if (data) onCapture(data)
   }
 
   const onFile = async (e: React.ChangeEvent<HTMLInputElement>): Promise<void> => {
     const file = e.target.files?.[0]
     if (!file) return
-    onCapture(await imageBlobToBase64(file))
+    onCapture(await imageBlobToJpeg(file))
   }
 
   return (

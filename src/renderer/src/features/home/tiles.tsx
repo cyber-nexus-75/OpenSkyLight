@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import { DateTime } from 'luxon'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import mpegts from 'mpegts.js'
 import type { DayChoreDto, HomeTile } from '@shared/types'
 import { presetById } from '@shared/rss'
 import { agendaRange, dayRange, eachDay } from '@shared/dates'
 import { ipcInvoke } from '../../api/client'
+import { useCameraStream } from '../../lib/useCameraStream'
 import {
   useBalances,
   useChoreMutations,
@@ -613,7 +613,6 @@ export function BirdNetTile({ tile, compact }: TileProps) {
   )
 }
 
-const CAMERA_RETRY_MS = 10_000
 /** auto mode polls Protect this often, looking back over this window each time */
 const MOTION_POLL_MS = 15_000
 const MOTION_LOOKBACK_MIN = 30
@@ -671,8 +670,9 @@ export function CameraTile({ tile }: TileProps) {
   const cameraFound = camera !== undefined && !camera.needsUrl
   const covered = useKioskState((s) => s.covered)
   const videoRef = useRef<HTMLVideoElement>(null)
-  const [status, setStatus] = useState<'connecting' | 'live' | 'error'>('connecting')
-  const [retryKey, setRetryKey] = useState(0)
+  // the stream lifecycle (start → session → player → watchdog → retry → stop)
+  // lives in useCameraStream; the tile only renders its status
+  const status = useCameraStream(videoRef, { cameraId, enabled: cameraFound && !covered })
   // why it failed, from the main process: ffmpeg knows, the tile did not
   const { data: cameraStatus = [] } = useQuery({
     queryKey: ['cameraStatus'],
@@ -682,71 +682,6 @@ export function CameraTile({ tile }: TileProps) {
   })
   const reason = cameraStatus.find((s) => s.cameraId === cameraId)?.message
 
-  useEffect(() => {
-    const video = videoRef.current
-    if (!cameraId || !cameraFound || !video || covered) return
-    if (!mpegts.isSupported()) {
-      setStatus('error')
-      return
-    }
-    let player: mpegts.Player | null = null
-    let stopped = false
-    let sessionId: string | null = null
-    let wentLive = false
-    let retryTimer: number | undefined
-    setStatus('connecting')
-
-    const fail = (): void => {
-      if (stopped || retryTimer !== undefined) return
-      setStatus('error')
-      retryTimer = window.setTimeout(() => setRetryKey((k) => k + 1), CAMERA_RETRY_MS)
-    }
-    // a stream that never produces media within 15s is dead — retry
-    const watchdog = window.setTimeout(() => {
-      if (!wentLive) fail()
-    }, 15_000)
-    // the <video> element rendering frames is the ground truth for liveness:
-    // some streams (e.g. UniFi Protect) play fine without mpegts.js ever
-    // emitting MEDIA_INFO, and the watchdog must not kill those
-    const goLive = (): void => {
-      if (stopped) return
-      wentLive = true
-      setStatus('live')
-    }
-    video.addEventListener('playing', goLive)
-
-    ipcInvoke('camera:start', { cameraId })
-      .then((res) => {
-        if (stopped) {
-          void ipcInvoke('camera:stop', { sessionId: res.sessionId })
-          return
-        }
-        sessionId = res.sessionId
-        player = mpegts.createPlayer(
-          { type: 'mpegts', isLive: true, url: res.wsUrl },
-          { enableStashBuffer: false, liveBufferLatencyChasing: true, autoCleanupSourceBuffer: true }
-        )
-        player.attachMediaElement(video)
-        player.on(mpegts.Events.ERROR, fail)
-        player.on(mpegts.Events.MEDIA_INFO, goLive)
-        player.load()
-        void player.play()?.catch(() => undefined)
-      })
-      .catch(fail)
-
-    return () => {
-      stopped = true
-      video.removeEventListener('playing', goLive)
-      window.clearTimeout(watchdog)
-      if (retryTimer) window.clearTimeout(retryTimer)
-      try {
-        player?.destroy()
-      } catch {
-        // already torn down
-      }
-      if (sessionId) void ipcInvoke('camera:stop', { sessionId })
-    }
-  }, [cameraId, cameraFound, covered, retryKey])
 
   if (camerasLoading) return <Placeholder>Connecting…</Placeholder>
   if (auto && motion && !motion.configured) {
