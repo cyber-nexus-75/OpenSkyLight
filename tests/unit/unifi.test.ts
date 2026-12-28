@@ -360,3 +360,21 @@ describe('recentMotion', () => {
     expect(end - start).toBe(45 * 60_000)
   })
 })
+
+describe('nativeIdFor', () => {
+  it('reverse-looks-up the UniFi-native id for a locally imported camera', () => {
+    const settings = settingsStub()
+    settings.store.set('unifi.imports.v1', JSON.stringify({ 'unifi-cam-1': 'local-cam-1', 'unifi-cam-2': 'local-cam-2' }))
+    const unifi = createUnifiService({ settings, addCamera: () => 'x', fetchJson: stubTransport() })
+    expect(unifi.nativeIdFor('local-cam-2')).toBe('unifi-cam-2')
+    expect(unifi.nativeIdFor('local-cam-1')).toBe('unifi-cam-1')
+  })
+
+  it('returns null for a camera that was not imported, and for a corrupt map', () => {
+    const settings = settingsStub()
+    const unifi = createUnifiService({ settings, addCamera: () => 'x', fetchJson: stubTransport() })
+    expect(unifi.nativeIdFor('nope')).toBeNull()
+    settings.store.set('unifi.imports.v1', '{corrupt')
+    expect(unifi.nativeIdFor('local-cam-1')).toBeNull()
+  })
+})

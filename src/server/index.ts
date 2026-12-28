@@ -40,6 +40,7 @@ import { createAiScanService } from '../main/services/aiScanService'
 import { createRecipeService } from '../main/services/recipeService'
 import { createGroceriesService } from '../main/services/groceriesService'
 import { createReceiptService } from '../main/services/receiptService'
+import { createWallnoteService } from '../main/services/wallnoteService'
 import { AppError } from '../main/services/errors'
 import { createBirdNetService } from '../main/services/birdnetService'
 import { createCalDavAuth } from '../main/sync/caldavAuth'
@@ -106,15 +107,8 @@ const aiScanService = createAiScanService({
   settings,
   ai: aiService,
   webdav: webdavService,
+  // the queue itself lives in the aiScan module; this is the notification
   onDrafts: (drafts, source) => {
-    const raw = settings.getRaw('aiScan.pending') ?? '[]'
-    try {
-      const pending = JSON.parse(raw) as { drafts: unknown[]; source: string }[]
-      pending.push({ drafts, source })
-      settings.setRaw('aiScan.pending', JSON.stringify(pending.slice(-20)))
-    } catch {
-      settings.setRaw('aiScan.pending', JSON.stringify([{ drafts, source }]))
-    }
     broadcast('push:aiDrafts', { count: drafts.length, source })
   }
 })
@@ -287,7 +281,9 @@ const services: Services = {
   birdnet: createBirdNetService(),
   companion,
   groceries: groceriesService,
-  receipts: receiptService
+  receipts: receiptService,
+  aiScan: aiScanService,
+  wallnote: createWallnoteService({ settings, broadcast })
 }
 channelTable = buildChannelTable(services, version)
 

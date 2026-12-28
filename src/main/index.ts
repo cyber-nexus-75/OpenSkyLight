@@ -50,6 +50,7 @@ import { createIcsSync } from './sync/icsSync'
 import { createSyncManager } from './sync/scheduler'
 import { createGroceriesService } from './services/groceriesService'
 import { createReceiptService } from './services/receiptService'
+import { createWallnoteService } from './services/wallnoteService'
 
 // Test harnesses point this at a temp dir so smoke runs never touch real data
 if (process.env.OSL_USER_DATA) {
@@ -109,16 +110,8 @@ app.whenReady().then(() => {
       settings,
       ai: aiService,
       webdav: webdavService,
+      // the queue itself lives in the aiScan module; this is the notification
       onDrafts: (drafts, source) => {
-        // queue for the kiosk review screen; never auto-committed
-        const raw = settings.getRaw('aiScan.pending') ?? '[]'
-        try {
-          const pending = JSON.parse(raw) as { drafts: unknown[]; source: string }[]
-          pending.push({ drafts, source })
-          settings.setRaw('aiScan.pending', JSON.stringify(pending.slice(-20)))
-        } catch {
-          settings.setRaw('aiScan.pending', JSON.stringify([{ drafts, source }]))
-        }
         broadcast('push:aiDrafts', { count: drafts.length, source })
       }
     })
@@ -318,7 +311,9 @@ app.whenReady().then(() => {
       birdnet: createBirdNetService(),
       companion,
       groceries: groceriesService,
-      receipts: receiptService
+      receipts: receiptService,
+      aiScan: aiScanService,
+      wallnote: createWallnoteService({ settings, broadcast })
     }
     channelTable = buildChannelTable(services, app.getVersion())
     registerIpcHandlers(services, channelTable)

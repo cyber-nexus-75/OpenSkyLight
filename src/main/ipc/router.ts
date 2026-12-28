@@ -38,7 +38,6 @@ import type { UnifiService } from '../services/unifiService'
 import type { WebdavService } from '../services/webdavService'
 import type { ImmichService } from '../services/immichService'
 import type { AiService } from '../services/aiService'
-import type { AiEventDraft } from '@shared/types'
 import type { DoorbellService } from '../services/doorbellService'
 import type { BackupService } from '../services/backupService'
 import type { RecipeService } from '../services/recipeService'
@@ -47,6 +46,8 @@ import type { CompanionServer } from '../companion/companionServer'
 import { broadcast } from './bus'
 import type { GroceriesService } from '../services/groceriesService'
 import type { ReceiptService } from '../services/receiptService'
+import type { AiScanService } from '../services/aiScanService'
+import type { WallnoteService } from '../services/wallnoteService'
 
 export interface Services {
   settings: SettingsService
@@ -85,6 +86,8 @@ export interface Services {
   companion: CompanionServer
   groceries: GroceriesService
   receipts: ReceiptService
+  aiScan: AiScanService
+  wallnote: WallnoteService
 }
 
 interface ChannelEntry {
@@ -369,29 +372,9 @@ export function buildChannelTable(services: Services, version: string): ChannelT
   handle('recipes:update', (req) => services.recipeLibrary.update(req))
   handle('recipes:importUrl', (req) => services.recipeLibrary.importUrl(req.url))
   handle('recipes:delete', (req) => services.recipeLibrary.remove(req.id))
-  handle('aiScan:getPending', () => {
-    const raw = services.settings.getRaw('aiScan.pending')
-    try {
-      return (raw ? JSON.parse(raw) : []) as { drafts: AiEventDraft[]; source: string }[]
-    } catch {
-      return []
-    }
-  })
-  handle('aiScan:clear', () => services.settings.setRaw('aiScan.pending', '[]'))
-  handle('aiScan:removeDraft', (req) => {
-    const raw = services.settings.getRaw('aiScan.pending')
-    try {
-      const pending = (raw ? JSON.parse(raw) : []) as { drafts: unknown[]; source: string }[]
-      const batch = pending[req.batch]
-      if (batch) {
-        batch.drafts.splice(req.index, 1)
-        const cleaned = pending.filter((b) => b.drafts.length > 0)
-        services.settings.setRaw('aiScan.pending', JSON.stringify(cleaned))
-      }
-    } catch {
-      services.settings.setRaw('aiScan.pending', '[]')
-    }
-  })
+  handle('aiScan:getPending', () => services.aiScan.pending())
+  handle('aiScan:clear', () => services.aiScan.clear())
+  handle('aiScan:removeDraft', (req) => services.aiScan.removeDraft(req.batch, req.index))
   handle('ai:setConfig', (req) => services.ai.setConfig(req))
   handle('ai:clearConfig', () => services.ai.clearConfig())
   handle('ai:importEvents', async (req) => ({
@@ -436,38 +419,12 @@ export function buildChannelTable(services: Services, version: string): ChannelT
     return counts
   })
   handle('backup:getStatus', () => services.backup.autoStatus())
-  handle('wallnote:get', () => {
-    const raw = services.settings.getRaw('wallnote.v1')
-    if (!raw) return { text: '', updatedAt: null }
-    try {
-      return JSON.parse(raw) as { text: string; updatedAt: string }
-    } catch {
-      return { text: '', updatedAt: null }
-    }
-  })
-  handle('wallnote:set', (req) => {
-    const updatedAt = new Date().toISOString()
-    services.settings.setRaw('wallnote.v1', JSON.stringify({ text: req.text, updatedAt }))
-    broadcast('push:wallnoteChanged', { text: req.text, updatedAt })
-    return { text: req.text, updatedAt }
-  })
+  handle('wallnote:get', () => services.wallnote.get())
+  handle('wallnote:set', (req) => services.wallnote.set(req.text))
   handle('doorbell:getStatus', () => services.doorbell.getStatus())
-  handle('doorbell:setCamera', (req) => {
-    // if the chosen camera came from UniFi Protect, remember its native id for snapshots
-    let unifiId: string | null | undefined = undefined
-    if (req.cameraId) {
-      const raw = services.settings.getRaw('unifi.imports.v1')
-      try {
-        const map = raw ? (JSON.parse(raw) as Record<string, string>) : {}
-        unifiId = Object.entries(map).find(([, localId]) => localId === req.cameraId)?.[0] ?? null
-      } catch {
-        unifiId = null
-      }
-    } else {
-      unifiId = null
-    }
-    return services.doorbell.setCamera(req.cameraId, unifiId)
-  })
+  handle('doorbell:setCamera', (req) =>
+    services.doorbell.setCamera(req.cameraId, req.cameraId ? services.unifi.nativeIdFor(req.cameraId) : null)
+  )
   handle('doorbell:rotateToken', () => services.doorbell.rotateToken())
 
   handle('weather:get', () => services.weather.get())

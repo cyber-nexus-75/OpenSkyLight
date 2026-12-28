@@ -408,7 +408,23 @@ export function createUnifiService(deps: {
     return { configured: true, events: events.slice(0, 100) }
   }
 
-  return { getStatus, connect, disconnect, listCameras, importCamera, recentMotion }
+  /**
+   * The UniFi-native id for a locally imported camera, or null when the camera
+   * was not imported from UniFi (or the map is corrupt). The module owns the
+   * `unifi.imports.v1` map, so the doorbell handler stops reverse-looking it
+   * inline — the lookup and the map now have one home.
+   */
+  function nativeIdFor(localCameraId: string): string | null {
+    const raw = settings.getRaw(KEY_IMPORTS)
+    try {
+      const map = raw ? (JSON.parse(raw) as Record<string, string>) : {}
+      return Object.entries(map).find(([, localId]) => localId === localCameraId)?.[0] ?? null
+    } catch {
+      return null
+    }
+  }
+
+  return { getStatus, connect, disconnect, listCameras, importCamera, recentMotion, nativeIdFor }
 }
 
 export type UnifiService = ReturnType<typeof createUnifiService>
