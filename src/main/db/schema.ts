@@ -294,13 +294,46 @@ export const listItems = sqliteTable('list_items', {
 export const recipes = sqliteTable('recipes', {
   id: text('id').primaryKey(),
   title: text('title').notNull(),
-  ingredients: text('ingredients'), // JSON string[]
+  ingredients: text('ingredients'), // JSON string[] — transition copy of the raw lines (ADR-0010)
   instructions: text('instructions'),
   imagePath: text('image_path'),
   tags: text('tags'), // JSON string[]
+  /** yield the quantities are written for; scaling multiplies by target/this */
+  servings: integer('servings'),
+  prepMinutes: integer('prep_minutes'),
+  cookMinutes: integer('cook_minutes'),
+  /** time neither prep nor cook covers, e.g. dough rising */
+  otherMinutes: integer('other_minutes'),
+  /** JSON NutritionDto, per serving */
+  nutrition: text('nutrition'),
+  sourceUrl: text('source_url'),
+  /** JSON ProvenanceDto: country + summary */
+  provenance: text('provenance'),
+  /** household rating, 0–5 stars; the wall is shared, so one rating per recipe */
+  rating: integer('rating'),
   createdAt: text('created_at').notNull(),
   deletedAt: text('deleted_at')
 })
+
+/** One parsed ingredient line of a recipe; the raw line is kept alongside. */
+export const recipeIngredients = sqliteTable(
+  'recipe_ingredients',
+  {
+    id: text('id').primaryKey(),
+    recipeId: text('recipe_id')
+      .notNull()
+      .references(() => recipes.id, { onDelete: 'cascade' }),
+    position: integer('position').notNull(),
+    raw: text('raw').notNull(),
+    heading: integer('heading', { mode: 'boolean' }).notNull().default(false),
+    quantity: real('quantity'),
+    quantityMax: real('quantity_max'),
+    unit: text('unit'),
+    name: text('name').notNull(),
+    note: text('note')
+  },
+  (t) => [index('idx_recipe_ingredients_recipe').on(t.recipeId, t.position)]
+)
 
 export const mealSlots = sqliteTable(
   'meal_slots',
@@ -361,9 +394,40 @@ export const shoppingItems = sqliteTable(
     note: text('note'),
     checked: integer('checked', { mode: 'boolean' }).notNull().default(false),
     sortOrder: integer('sort_order').notNull().default(0),
+    /** the store this line is bought at, and the aisle inside it */
+    storeId: text('store_id').references(() => stores.id),
+    aisleId: text('aisle_id').references(() => aisles.id),
+    /** the recipe this line was added from, for group-by-recipe views */
+    recipeId: text('recipe_id').references(() => recipes.id),
+    recipeTitle: text('recipe_title'),
     createdAt: text('created_at').notNull()
   },
   (t) => [index('idx_shopping_name_key').on(t.nameKey)]
+)
+
+/** A shop the household buys from; aisles are in shopping order. */
+export const stores = sqliteTable('stores', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  color: text('color').notNull().default('#336640'),
+  /** search address with {query} where the item name goes, for price links */
+  shopUrl: text('shop_url'),
+  sortOrder: integer('sort_order').notNull().default(0),
+  createdAt: text('created_at').notNull(),
+  deletedAt: text('deleted_at')
+})
+
+export const aisles = sqliteTable(
+  'aisles',
+  {
+    id: text('id').primaryKey(),
+    storeId: text('store_id')
+      .notNull()
+      .references(() => stores.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    sortOrder: integer('sort_order').notNull().default(0)
+  },
+  (t) => [index('idx_aisles_store').on(t.storeId, t.sortOrder)]
 )
 
 /** Receipt photo scans: image on disk + OCR text + parsed summary. */

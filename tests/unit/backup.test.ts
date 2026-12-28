@@ -108,11 +108,14 @@ describe('backup validation', () => {
         lists: [],
         list_items: [],
         recipes: [],
+        recipe_ingredients: [],
         meal_slots: [],
         meal_slot_people: [],
         chore_links: [],
         pantry_items: [],
-        shopping_items: []
+        shopping_items: [],
+        stores: [],
+        aisles: []
       },
       settings: { weekStartsOn: 0 }
     }

@@ -1,9 +1,10 @@
 import { DateTime } from 'luxon'
 import { and, desc, eq, isNull } from 'drizzle-orm'
 import type { AppDb } from '../db/client'
-import { recipes } from '../db/schema'
+import { recipeIngredients, recipes } from '../db/schema'
 import { uuidv7 } from '@shared/uuid'
 import { isoUtc } from '@shared/dates'
+import { parseIngredientLine } from '@shared/recipes/ingredientLine'
 import type { RecipeCreateInput, RecipeDto, RecipeUpdateInput } from '@shared/types'
 import { AppError, invalid, notFound } from './errors'
 
@@ -97,8 +98,35 @@ export function createRecipeService(db: AppDb) {
       ingredients: safeParse(row.ingredients),
       instructions: row.instructions,
       tags: safeParse(row.tags),
-      sourceUrl: null
+      sourceUrl: row.sourceUrl ?? null
     }
+  }
+
+  /**
+   * Replace a recipe's parsed ingredient rows from its raw lines (ADR-0010:
+   * structured rows are written alongside the legacy JSON column during the
+   * transition; the raw lines are the same in both).
+   */
+  function writeIngredientRows(recipeId: string, lines: string[]): void {
+    db.delete(recipeIngredients).where(eq(recipeIngredients.recipeId, recipeId)).run()
+    lines.forEach((line, position) => {
+      const p = parseIngredientLine(line)
+      if (!p) return
+      db.insert(recipeIngredients)
+        .values({
+          id: uuidv7(),
+          recipeId,
+          position,
+          raw: p.raw,
+          heading: p.heading,
+          quantity: p.quantity,
+          quantityMax: p.quantityMax,
+          unit: p.unit,
+          name: p.name,
+          note: p.note
+        })
+        .run()
+    })
   }
 
   function list(): RecipeDto[] {
@@ -136,9 +164,11 @@ export function createRecipeService(db: AppDb) {
         ingredients: JSON.stringify(parsed.ingredients),
         instructions: parsed.instructions,
         tags: JSON.stringify(parsed.tags),
+        sourceUrl: url,
         createdAt: isoUtc(DateTime.utc())
       })
       .run()
+    writeIngredientRows(id, parsed.ingredients)
     const [row] = db.select().from(recipes).where(eq(recipes.id, id)).all()
     return { ...toDto(row), sourceUrl: url }
   }
@@ -171,6 +201,7 @@ export function createRecipeService(db: AppDb) {
         createdAt: isoUtc(DateTime.utc())
       })
       .run()
+    writeIngredientRows(id, input.ingredients ?? [])
     const [row] = db.select().from(recipes).where(eq(recipes.id, id)).all()
     return toDto(row)
   }
@@ -187,6 +218,7 @@ export function createRecipeService(db: AppDb) {
       .where(and(eq(recipes.id, input.id), isNull(recipes.deletedAt)))
       .run()
     if (result.changes === 0) throw notFound('Recipe')
+    if (input.ingredients !== undefined) writeIngredientRows(input.id, input.ingredients)
     const [row] = db.select().from(recipes).where(eq(recipes.id, input.id)).all()
     return toDto(row)
   }

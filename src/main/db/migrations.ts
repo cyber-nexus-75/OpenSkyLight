@@ -375,6 +375,59 @@ const MIGRATIONS: string[] = [
   DROP TABLE chore_completions;
   ALTER TABLE chore_completions_new RENAME TO chore_completions;
   CREATE INDEX idx_completions_chore_date ON chore_completions(chore_id, due_date);
+  `,
+  // 015 — recipes become structured: parsed ingredient lines (raw line kept),
+  // servings, times, nutrition, provenance, rating, a persisted source URL;
+  // grocery stores with aisles, and shopping lines that remember their store,
+  // aisle and the recipe they came from. The legacy recipes.ingredients JSON
+  // column stays as the transition copy (see ADR-0010); backfill parses it
+  // per recipe in code (see backfillRecipeIngredients in client.ts).
+  `
+  CREATE TABLE recipe_ingredients (
+    id TEXT PRIMARY KEY,
+    recipe_id TEXT NOT NULL REFERENCES recipes(id) ON DELETE CASCADE,
+    position INTEGER NOT NULL,
+    raw TEXT NOT NULL,
+    heading INTEGER NOT NULL DEFAULT 0,
+    quantity REAL,
+    quantity_max REAL,
+    unit TEXT,
+    name TEXT NOT NULL,
+    note TEXT
+  );
+  CREATE INDEX idx_recipe_ingredients_recipe ON recipe_ingredients(recipe_id, position);
+
+  ALTER TABLE recipes ADD COLUMN servings INTEGER;
+  ALTER TABLE recipes ADD COLUMN prep_minutes INTEGER;
+  ALTER TABLE recipes ADD COLUMN cook_minutes INTEGER;
+  ALTER TABLE recipes ADD COLUMN other_minutes INTEGER;
+  ALTER TABLE recipes ADD COLUMN nutrition TEXT;
+  ALTER TABLE recipes ADD COLUMN source_url TEXT;
+  ALTER TABLE recipes ADD COLUMN provenance TEXT;
+  ALTER TABLE recipes ADD COLUMN rating INTEGER;
+
+  CREATE TABLE stores (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    color TEXT NOT NULL DEFAULT '#336640',
+    shop_url TEXT,
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    deleted_at TEXT
+  );
+
+  CREATE TABLE aisles (
+    id TEXT PRIMARY KEY,
+    store_id TEXT NOT NULL REFERENCES stores(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    sort_order INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE INDEX idx_aisles_store ON aisles(store_id, sort_order);
+
+  ALTER TABLE shopping_items ADD COLUMN store_id TEXT REFERENCES stores(id);
+  ALTER TABLE shopping_items ADD COLUMN aisle_id TEXT REFERENCES aisles(id);
+  ALTER TABLE shopping_items ADD COLUMN recipe_id TEXT REFERENCES recipes(id);
+  ALTER TABLE shopping_items ADD COLUMN recipe_title TEXT;
   `
 ]
 

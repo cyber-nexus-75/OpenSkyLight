@@ -54,3 +54,25 @@ domain refetches — its query-key roots — is declared once in
 subscription, both surfaces' mutation hooks, and the restore broadcast; those
 lists used to be hand-copied per call site and drifted.
 _Avoid_: Category, topic, slice
+
+**Ingredient line**:
+One line of a recipe's ingredient list as written — "200 g spaghetti",
+"1–2 tbsp olive oil", "# For the sauce". Parsed into quantity, unit, name and
+note, with the raw line kept so the recipe always reads as it was written.
+_Avoid_: Ingredient string, line item
+
+**Servings**:
+The yield a recipe's quantities are written for. Scaling multiplies every
+quantity by target servings over this base; a range scales at both ends.
+_Avoid_: Portions, yield
+
+**Store**:
+A shop the household buys groceries from, with **Aisles** in shopping order
+and an optional search address for price links. A shopping line remembers its
+store and aisle.
+_Avoid_: Retailer, market
+
+**Aisle**:
+One section of a **Store**, ordered the way the household walks it; the
+grocery list groups by aisle when shopping.
+_Avoid_: Section, category
