@@ -1,9 +1,20 @@
-import { and, asc, eq, gte, inArray, isNull, lte, max } from 'drizzle-orm'
+import { and, asc, eq, gt, gte, inArray, isNull, lte, max } from 'drizzle-orm'
+import { DateTime } from 'luxon'
 import type { AppDb } from '../db/client'
-import { mealSlotPeople, mealSlots, recipes } from '../db/schema'
+import {
+  ingredientAisleMemory,
+  mealSlotPeople,
+  mealSlots,
+  pantryItems,
+  recipeIngredients,
+  recipes,
+  shoppingItems,
+  stores
+} from '../db/schema'
 import { uuidv7 } from '@shared/uuid'
-import type { ListDto, MealSlotDto, MealSlotKind, RecipeDto } from '@shared/types'
-import type { ListsService } from './listsService'
+import { isoUtc } from '@shared/dates'
+import { normalizeItemName } from '@shared/groceries/normalize'
+import type { MealSlotDto, MealSlotKind } from '@shared/types'
 import { invalid, notFound } from './errors'
 
 type MealRow = typeof mealSlots.$inferSelect
@@ -15,23 +26,7 @@ export interface SetInput {
   personIds?: string[]
 }
 
-function recipeDto(row: RecipeRow): RecipeDto {
-  let ingredients: string[] = []
-  let tags: string[] = []
-  try {
-    ingredients = row.ingredients ? (JSON.parse(row.ingredients) as string[]) : []
-  } catch {
-    ingredients = []
-  }
-  try {
-    tags = row.tags ? (JSON.parse(row.tags) as string[]) : []
-  } catch {
-    tags = []
-  }
-  return { id: row.id, title: row.title, ingredients, instructions: row.instructions, tags, sourceUrl: null }
-}
-
-export function createMealsService(db: AppDb, lists: ListsService) {
+export function createMealsService(db: AppDb) {
   function peopleFor(mealIds: string[]): Map<string, string[]> {
     const map = new Map<string, string[]>()
     if (mealIds.length === 0) return map
@@ -133,37 +128,102 @@ export function createMealsService(db: AppDb, lists: ListsService) {
     }
   }
 
-  /** Append a meal's recipe ingredients to a list (default: first grocery list, else a new "Groceries"). */
-  function addIngredients(mealSlotId: string, listId?: string): { added: number } {
+  /**
+   * Append a linked recipe's ingredients to the shopping list. Pantry items
+   * with stock above zero are skipped (pantry exclusion); each line remembers
+   * the recipe it came from, and when the household has exactly one store the
+   * aisle remembered for that ingredient at that store is applied. An
+   * existing unchecked line for the same ingredient is bumped instead of
+   * duplicated, and keeps its first recipe grouping.
+   */
+  function addIngredients(mealSlotId: string): { added: number; skipped: number } {
     const [slotRow] = db.select().from(mealSlots).where(eq(mealSlots.id, mealSlotId)).all()
     if (!slotRow?.recipeId) throw invalid('Meal has no linked recipe')
     const [recipe] = db.select().from(recipes).where(and(eq(recipes.id, slotRow.recipeId), isNull(recipes.deletedAt))).all()
     if (!recipe) throw notFound('Recipe')
-    const ingredients = recipeDto(recipe).ingredients
-    if (ingredients.length === 0) return { added: 0 }
+    const rows = db
+      .select()
+      .from(recipeIngredients)
+      .where(eq(recipeIngredients.recipeId, recipe.id))
+      .orderBy(asc(recipeIngredients.position))
+      .all()
+    if (rows.length === 0) return { added: 0, skipped: 0 }
 
-    let target: ListDto | undefined
-    if (listId) {
-      target = lists.getAll().find((l) => l.id === listId)
-      if (!target) throw notFound('List')
-    } else {
-      target = lists.getAll().find((l) => l.kind === 'grocery') ?? lists.create({ name: 'Groceries', color: '#46A758', kind: 'grocery' })
-    }
-    const existing = new Set(target.items.map((i) => i.text.trim().toLowerCase()))
+    const pantryKeys = new Set(
+      db
+        .select({ nameKey: pantryItems.nameKey })
+        .from(pantryItems)
+        .where(and(isNull(pantryItems.deletedAt), gt(pantryItems.quantity, 0)))
+        .all()
+        .map((r) => r.nameKey)
+    )
+    const storeRows = db.select().from(stores).where(isNull(stores.deletedAt)).orderBy(asc(stores.sortOrder)).limit(2).all()
+    const singleStore = storeRows.length === 1 ? storeRows[0] : null
+
     let added = 0
-    for (const ingredient of ingredients) {
-      const key = ingredient.trim().toLowerCase()
-      if (!key || existing.has(key)) continue
-      lists.addItem(target.id, ingredient.trim())
-      existing.add(key)
+    let skipped = 0
+    for (const row of rows) {
+      if (row.heading) continue
+      const name = row.name.trim()
+      const nameKey = normalizeItemName(name)
+      if (!name || !nameKey) continue
+      if (pantryKeys.has(nameKey)) {
+        skipped++
+        continue
+      }
+      const quantity = row.quantityMax ?? row.quantity ?? 1
+      const existing = db
+        .select()
+        .from(shoppingItems)
+        .where(and(eq(shoppingItems.nameKey, nameKey), eq(shoppingItems.checked, false)))
+        .get()
+      if (existing) {
+        db.update(shoppingItems)
+          .set({
+            quantity: existing.quantity + quantity,
+            recipeId: existing.recipeId ?? recipe.id,
+            recipeTitle: existing.recipeTitle ?? recipe.title
+          })
+          .where(eq(shoppingItems.id, existing.id))
+          .run()
+        added++
+        continue
+      }
+      let storeId: string | null = null
+      let aisleId: string | null = null
+      if (singleStore) {
+        storeId = singleStore.id
+        const memory = db
+          .select()
+          .from(ingredientAisleMemory)
+          .where(
+            and(eq(ingredientAisleMemory.nameKey, nameKey), eq(ingredientAisleMemory.storeId, singleStore.id))
+          )
+          .get()
+        aisleId = memory?.aisleId ?? null
+      }
+      const [{ value: maxSort }] = db.select({ value: max(shoppingItems.sortOrder) }).from(shoppingItems).all()
+      db.insert(shoppingItems)
+        .values({
+          id: uuidv7(),
+          name,
+          nameKey,
+          quantity,
+          unit: row.unit,
+          note: null,
+          checked: false,
+          sortOrder: (maxSort ?? 0) + 1,
+          storeId,
+          aisleId,
+          recipeId: recipe.id,
+          recipeTitle: recipe.title,
+          createdAt: isoUtc(DateTime.utc())
+        })
+        .run()
       added++
     }
-    return { added }
+    return { added, skipped }
   }
-
-  // Recipe CRUD moved to recipeService: all five recipes:* channels have one
-  // owner now (they were split across two services, with list/delete registered
-  // twice and Map.set silently picking a winner).
 
   return { getRange, set, move, addIngredients }
 }

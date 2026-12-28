@@ -1,4 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest'
+import { existsSync, mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { Buffer } from 'node:buffer'
 import { eq } from 'drizzle-orm'
 import { backfillRecipeIngredients, openDatabase, type DbHandle } from '../../src/main/db/client'
 import { recipeIngredients, recipes } from '../../src/main/db/schema'
@@ -73,5 +77,54 @@ describe('structured recipe ingredients', () => {
       .run()
     const dto = service.list().find((r) => r.id === 'r2')
     expect(dto?.sourceUrl).toBe('https://example.com/r')
+  })
+
+  it('carries servings, times, nutrition, provenance and the parsed rows in the DTO', () => {
+    const recipe = service.create({
+      title: 'Stew',
+      ingredients: ['500 g beef', '2 cups of stock'],
+      servings: 4,
+      prepMinutes: 15,
+      cookMinutes: 90,
+      otherMinutes: 30,
+      nutrition: { calories: 320, fatG: 12, carbsG: 20, proteinG: 30, estimated: true },
+      provenance: { country: 'Ireland', summary: 'A farmhouse stew.' }
+    })
+    const dto = service.list().find((r) => r.id === recipe.id)!
+    expect(dto).toMatchObject({
+      servings: 4,
+      prepMinutes: 15,
+      cookMinutes: 90,
+      otherMinutes: 30,
+      nutrition: { calories: 320, estimated: true },
+      provenance: { country: 'Ireland' }
+    })
+    expect(dto.ingredientRows.map((r) => r.name)).toEqual(['beef', 'stock'])
+    expect(dto.ingredientRows[1]).toMatchObject({ quantity: 2, unit: 'cup' })
+  })
+
+  it('updates the new fields and rates the recipe', () => {
+    const recipe = service.create({ title: 'Stew', ingredients: ['500 g beef'] })
+    service.update({ id: recipe.id, servings: 6, rating: 4 })
+    const rated = service.rate(recipe.id, 5)
+    expect(rated.rating).toBe(5)
+    expect(rated.servings).toBe(6)
+    expect(service.rate(recipe.id, 0).rating).toBe(0)
+    expect(() => service.rate('missing', 3)).toThrow(/not found/i)
+  })
+
+  it('setImage stores the photo and records its path', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'osl-recipe-images-'))
+    const withImages = createRecipeService(handle.db, { imagesDir: dir })
+    const recipe = withImages.create({ title: 'Pie' })
+    // 1x1 PNG
+    const png = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+      'base64'
+    )
+    const dto = withImages.setImage(recipe.id, png.toString('base64'))
+    expect(dto.imagePath).toBe(`${recipe.id}.png`)
+    expect(existsSync(join(dir, `${recipe.id}.png`))).toBe(true)
+    expect(() => withImages.setImage(recipe.id, 'aGVsbG8=')).toThrow(/PNG, JPEG or WebP/)
   })
 })

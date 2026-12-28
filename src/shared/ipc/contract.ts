@@ -51,6 +51,9 @@ import type {
   RewardUpdateInput,
   ShoppingItemDto,
   StarBalanceDto,
+  StoreCreateInput,
+  StoreDto,
+  StoreUpdateInput,
   TaskItemDto
 } from '../types'
 import type { ParsedReceipt } from '../groceries/receiptParse'
@@ -184,14 +187,18 @@ export type IpcContract = {
   }
   /** drag-and-drop: move a meal to another day/slot (swaps if occupied) */
   'meals:move': { req: { id: string; date: string; slot: MealSlotKind }; res: void }
-  /** append a linked recipe's ingredients to a grocery list (deduped) */
-  'meals:addIngredients': { req: { mealSlotId: string; listId?: string }; res: { added: number } }
+  /** append a linked recipe's ingredients to the shopping list, pantry items excluded */
+  'meals:addIngredients': { req: { mealSlotId: string }; res: { added: number; skipped: number } }
 
   'recipes:list': { req: void; res: RecipeDto[] }
   'recipes:create': { req: RecipeCreateInput; res: RecipeDto }
   'recipes:update': { req: RecipeUpdateInput; res: RecipeDto }
   'recipes:importUrl': { req: { url: string }; res: RecipeDto }
   'recipes:delete': { req: { id: string }; res: void }
+  /** household star rating, 0–5 */
+  'recipes:rate': { req: { id: string; rating: number }; res: RecipeDto }
+  /** set the recipe photo (base64 PNG/JPEG/WebP); stored under the wall's recipe-images dir */
+  'recipes:setImage': { req: { id: string; data: string }; res: RecipeDto }
 
   'groceries:getState': { req: void; res: GroceriesStateDto }
   'pantry:add': {
@@ -222,6 +229,12 @@ export type IpcContract = {
   'shopping:clearChecked': { req: void; res: void }
   /** push every low-stock pantry item onto the shopping list */
   'shopping:addLowStock': { req: void; res: { added: number } }
+  /** assign a shopping line to a store/aisle; remembered for that ingredient at that store */
+  'shopping:setAisle': { req: { id: string; storeId: string | null; aisleId: string | null }; res: ShoppingItemDto }
+  'stores:list': { req: void; res: StoreDto[] }
+  'stores:create': { req: StoreCreateInput; res: StoreDto }
+  'stores:update': { req: StoreUpdateInput; res: StoreDto }
+  'stores:remove': { req: { id: string }; res: void }
   /** OCR a receipt photo (base64 PNG/JPEG); items are NOT applied until groceries:applyReceipt */
   'groceries:scanReceipt': { req: { data: string }; res: ReceiptScanResultDto }
   /** confirm (possibly edited) parsed receipt items into the pantry */

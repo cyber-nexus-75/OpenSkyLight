@@ -1,18 +1,22 @@
 import { and, asc, eq, isNull, max } from 'drizzle-orm'
 import { DateTime } from 'luxon'
 import type { AppDb } from '../db/client'
-import { pantryItems, receiptScans, shoppingItems } from '../db/schema'
+import { aisles, ingredientAisleMemory, pantryItems, receiptScans, shoppingItems, stores } from '../db/schema'
 import { uuidv7 } from '@shared/uuid'
 import { isoUtc } from '@shared/dates'
 import { normalizeItemName } from '@shared/groceries/normalize'
 import type {
+  AisleDto,
   GroceriesStateDto,
   PantryItemDto,
   PantrySource,
   ReceiptScanDto,
-  ShoppingItemDto
+  ShoppingItemDto,
+  StoreCreateInput,
+  StoreDto,
+  StoreUpdateInput
 } from '@shared/types'
-import { notFound } from './errors'
+import { invalid, notFound } from './errors'
 
 function pantryDto(row: typeof pantryItems.$inferSelect): PantryItemDto {
   return {
@@ -37,8 +41,16 @@ function shoppingDto(row: typeof shoppingItems.$inferSelect): ShoppingItemDto {
     note: row.note,
     checked: row.checked,
     sortOrder: row.sortOrder,
+    storeId: row.storeId,
+    aisleId: row.aisleId,
+    recipeId: row.recipeId,
+    recipeTitle: row.recipeTitle,
     createdAt: row.createdAt
   }
+}
+
+function aisleDto(row: typeof aisles.$inferSelect): AisleDto {
+  return { id: row.id, storeId: row.storeId, name: row.name, sortOrder: row.sortOrder }
 }
 
 function receiptDto(row: typeof receiptScans.$inferSelect): ReceiptScanDto {
@@ -83,7 +95,122 @@ export function createGroceriesService(db: AppDb) {
   }
 
   function getState(): GroceriesStateDto {
-    return { pantry: listPantry(), shopping: listShopping(), lowStock: lowStock() }
+    return { pantry: listPantry(), shopping: listShopping(), lowStock: lowStock(), stores: listStores() }
+  }
+
+  function listStores(): StoreDto[] {
+    const storeRows = db
+      .select()
+      .from(stores)
+      .where(isNull(stores.deletedAt))
+      .orderBy(asc(stores.sortOrder), asc(stores.createdAt))
+      .all()
+    const aisleRows = db.select().from(aisles).orderBy(asc(aisles.sortOrder)).all()
+    return storeRows.map((s) => ({
+      id: s.id,
+      name: s.name,
+      color: s.color,
+      shopUrl: s.shopUrl,
+      sortOrder: s.sortOrder,
+      aisles: aisleRows.filter((a) => a.storeId === s.id).map(aisleDto)
+    }))
+  }
+
+  function getStore(id: string): StoreDto {
+    const store = listStores().find((s) => s.id === id)
+    if (!store) throw notFound('Store')
+    return store
+  }
+
+  function createStore(input: StoreCreateInput): StoreDto {
+    const id = uuidv7()
+    const [{ value: maxSort }] = db.select({ value: max(stores.sortOrder) }).from(stores).all()
+    db.insert(stores)
+      .values({
+        id,
+        name: input.name.trim(),
+        color: input.color ?? '#336640',
+        shopUrl: input.shopUrl ?? null,
+        sortOrder: (maxSort ?? 0) + 1,
+        createdAt: now()
+      })
+      .run()
+    ;(input.aisles ?? []).forEach((name, i) => {
+      db.insert(aisles).values({ id: uuidv7(), storeId: id, name, sortOrder: i }).run()
+    })
+    return getStore(id)
+  }
+
+  function updateStore(input: StoreUpdateInput): StoreDto {
+    const [row] = db.select().from(stores).where(and(eq(stores.id, input.id), isNull(stores.deletedAt))).all()
+    if (!row) throw notFound('Store')
+    const patch: Partial<typeof stores.$inferInsert> = {}
+    if (input.name !== undefined) patch.name = input.name.trim()
+    if (input.color !== undefined) patch.color = input.color
+    if (input.shopUrl !== undefined) patch.shopUrl = input.shopUrl
+    if (Object.keys(patch).length > 0) db.update(stores).set(patch).where(eq(stores.id, input.id)).run()
+    if (input.aisles !== undefined) {
+      const desired = input.aisles
+      db.transaction((tx) => {
+        const existing = tx.select().from(aisles).where(eq(aisles.storeId, input.id)).all()
+        const keepIds = new Set(desired.filter((a) => a.id).map((a) => a.id as string))
+        // a removed aisle leaves its groceries at the store and forgets the memory
+        for (const a of existing) {
+          if (keepIds.has(a.id)) continue
+          tx.update(shoppingItems).set({ aisleId: null }).where(eq(shoppingItems.aisleId, a.id)).run()
+          tx.delete(ingredientAisleMemory).where(eq(ingredientAisleMemory.aisleId, a.id)).run()
+          tx.delete(aisles).where(eq(aisles.id, a.id)).run()
+        }
+        desired.forEach((a, i) => {
+          if (a.id && existing.some((e) => e.id === a.id)) {
+            tx.update(aisles).set({ name: a.name, sortOrder: i }).where(eq(aisles.id, a.id)).run()
+          } else {
+            tx.insert(aisles).values({ id: uuidv7(), storeId: input.id, name: a.name, sortOrder: i }).run()
+          }
+        })
+      })
+    }
+    return getStore(input.id)
+  }
+
+  function removeStore(id: string): void {
+    const result = db
+      .update(stores)
+      .set({ deletedAt: now() })
+      .where(and(eq(stores.id, id), isNull(stores.deletedAt)))
+      .run()
+    if (result.changes === 0) throw notFound('Store')
+    // lines stay on the list but no longer group under the removed store
+    db.update(shoppingItems).set({ storeId: null, aisleId: null }).where(eq(shoppingItems.storeId, id)).run()
+  }
+
+  /**
+   * Assign a shopping line to a store/aisle and remember the aisle for that
+   * ingredient at that store, so the next line for the same ingredient lands
+   * in the right aisle on its own.
+   */
+  function shoppingSetAisle(input: { id: string; storeId: string | null; aisleId: string | null }): ShoppingItemDto {
+    const [row] = db.select().from(shoppingItems).where(eq(shoppingItems.id, input.id)).all()
+    if (!row) throw notFound('Shopping item')
+    if (input.aisleId) {
+      const [aisle] = db.select().from(aisles).where(eq(aisles.id, input.aisleId)).all()
+      if (!aisle) throw notFound('Aisle')
+      if (input.storeId && aisle.storeId !== input.storeId) throw invalid('Aisle does not belong to that store')
+    }
+    db.update(shoppingItems)
+      .set({ storeId: input.storeId, aisleId: input.aisleId })
+      .where(eq(shoppingItems.id, input.id))
+      .run()
+    if (input.storeId && input.aisleId) {
+      db.insert(ingredientAisleMemory)
+        .values({ nameKey: row.nameKey, storeId: input.storeId, aisleId: input.aisleId })
+        .onConflictDoUpdate({
+          target: [ingredientAisleMemory.nameKey, ingredientAisleMemory.storeId],
+          set: { aisleId: input.aisleId }
+        })
+        .run()
+    }
+    return shoppingDto(db.select().from(shoppingItems).where(eq(shoppingItems.id, input.id)).get()!)
   }
 
   /** Add to the pantry; an existing item with the same normalized name gets its quantity increased. */
@@ -346,6 +473,11 @@ export function createGroceriesService(db: AppDb) {
     shoppingRemove,
     shoppingClearChecked,
     shoppingAddLowStock,
+    shoppingSetAisle,
+    listStores,
+    createStore,
+    updateStore,
+    removeStore,
     applyReceipt,
     listReceipts
   }

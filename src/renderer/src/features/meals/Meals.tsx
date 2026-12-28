@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { DateTime } from 'luxon'
 import { MEAL_SLOTS, type MealSlotDto, type MealSlotKind } from '@shared/types'
-import { useLists, useMealMutations, useMeals, usePeople, useRecipes } from '../../api/hooks'
+import { useMealMutations, useMeals, usePeople, useRecipes } from '../../api/hooks'
 import { Dialog, BigButton, FieldLabel } from '../../components/ui'
 import { OskInput } from '../../components/Osk'
 import { Avatar } from '../../components/Avatar'
@@ -138,9 +138,7 @@ export function MealsDialog({
   const mutations = useMealMutations()
   const { data: recipes = [] } = useRecipes()
   const { data: people = [] } = usePeople()
-  const { data: lists = [] } = useLists()
   const [values, setValues] = useState<Record<MealSlotKind, SlotForm> | null>(null)
-  const [listPick, setListPick] = useState<Record<string, string>>({})
   if (!date) return null
 
   const original = (slot: MealSlotKind): SlotForm => {
@@ -173,9 +171,6 @@ export function MealsDialog({
     }
     onClose()
   }
-
-  const groceryLists = lists.filter((l) => l.kind === 'grocery')
-  const ingredientLists = groceryLists.length > 0 ? groceryLists : lists
 
   return (
     <Dialog open onClose={onClose} title={`Meals · ${DateTime.fromISO(date, { zone: ZONE }).toFormat('ccc, LLL d')}`}>
@@ -228,30 +223,16 @@ export function MealsDialog({
                     </span>
                   </BigButton>
                 )}
-                {recipe && ingredientLists.length > 0 && (
-                  <>
-                    <select
-                      value={listPick[slot] ?? ingredientLists[0].id}
-                      onChange={(e) => setListPick({ ...listPick, [slot]: e.target.value })}
-                      className="min-h-11 rounded-xl bg-card px-2 text-sm font-bold text-ink-soft shadow-card"
-                      aria-label="List for ingredients"
-                    >
-                      {ingredientLists.map((l) => (
-                        <option key={l.id} value={l.id}>
-                          {l.name}
-                        </option>
-                      ))}
-                    </select>
-                    <BigButton
-                      variant="ghost"
-                      onClick={() => {
-                        const m = meals.find((x) => x.slot === slot)
-                        if (m) mutations.addIngredients.mutate({ mealSlotId: m.id, listId: listPick[slot] ?? ingredientLists[0].id })
-                      }}
-                    >
-                      ＋ ingredients
-                    </BigButton>
-                  </>
+                {recipe && (
+                  <BigButton
+                    variant="ghost"
+                    onClick={() => {
+                      const m = meals.find((x) => x.slot === slot)
+                      if (m) mutations.addIngredients.mutate({ mealSlotId: m.id })
+                    }}
+                  >
+                    ＋ ingredients
+                  </BigButton>
                 )}
               </div>
               {people.length > 0 && (

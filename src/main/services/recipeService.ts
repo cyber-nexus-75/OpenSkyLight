@@ -1,11 +1,14 @@
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { Buffer } from 'node:buffer'
 import { DateTime } from 'luxon'
-import { and, desc, eq, isNull } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray, isNull } from 'drizzle-orm'
 import type { AppDb } from '../db/client'
 import { recipeIngredients, recipes } from '../db/schema'
 import { uuidv7 } from '@shared/uuid'
 import { isoUtc } from '@shared/dates'
 import { parseIngredientLine } from '@shared/recipes/ingredientLine'
-import type { RecipeCreateInput, RecipeDto, RecipeUpdateInput } from '@shared/types'
+import type { NutritionDto, ProvenanceDto, RecipeCreateInput, RecipeDto, RecipeUpdateInput } from '@shared/types'
 import { AppError, invalid, notFound } from './errors'
 
 /**
@@ -90,15 +93,54 @@ export function extractRecipeJsonLd(html: string): ParsedRecipe | null {
   return null
 }
 
-export function createRecipeService(db: AppDb) {
-  function toDto(row: typeof recipes.$inferSelect): RecipeDto {
+export interface RecipeServiceDeps {
+  /** directory recipe photos are written to; setImage refuses without it */
+  imagesDir?: string
+}
+
+const MAX_RECIPE_IMAGE_BYTES = 15 * 1024 * 1024
+
+export function createRecipeService(db: AppDb, deps: RecipeServiceDeps = {}) {
+  type RecipeRow = typeof recipes.$inferSelect
+  type IngredientRow = typeof recipeIngredients.$inferSelect
+
+  function rowsFor(recipeId: string): IngredientRow[] {
+    return db
+      .select()
+      .from(recipeIngredients)
+      .where(eq(recipeIngredients.recipeId, recipeId))
+      .orderBy(asc(recipeIngredients.position))
+      .all()
+  }
+
+  function toDto(row: RecipeRow, rows?: IngredientRow[]): RecipeDto {
+    const ingredientRows = (rows ?? rowsFor(row.id)).map((r) => ({
+      id: r.id,
+      position: r.position,
+      raw: r.raw,
+      heading: r.heading,
+      quantity: r.quantity,
+      quantityMax: r.quantityMax,
+      unit: r.unit,
+      name: r.name,
+      note: r.note
+    }))
     return {
       id: row.id,
       title: row.title,
       ingredients: safeParse(row.ingredients),
       instructions: row.instructions,
       tags: safeParse(row.tags),
-      sourceUrl: row.sourceUrl ?? null
+      sourceUrl: row.sourceUrl ?? null,
+      servings: row.servings,
+      prepMinutes: row.prepMinutes,
+      cookMinutes: row.cookMinutes,
+      otherMinutes: row.otherMinutes,
+      nutrition: safeParseJson<NutritionDto>(row.nutrition),
+      provenance: safeParseJson<ProvenanceDto>(row.provenance),
+      rating: row.rating,
+      imagePath: row.imagePath,
+      ingredientRows
     }
   }
 
@@ -130,13 +172,28 @@ export function createRecipeService(db: AppDb) {
   }
 
   function list(): RecipeDto[] {
-    return db
+    const rows = db
       .select()
       .from(recipes)
       .where(isNull(recipes.deletedAt))
       .orderBy(desc(recipes.createdAt))
       .all()
-      .map(toDto)
+    const ids = rows.map((r) => r.id)
+    const allRows = ids.length
+      ? db
+          .select()
+          .from(recipeIngredients)
+          .where(inArray(recipeIngredients.recipeId, ids))
+          .orderBy(asc(recipeIngredients.position))
+          .all()
+      : []
+    const byRecipe = new Map<string, IngredientRow[]>()
+    for (const r of allRows) {
+      const arr = byRecipe.get(r.recipeId) ?? []
+      arr.push(r)
+      byRecipe.set(r.recipeId, arr)
+    }
+    return rows.map((r) => toDto(r, byRecipe.get(r.id) ?? []))
   }
 
   async function importUrl(url: string): Promise<RecipeDto> {
@@ -198,6 +255,13 @@ export function createRecipeService(db: AppDb) {
         ingredients: JSON.stringify(input.ingredients ?? []),
         instructions: input.instructions ?? null,
         tags: JSON.stringify(input.tags ?? []),
+        servings: input.servings ?? null,
+        prepMinutes: input.prepMinutes ?? null,
+        cookMinutes: input.cookMinutes ?? null,
+        otherMinutes: input.otherMinutes ?? null,
+        nutrition: input.nutrition ? JSON.stringify(input.nutrition) : null,
+        provenance: input.provenance ? JSON.stringify(input.provenance) : null,
+        rating: input.rating ?? null,
         createdAt: isoUtc(DateTime.utc())
       })
       .run()
@@ -212,6 +276,13 @@ export function createRecipeService(db: AppDb) {
     if (input.ingredients !== undefined) patch.ingredients = JSON.stringify(input.ingredients)
     if (input.instructions !== undefined) patch.instructions = input.instructions
     if (input.tags !== undefined) patch.tags = JSON.stringify(input.tags)
+    if (input.servings !== undefined) patch.servings = input.servings
+    if (input.prepMinutes !== undefined) patch.prepMinutes = input.prepMinutes
+    if (input.cookMinutes !== undefined) patch.cookMinutes = input.cookMinutes
+    if (input.otherMinutes !== undefined) patch.otherMinutes = input.otherMinutes
+    if (input.nutrition !== undefined) patch.nutrition = input.nutrition === null ? null : JSON.stringify(input.nutrition)
+    if (input.provenance !== undefined) patch.provenance = input.provenance === null ? null : JSON.stringify(input.provenance)
+    if (input.rating !== undefined) patch.rating = input.rating
     const result = db
       .update(recipes)
       .set(patch)
@@ -223,7 +294,45 @@ export function createRecipeService(db: AppDb) {
     return toDto(row)
   }
 
-  return { list, importUrl, remove, create, update }
+  /** Household star rating, 0–5. */
+  function rate(id: string, rating: number): RecipeDto {
+    const result = db
+      .update(recipes)
+      .set({ rating })
+      .where(and(eq(recipes.id, id), isNull(recipes.deletedAt)))
+      .run()
+    if (result.changes === 0) throw notFound('Recipe')
+    const [row] = db.select().from(recipes).where(eq(recipes.id, id)).all()
+    return toDto(row)
+  }
+
+  /** Store a recipe photo (base64 PNG/JPEG/WebP) under the wall's recipe-images dir. */
+  function setImage(id: string, data: string): RecipeDto {
+    const [row] = db.select().from(recipes).where(and(eq(recipes.id, id), isNull(recipes.deletedAt))).all()
+    if (!row) throw notFound('Recipe')
+    if (!deps.imagesDir) throw new AppError('INVALID', 'Recipe images are not configured on this wall')
+    let buf: Buffer
+    try {
+      buf = Buffer.from(data, 'base64')
+    } catch {
+      throw new AppError('INVALID', 'Recipe image must be base64 data')
+    }
+    if (buf.length === 0) throw new AppError('INVALID', 'Recipe image is empty')
+    if (buf.length > MAX_RECIPE_IMAGE_BYTES) throw new AppError('TOO_LARGE', 'Recipe image is too large (15 MB max)')
+    const isPng = buf.subarray(0, 4).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47]))
+    const isJpeg = buf.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff]))
+    const isWebp = buf.subarray(0, 4).toString('latin1') === 'RIFF' && buf.subarray(8, 12).toString('latin1') === 'WEBP'
+    const ext = isPng ? 'png' : isJpeg ? 'jpg' : isWebp ? 'webp' : null
+    if (!ext) throw new AppError('INVALID', 'Recipe image must be a PNG, JPEG or WebP image')
+    mkdirSync(deps.imagesDir, { recursive: true })
+    const fileName = `${id}.${ext}`
+    writeFileSync(join(deps.imagesDir, fileName), buf)
+    db.update(recipes).set({ imagePath: fileName }).where(eq(recipes.id, id)).run()
+    const [updated] = db.select().from(recipes).where(eq(recipes.id, id)).all()
+    return toDto(updated)
+  }
+
+  return { list, importUrl, remove, create, update, rate, setImage }
 }
 
 export type RecipeService = ReturnType<typeof createRecipeService>
@@ -235,5 +344,14 @@ function safeParse(s: string | null): string[] {
     return Array.isArray(v) ? v.map(String) : []
   } catch {
     return []
+  }
+}
+
+function safeParseJson<T>(s: string | null): T | null {
+  if (!s) return null
+  try {
+    return JSON.parse(s) as T
+  } catch {
+    return null
   }
 }

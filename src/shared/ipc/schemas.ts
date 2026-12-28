@@ -472,20 +472,78 @@ export const mealMoveSchema = z.object({
   date: isoDate,
   slot: z.enum(MEAL_SLOTS)
 })
-export const mealAddIngredientsSchema = z.object({ mealSlotId: id, listId: id.optional() })
+export const mealAddIngredientsSchema = z.object({ mealSlotId: id })
+
+export const nutritionSchema = z.object({
+  calories: z.number().min(0).max(100000),
+  fatG: z.number().min(0).max(100000),
+  carbsG: z.number().min(0).max(100000),
+  proteinG: z.number().min(0).max(100000),
+  estimated: z.boolean()
+})
+
+export const provenanceSchema = z.object({
+  country: z.string().trim().min(1).max(60),
+  summary: z.string().max(2000).nullable()
+})
+
+const recipeTimesFields = {
+  servings: z.number().int().min(1).max(1000).nullable().optional(),
+  prepMinutes: z.number().int().min(0).max(100000).nullable().optional(),
+  cookMinutes: z.number().int().min(0).max(100000).nullable().optional(),
+  otherMinutes: z.number().int().min(0).max(100000).nullable().optional(),
+  nutrition: nutritionSchema.nullable().optional(),
+  provenance: provenanceSchema.nullable().optional(),
+  rating: z.number().int().min(0).max(5).nullable().optional()
+}
 
 export const recipeCreateSchema = z.object({
   title: z.string().trim().min(1).max(120),
   ingredients: z.array(z.string().trim().min(1).max(120)).max(50).optional(),
   instructions: z.string().max(4000).nullish(),
-  tags: z.array(z.string().trim().min(1).max(30)).max(20).optional()
+  tags: z.array(z.string().trim().min(1).max(30)).max(20).optional(),
+  ...recipeTimesFields
 })
 export const recipeUpdateSchema = z.object({
   id,
   title: z.string().trim().min(1).max(120).optional(),
   ingredients: z.array(z.string().trim().min(1).max(120)).max(50).optional(),
   instructions: z.string().max(4000).nullable().optional(),
-  tags: z.array(z.string().trim().min(1).max(30)).max(20).optional()
+  tags: z.array(z.string().trim().min(1).max(30)).max(20).optional(),
+  ...recipeTimesFields
+})
+
+export const recipeRateSchema = z.object({ id, rating: z.number().int().min(0).max(5) })
+
+export const recipeSetImageSchema = z.object({
+  id,
+  // base64-encoded PNG/JPEG/WebP image bytes — cap at ~20 MB base64 (15 MB decoded)
+  data: z.string().min(1).max(20_000_000)
+})
+
+export const storeCreateSchema = z.object({
+  name: z.string().trim().min(1).max(60),
+  color: z.string().trim().max(20).optional(),
+  shopUrl: z.string().trim().max(2000).nullable().optional(),
+  aisles: z.array(z.string().trim().min(1).max(60)).max(50).optional()
+})
+
+export const storeUpdateSchema = z.object({
+  id,
+  name: z.string().trim().min(1).max(60).optional(),
+  color: z.string().trim().max(20).optional(),
+  shopUrl: z.string().trim().max(2000).nullable().optional(),
+  /** full desired aisle list; rows with an id are kept, new names are added, missing ones removed */
+  aisles: z
+    .array(z.object({ id: id.optional(), name: z.string().trim().min(1).max(60) }))
+    .max(50)
+    .optional()
+})
+
+export const shoppingSetAisleSchema = z.object({
+  id,
+  storeId: id.nullable(),
+  aisleId: id.nullable()
 })
 
 const unitSchema = z.string().trim().min(1).max(24).nullable()
@@ -581,6 +639,8 @@ export type AiEventDraft = z.infer<typeof aiEventDraftSchema>
 export type MessageCreateInput = z.infer<typeof messageCreateSchema>
 export type RecipeCreateInput = z.infer<typeof recipeCreateSchema>
 export type RecipeUpdateInput = z.infer<typeof recipeUpdateSchema>
+export type StoreCreateInput = z.infer<typeof storeCreateSchema>
+export type StoreUpdateInput = z.infer<typeof storeUpdateSchema>
 export type ChoreCreateInput = z.infer<typeof choreCreateSchema>
 export type ChoreUpdateInput = z.infer<typeof choreUpdateSchema>
 export type RewardCreateInput = z.infer<typeof rewardCreateSchema>

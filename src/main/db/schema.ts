@@ -430,6 +430,21 @@ export const aisles = sqliteTable(
   (t) => [index('idx_aisles_store').on(t.storeId, t.sortOrder)]
 )
 
+/** Which aisle an ingredient lives in at which store (learned from drags). */
+export const ingredientAisleMemory = sqliteTable(
+  'ingredient_aisle_memory',
+  {
+    nameKey: text('name_key').notNull(),
+    storeId: text('store_id')
+      .notNull()
+      .references(() => stores.id, { onDelete: 'cascade' }),
+    aisleId: text('aisle_id')
+      .notNull()
+      .references(() => aisles.id, { onDelete: 'cascade' })
+  },
+  (t) => [primaryKey({ columns: [t.nameKey, t.storeId] })]
+)
+
 /** Receipt photo scans: image on disk + OCR text + parsed summary. */
 export const receiptScans = sqliteTable('receipt_scans', {
   id: text('id').primaryKey(),

@@ -216,6 +216,32 @@ export interface ListDto {
 export const MEAL_SLOTS = ['breakfast', 'lunch', 'dinner', 'snack'] as const
 export type MealSlotKind = (typeof MEAL_SLOTS)[number]
 
+export interface RecipeIngredientDto {
+  id: string
+  position: number
+  raw: string
+  heading: boolean
+  quantity: number | null
+  quantityMax: number | null
+  unit: string | null
+  name: string
+  note: string | null
+}
+
+/** Per-serving macros; estimated = worked out from ingredients rather than entered. */
+export interface NutritionDto {
+  calories: number
+  fatG: number
+  carbsG: number
+  proteinG: number
+  estimated: boolean
+}
+
+export interface ProvenanceDto {
+  country: string
+  summary: string | null
+}
+
 export interface RecipeDto {
   id: string
   title: string
@@ -224,11 +250,26 @@ export interface RecipeDto {
   tags: string[]
   /** source URL when imported */
   sourceUrl: string | null
+  /** yield the quantities are written for; null = not set */
+  servings: number | null
+  prepMinutes: number | null
+  cookMinutes: number | null
+  otherMinutes: number | null
+  nutrition: NutritionDto | null
+  provenance: ProvenanceDto | null
+  /** household rating, 0–5 stars; null = unrated */
+  rating: number | null
+  /** recipe photo, relative to the wall's recipe-images dir; null = none */
+  imagePath: string | null
+  /** parsed ingredient lines in order */
+  ingredientRows: RecipeIngredientDto[]
 }
 
 export type { RecipeCreateInput } from '../ipc/schemas'
 
 export type { RecipeUpdateInput } from '../ipc/schemas'
+
+export type { StoreCreateInput, StoreUpdateInput } from '../ipc/schemas'
 
 export interface MealSlotDto {
   id: string
@@ -525,6 +566,10 @@ export interface ShoppingItemDto {
   note: string | null
   checked: boolean
   sortOrder: number
+  storeId: string | null
+  aisleId: string | null
+  recipeId: string | null
+  recipeTitle: string | null
   createdAt: string
 }
 
@@ -544,10 +589,28 @@ export interface ReceiptScanResultDto {
   parsed: { store: string | null; total: number | null; items: ParsedReceiptItem[] }
 }
 
+export interface AisleDto {
+  id: string
+  storeId: string
+  name: string
+  sortOrder: number
+}
+
+export interface StoreDto {
+  id: string
+  name: string
+  color: string
+  /** search address with {query} where the item name goes, for price links */
+  shopUrl: string | null
+  sortOrder: number
+  aisles: AisleDto[]
+}
+
 export interface GroceriesStateDto {
   pantry: PantryItemDto[]
   shopping: ShoppingItemDto[]
   lowStock: PantryItemDto[]
+  stores: StoreDto[]
 }
 
 export interface AppSettings {

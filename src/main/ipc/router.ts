@@ -297,7 +297,7 @@ export function buildChannelTable(services: Services, version: string): ChannelT
   handle('meals:getRange', (req) => services.meals.getRange(req.start, req.end))
   handle('meals:set', (req) => services.meals.set(req.date, req.slot, req))
   handle('meals:move', (req) => services.meals.move(req.id, req.date, req.slot))
-  handle('meals:addIngredients', (req) => services.meals.addIngredients(req.mealSlotId, req.listId))
+  handle('meals:addIngredients', (req) => services.meals.addIngredients(req.mealSlotId))
 
   handle('groceries:getState', () => services.groceries.getState())
   handle('pantry:add', (req) =>
@@ -313,6 +313,11 @@ export function buildChannelTable(services: Services, version: string): ChannelT
   handle('shopping:remove', (req) => services.groceries.shoppingRemove(req.id))
   handle('shopping:clearChecked', () => services.groceries.shoppingClearChecked())
   handle('shopping:addLowStock', () => services.groceries.shoppingAddLowStock())
+  handle('shopping:setAisle', (req) => services.groceries.shoppingSetAisle(req))
+  handle('stores:list', () => services.groceries.listStores())
+  handle('stores:create', (req) => services.groceries.createStore(req))
+  handle('stores:update', (req) => services.groceries.updateStore(req))
+  handle('stores:remove', (req) => services.groceries.removeStore(req.id))
   handle('groceries:scanReceipt', async (req) => {
     const bytes = decodeReceiptImage(req.data)
     return services.receipts.scan(bytes)
@@ -374,6 +379,8 @@ export function buildChannelTable(services: Services, version: string): ChannelT
   handle('recipes:update', (req) => services.recipeLibrary.update(req))
   handle('recipes:importUrl', (req) => services.recipeLibrary.importUrl(req.url))
   handle('recipes:delete', (req) => services.recipeLibrary.remove(req.id))
+  handle('recipes:rate', (req) => services.recipeLibrary.rate(req.id, req.rating))
+  handle('recipes:setImage', (req) => services.recipeLibrary.setImage(req.id, req.data))
   handle('aiScan:getPending', () => services.aiScan.pending())
   handle('aiScan:clear', () => services.aiScan.clear())
   handle('aiScan:removeDraft', (req) => services.aiScan.removeDraft(req.batch, req.index))

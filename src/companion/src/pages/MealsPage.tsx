@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { DateTime } from 'luxon'
 import { MEAL_SLOTS, type MealSlotDto, type MealSlotKind } from '@shared/types'
-import { useLists, useMealMutations, useMeals, usePeople, useRecipeMutations, useRecipes } from '../api/hooks'
+import { useMealMutations, useMeals, usePeople, useRecipeMutations, useRecipes } from '../api/hooks'
 import { useToday } from '../lib/dayClock'
 import { Card, GhostButton, PersonAvatar, PrimaryButton, TextInput } from '../components/ui'
 
@@ -27,7 +27,6 @@ export function MealsPage() {
   const { data: meals = [] } = useMeals(start, end)
   const { data: recipes = [] } = useRecipes()
   const { data: people = [] } = usePeople()
-  const { data: lists = [] } = useLists()
   const mutations = useMealMutations()
   const [editing, setEditing] = useState<Editing | null>(null)
 
@@ -46,8 +45,6 @@ export function MealsPage() {
     })
     setEditing(null)
   }
-
-  const groceryList = lists.find((l) => l.kind === 'grocery') ?? lists[0]
 
   return (
     <div className="flex flex-col gap-4">
@@ -151,9 +148,9 @@ export function MealsPage() {
                       <PersonAvatar key={pid} name={p.name} color={p.color} avatarUrl={p.avatarUrl} size="sm" />
                     ) : null
                   })}
-                  {!isEditing && meal?.recipeId && groceryList && (
+                  {!isEditing && meal?.recipeId && (
                     <GhostButton
-                      onClick={() => mutations.addIngredients.mutate({ mealSlotId: meal.id, listId: groceryList.id })}
+                      onClick={() => mutations.addIngredients.mutate({ mealSlotId: meal.id })}
                     >
                       ＋ list
                     </GhostButton>

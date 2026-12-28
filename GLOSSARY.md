@@ -76,3 +76,9 @@ _Avoid_: Retailer, market
 One section of a **Store**, ordered the way the household walks it; the
 grocery list groups by aisle when shopping.
 _Avoid_: Section, category
+
+**Pantry**:
+The food the household has at home, with quantities. Recipe ingredients
+already stocked are left off the shopping list when a meal's ingredients are
+added; cooking deducts what it uses.
+_Avoid_: Inventory, stock

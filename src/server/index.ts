@@ -137,7 +137,7 @@ const listsService = createListsService(db)
 const peopleService = createPeopleService(db)
 const eventService = createEventService(db)
 const calendarService = createCalendarService(db)
-const mealsService = createMealsService(db, listsService)
+const mealsService = createMealsService(db)
 const rewardsService = createRewardsService(db, choresService)
 const remindersService = createRemindersService(db, deviceTz)
 const eventRemindersService = createEventRemindersService({ db, events: eventService, settings })
@@ -267,7 +267,7 @@ const services: Services = {
   assistant: assistantService,
   lists: listsService,
   meals: mealsService,
-  recipeLibrary: createRecipeService(db),
+  recipeLibrary: createRecipeService(db, { imagesDir: join(dataDir, 'recipe-images') }),
   kiosk,
   updater,
   rss: createRssService(),

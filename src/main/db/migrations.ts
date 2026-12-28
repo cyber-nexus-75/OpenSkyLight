@@ -428,6 +428,16 @@ const MIGRATIONS: string[] = [
   ALTER TABLE shopping_items ADD COLUMN aisle_id TEXT REFERENCES aisles(id);
   ALTER TABLE shopping_items ADD COLUMN recipe_id TEXT REFERENCES recipes(id);
   ALTER TABLE shopping_items ADD COLUMN recipe_title TEXT;
+  `,
+  // 016 — aisle memory: which aisle an ingredient lives in at which store, so
+  // a grocery dragged once lands in the right aisle every time after that.
+  `
+  CREATE TABLE ingredient_aisle_memory (
+    name_key TEXT NOT NULL,
+    store_id TEXT NOT NULL REFERENCES stores(id) ON DELETE CASCADE,
+    aisle_id TEXT NOT NULL REFERENCES aisles(id) ON DELETE CASCADE,
+    PRIMARY KEY (name_key, store_id)
+  );
   `
 ]
 

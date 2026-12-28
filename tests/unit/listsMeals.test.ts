@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { openDatabase, type DbHandle } from '../../src/main/db/client'
 import { createListsService, type ListsService } from '../../src/main/services/listsService'
 import { createMealsService, type MealsService } from '../../src/main/services/mealsService'
+import { createGroceriesService } from '../../src/main/services/groceriesService'
 import { createRecipeService, type RecipeService } from '../../src/main/services/recipeService'
 
 describe('lists', () => {
@@ -52,13 +53,11 @@ describe('lists', () => {
 
 describe('meals', () => {
   let handle: DbHandle
-  let lists: ListsService
   let meals: MealsService
 
   beforeEach(() => {
     handle = openDatabase(':memory:')
-    lists = createListsService(handle.db)
-    meals = createMealsService(handle.db, lists)
+    meals = createMealsService(handle.db)
     handle.sqlite
       .prepare(
         "INSERT INTO people (id, name, color, role, sort_order, created_at) VALUES ('kid1','Emma','#46A758','child',0,'2026-01-01T00:00:00Z')"
@@ -87,14 +86,12 @@ describe('meals', () => {
 
 describe('meals upgrades (M6)', () => {
   let handle: DbHandle
-  let lists: ListsService
   let meals: MealsService
   let recipes: RecipeService
 
   beforeEach(() => {
     handle = openDatabase(':memory:')
-    lists = createListsService(handle.db)
-    meals = createMealsService(handle.db, lists)
+    meals = createMealsService(handle.db)
     recipes = createRecipeService(handle.db)
     for (const [id, name, color] of [
       ['kid1', 'Emma', '#46A758'],
@@ -145,19 +142,25 @@ describe('meals upgrades (M6)', () => {
     expect(meals.getRange('2026-06-12', '2026-06-12')[0]).toMatchObject({ slot: 'lunch', text: 'A' })
   })
 
-  it('addIngredients appends deduped ingredients to the grocery list (creating one if needed)', () => {
-    const r = recipes.create({ title: 'Soup', ingredients: ['Carrots', 'Celery', 'Carrots'] })
+  it('addIngredients puts the recipe on the shopping list, pantry items excluded, recipe remembered', () => {
+    const groceries = createGroceriesService(handle.db)
+    groceries.pantryAdd({ name: 'Celery', quantity: 2 })
+    const r = recipes.create({ title: 'Soup', ingredients: ['2 carrots', '1 stalk celery', '# Stock', 'salt to taste'] })
     meals.set('2026-06-10', 'dinner', { text: null, recipeId: r.id })
     const [m] = meals.getRange('2026-06-10', '2026-06-10')
-    expect(meals.addIngredients(m.id).added).toBe(2)
-    const groceries = lists.getAll().find((l) => l.kind === 'grocery')
-    expect(groceries?.name).toBe('Groceries')
-    expect(groceries?.items.map((i) => i.text).sort()).toEqual(['Carrots', 'Celery'])
-    // second run adds nothing
-    expect(meals.addIngredients(m.id).added).toBe(0)
-    // explicit list target
-    const todo = lists.create({ name: 'Party', color: '#0091FF', kind: 'todo' })
-    expect(meals.addIngredients(m.id, todo.id).added).toBe(2)
+    expect(meals.addIngredients(m.id)).toEqual({ added: 2, skipped: 1 })
+    const shopping = groceries.getState().shopping
+    expect(shopping.map((i) => i.name).sort()).toEqual(['carrots', 'salt to taste'])
+    expect(shopping.find((i) => i.name === 'carrots')).toMatchObject({
+      quantity: 2,
+      recipeId: r.id,
+      recipeTitle: 'Soup'
+    })
+    // a second run bumps the existing unchecked lines instead of duplicating
+    expect(meals.addIngredients(m.id)).toEqual({ added: 2, skipped: 1 })
+    const after = groceries.getState().shopping
+    expect(after).toHaveLength(2)
+    expect(after.find((i) => i.name === 'carrots')?.quantity).toBe(4)
   })
 
   it('rejects ingredients for a meal without a recipe', () => {

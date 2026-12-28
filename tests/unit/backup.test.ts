@@ -115,7 +115,8 @@ describe('backup validation', () => {
         pantry_items: [],
         shopping_items: [],
         stores: [],
-        aisles: []
+        aisles: [],
+        ingredient_aisle_memory: []
       },
       settings: { weekStartsOn: 0 }
     }
