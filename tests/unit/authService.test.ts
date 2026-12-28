@@ -9,7 +9,9 @@ function settingsStub(): SettingsService {
     setRaw: (key: string, value: string) => void store.set(key, value),
     deleteRaw: (key: string) => void store.delete(key),
     getAll: () => ({}) as never,
-    set: () => ({}) as never
+    set: () => ({}) as never,
+    apply: () => {},
+    onApply: () => {},
   } as SettingsService
 }
 

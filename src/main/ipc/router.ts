@@ -170,10 +170,9 @@ export function buildChannelTable(services: Services, version: string): ChannelT
     return { ...all, launchOnStartup: services.kiosk.getLaunchOnStartup(all.launchOnStartup) }
   })
   handle('settings:set', (req) => {
-    const result = services.settings.set(req.patch)
-    if (req.patch.launchOnStartup !== undefined) services.kiosk.setLaunchOnStartup(req.patch.launchOnStartup)
-    if (req.patch.companion !== undefined) services.companion.applySettings()
-    return result
+    // the apply side effects (autostart, Companion restart) belong to the
+    // settings module's commit path — every writer goes through it (ADR-0004)
+    return services.settings.set(req.patch)
   })
 
   handle('people:list', () => services.people.list())

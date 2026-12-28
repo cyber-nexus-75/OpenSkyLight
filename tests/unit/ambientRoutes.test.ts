@@ -20,7 +20,9 @@ function settingsStub(companion = { enabled: true, port: 0 }): SettingsService {
     setRaw: (key: string, value: string) => void store.set(key, value),
     deleteRaw: (key: string) => void store.delete(key),
     getAll: () => ({ companion }) as never,
-    set: () => ({}) as never
+    set: () => ({}) as never,
+    apply: () => {},
+    onApply: () => {},
   } as SettingsService
 }
 

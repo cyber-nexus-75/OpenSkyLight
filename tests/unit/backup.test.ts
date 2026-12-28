@@ -4,10 +4,17 @@ import {
   validateBackupShape,
   BACKUP_TABLES,
   BACKUP_VERSION,
+  EXCLUDED_TABLES,
+  WIPE_ORDER,
+  SETTING_PORTABILITY,
   type BackupStore
 } from '../../src/main/services/backupService'
 import { openDatabase } from '../../src/main/db/client'
 import { createSettingsService } from '../../src/main/services/settingsService'
+import { DEFAULT_SETTINGS } from '../../src/shared/types'
+import * as schema from '../../src/main/db/schema'
+import { is } from 'drizzle-orm'
+import { getTableConfig, SQLiteTable } from 'drizzle-orm/sqlite-core'
 import type Database from 'better-sqlite3'
 
 /**
@@ -41,7 +48,8 @@ function makeStubService(
     getAllSettings: () => ({}),
     getRaw: (k) => bookkeeping.get(k) ?? null,
     setRaw: (k, v) => void bookkeeping.set(k, v),
-    wall: () => opts.wall ?? 'kitchen'
+    wall: () => opts.wall ?? 'kitchen',
+    applySettings: () => {}
   })
   const store: BackupStore = {
     upload: async (name, bytes) => {
@@ -65,7 +73,8 @@ function makeRealService(setRawOverride?: (key: string, value: string) => void) 
     getAllSettings: () => settings.getAll() as unknown as Record<string, unknown>,
     getRaw: (key) => settings.getRaw(key),
     setRaw: setRawOverride ?? ((key, value) => settings.setRaw(key, value)),
-    wall: () => 'kitchen'
+    wall: () => 'kitchen',
+    applySettings: (patch) => settings.apply(patch)
   })
   return { handle, settings, svc }
 }
@@ -384,5 +393,85 @@ describe('backup table coverage', () => {
       .filter((name) => !MACHINE_LOCAL.has(name))
       .sort()
     expect(tables).toEqual([...BACKUP_TABLES].sort())
+  })
+})
+
+/**
+ * The allowlists are derived now (ADR-0004): the table set from the schema
+ * minus an explicit exclusion list, the wipe order from the FK graph, the
+ * portability classification as an exhaustive Record over AppSettings. These
+ * tests verify the derivations against the schema independently.
+ */
+describe('derived allowlists', () => {
+  const schemaTables = Object.values(schema)
+    .filter((t) => is(t, SQLiteTable))
+    .map((t) => getTableConfig(t as never).name)
+
+  it('backs up every schema table except the explicit exclusions', () => {
+    const excluded = new Set<string>(EXCLUDED_TABLES)
+    for (const name of schemaTables) {
+      const backedUp = BACKUP_TABLES.includes(name)
+      expect(backedUp || excluded.has(name), `${name} is neither backed up nor excluded`).toBe(true)
+      expect(backedUp && excluded.has(name), `${name} is both backed up and excluded`).toBe(false)
+    }
+    expect([...BACKUP_TABLES].sort()).toEqual(schemaTables.filter((n) => !excluded.has(n)).sort())
+  })
+
+  it('wipe order is a permutation of the backed-up tables', () => {
+    expect([...WIPE_ORDER].sort()).toEqual([...BACKUP_TABLES].sort())
+  })
+
+  it('wipe order is children-first over the foreign-key graph', () => {
+    const position = new Map(WIPE_ORDER.map((name, i) => [name, i]))
+    for (const t of Object.values(schema)) {
+      if (!is(t, SQLiteTable)) continue
+      const cfg = getTableConfig(t as never)
+      if (!BACKUP_TABLES.includes(cfg.name)) continue
+      for (const fk of cfg.foreignKeys) {
+        const parent = getTableConfig(fk.reference().foreignTable as never).name
+        if (!BACKUP_TABLES.includes(parent)) continue
+        expect(
+          position.get(cfg.name)!,
+          `${cfg.name} must be wiped before its parent ${parent}`
+        ).toBeLessThan(position.get(parent)!)
+      }
+    }
+  })
+
+  it('classifies every AppSettings key, portably or not', () => {
+    expect(Object.keys(SETTING_PORTABILITY).sort()).toEqual(Object.keys(DEFAULT_SETTINGS).sort())
+  })
+
+  it('restores into a non-empty database without primary-key conflicts', () => {
+    // regression: the hand-maintained wipe order omitted messages and
+    // event_reminder_acks, so restoring over existing rows hit PK conflicts
+    // and rolled the whole restore back
+    const { handle, svc } = makeRealService()
+    const now = new Date().toISOString()
+    handle.sqlite
+      .prepare("INSERT INTO messages (id, body, person_id, created_at) VALUES ('m1', 'hello', NULL, ?)")
+      .run(now)
+    handle.sqlite
+      .prepare("INSERT INTO event_reminder_acks (id, event_id, occurrence_start, status, created_at) VALUES ('a1', 'e1', '2026-01-01T10:00', 'dismissed', ?)")
+      .run(now)
+    const backup = svc.exportBackup()
+    expect(backup.tables['messages']).toHaveLength(1)
+    expect(() => svc.restoreBackup(backup)).not.toThrow()
+    const messages = handle.sqlite.prepare('SELECT id FROM messages').all() as Array<{ id: string }>
+    expect(messages.map((m) => m.id)).toEqual(['m1'])
+  })
+
+  it('applies restored settings through the settings module commit path', () => {
+    const { settings, svc } = makeRealService()
+    const applied: Array<Record<string, unknown>> = []
+    settings.onApply((patch) => applied.push({ ...patch }))
+    settings.set({ weekStartsOn: 1, companion: { enabled: true, port: 9999 } })
+    const backup = svc.exportBackup()
+    settings.set({ weekStartsOn: 0, companion: { enabled: false, port: 8420 } })
+    applied.length = 0
+    svc.restoreBackup(backup)
+    expect(applied).toHaveLength(1)
+    expect(applied[0]['weekStartsOn']).toBe(1)
+    expect(applied[0]['companion']).toEqual({ enabled: true, port: 9999 })
   })
 })

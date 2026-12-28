@@ -10,7 +10,9 @@ function settingsStub(): SettingsService & { store: Map<string, string> } {
     setRaw: (key: string, value: string) => void store.set(key, value),
     deleteRaw: (key: string) => void store.delete(key),
     getAll: () => ({}) as never,
-    set: () => ({}) as never
+    set: () => ({}) as never,
+    apply: () => {},
+    onApply: () => {},
   } as SettingsService & { store: Map<string, string> }
 }
 

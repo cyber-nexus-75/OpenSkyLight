@@ -5,6 +5,28 @@ import { DEFAULT_SETTINGS, type AppSettings } from '@shared/types'
 import { DEFAULT_PALETTE, isPaletteSetting } from '@shared/themes'
 
 export function createSettingsService(db: AppDb) {
+  /**
+   * Appliers run after every committed settings change, whoever wrote it — the
+   * IPC handler, kiosk pickFolder, or a backup restore. The side effects (OS
+   * autostart, Companion server restart) used to live in the settings:set IPC
+   * handler, so any writer that bypassed it — notably ADR-0002's symmetric
+   * restore — silently skipped them and left the running system disagreeing
+   * with the database until reboot.
+   */
+  const appliers: Array<(patch: Partial<AppSettings>) => void> = []
+
+  /** Register an applier; called once at the composition root, after the
+   *  services it touches exist. */
+  function onApply(fn: (patch: Partial<AppSettings>) => void): void {
+    appliers.push(fn)
+  }
+
+  /** Notify appliers without writing — for writers that commit inside their
+   *  own transaction (backup restore) and apply after it commits. */
+  function apply(patch: Partial<AppSettings>): void {
+    for (const fn of appliers) fn(patch)
+  }
+
   function getAll(): AppSettings {
     const rows = db.select().from(settings).all()
     const stored: Record<string, unknown> = {}
@@ -60,10 +82,11 @@ export function createSettingsService(db: AppDb) {
         }
       }
     })
+    apply(patch)
     return getAll()
   }
 
-  return { getAll, set, getRaw, setRaw, deleteRaw }
+  return { getAll, set, apply, onApply, getRaw, setRaw, deleteRaw }
 }
 
 export type SettingsService = ReturnType<typeof createSettingsService>

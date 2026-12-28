@@ -1,4 +1,8 @@
 import type Database from 'better-sqlite3'
+import { is } from 'drizzle-orm'
+import { getTableConfig, SQLiteTable } from 'drizzle-orm/sqlite-core'
+import type { AppSettings } from '@shared/types'
+import * as schema from '../db/schema'
 import { AppError, invalid } from './errors'
 
 /**
@@ -18,44 +22,111 @@ export const BACKUP_VERSION = 3
  * does not understand, and silently dropping it would lose family data. */
 const RESTORABLE_VERSIONS = [1, BACKUP_VERSION]
 
-/** Domain tables that make this kiosk the family's. */
-export const BACKUP_TABLES = [
-  'people',
-  'calendars',
-  'events',
-  'event_people',
-  'event_reminder_acks',
-  'chores',
-  'chore_completions',
-  'star_ledger',
-  'rewards',
-  'reward_redemptions',
-  'reminders',
-  'reminder_acks',
-  'messages',
-  'lists',
-  'list_items',
-  'recipes',
-  'meal_slots',
-  'meal_slot_people',
-  'chore_links',
-  'pantry_items',
-  'shopping_items'
-] as const
+/**
+ * Tables that never cross a wall, as an explicit exclusion list — the backed-up
+ * set is derived as every schema table minus these, so a new family table is
+ * backed up by construction and a new exclusion is a deliberate edit here.
+ * - caldav_accounts, settings: credentials and machine-local trust (ADR-0002)
+ * - sync_outbox: per-device sync queue
+ * - receipt_scans: imagePath points at this wall's disk — the row without the
+ *   image would be a dangling reference on another wall
+ */
+export const EXCLUDED_TABLES = ['caldav_accounts', 'settings', 'sync_outbox', 'receipt_scans'] as const
 
-/** Raw settings keys that are safe to move between machines. */
-export const PORTABLE_SETTING_KEYS = [
-  'weekStartsOn',
-  'defaultView',
-  'timeFormat',
-  'temperatureUnit',
-  'theme',
-  'weather',
-  'sleep',
-  'homeLayout',
-  'companion',
-  'syncIntervalMinutes'
-] as const
+/** One schema table's SQL name and the tables its foreign keys reference. */
+function schemaTables(): { name: string; references: string[] }[] {
+  const out: { name: string; references: string[] }[] = []
+  for (const t of Object.values(schema)) {
+    if (!is(t, SQLiteTable)) continue
+    const cfg = getTableConfig(t)
+    out.push({
+      name: cfg.name,
+      references: cfg.foreignKeys.map((fk) => getTableConfig(fk.reference().foreignTable).name)
+    })
+  }
+  return out
+}
+
+/** Domain tables that make this kiosk the family's — derived, not hand-listed. */
+export const BACKUP_TABLES: string[] = schemaTables()
+  .map((t) => t.name)
+  .filter((name) => !(EXCLUDED_TABLES as readonly string[]).includes(name))
+
+/**
+ * Children-first wipe order, derived from the FK graph (Kahn's algorithm over
+ * the referenced-by edges). The hand-maintained list drifted — it omitted
+ * `messages` and `event_reminder_acks`, so a restore into a non-empty database
+ * hit primary-key conflicts and rolled the whole restore back.
+ */
+export const WIPE_ORDER: string[] = deriveWipeOrder()
+
+function deriveWipeOrder(): string[] {
+  const backedUp = new Set(BACKUP_TABLES)
+  const tables = schemaTables().filter((t) => backedUp.has(t.name))
+  // children: table -> the backed-up tables that reference it
+  const children = new Map<string, Set<string>>()
+  for (const t of tables) {
+    for (const ref of t.references) {
+      if (!backedUp.has(ref)) continue
+      if (!children.has(ref)) children.set(ref, new Set())
+      children.get(ref)!.add(t.name)
+    }
+  }
+  const order: string[] = []
+  const queue = tables.map((t) => t.name).filter((name) => (children.get(name)?.size ?? 0) === 0)
+  const emitted = new Set(queue)
+  while (queue.length > 0) {
+    const name = queue.shift()!
+    order.push(name)
+    const refs = tables.find((t) => t.name === name)?.references ?? []
+    for (const ref of refs) {
+      const ch = children.get(ref)
+      if (!ch || !ch.delete(name)) continue
+      if (ch.size === 0 && !emitted.has(ref)) {
+        emitted.add(ref)
+        queue.push(ref)
+      }
+    }
+  }
+  if (order.length !== tables.length) throw new Error('Foreign-key cycle among backup tables')
+  return order
+}
+
+/**
+ * Which AppSettings keys cross a wall, classified exhaustively: the Record is
+ * keyed by `keyof AppSettings`, so a new settings key is a compile error until
+ * it is classified here. `true` = portable family preference, `false` =
+ * machine-local (local paths, install policy). Semantics are exactly the
+ * hand-maintained allowlist ADR-0002 decided — only the exhaustiveness is new.
+ */
+export const SETTING_PORTABILITY: Record<keyof AppSettings, boolean> = {
+  weekStartsOn: true,
+  defaultView: true,
+  timeFormat: true,
+  temperatureUnit: true,
+  theme: true,
+  weather: true,
+  sleep: true,
+  homeLayout: true,
+  companion: true,
+  syncIntervalMinutes: true,
+  palette: false,
+  eventReminders: false,
+  countdowns: false,
+  messages: false,
+  display: false,
+  updates: false, // install policy is this machine's
+  nightDimming: false,
+  screensaver: false, // folder is a local path
+  launchOnStartup: false, // machine-local
+  routinesDisplay: false,
+  groceries: false
+}
+
+/** Raw settings keys that are safe to move between machines — derived. */
+export const PORTABLE_SETTING_KEYS: string[] = (
+  Object.keys(SETTING_PORTABILITY) as (keyof AppSettings)[]
+).filter((key) => SETTING_PORTABILITY[key])
 
 export interface BackupFile {
   version: number
@@ -115,8 +186,15 @@ export function createBackupService(deps: {
   setRaw: (key: string, value: string) => void
   /** the wall's identity (its hostname), injected so tests stay hermetic */
   wall: () => string
+  /**
+   * Applies a restored settings patch after the restore transaction commits —
+   * the settings module's commit path, so a restore that changes
+   * `companion.port` or `launchOnStartup` restarts the server / rewrites
+   * autostart instead of leaving the running system disagreeing with the DB.
+   */
+  applySettings: (patch: Partial<AppSettings>) => void
 }) {
-  const { sqlite, getAllSettings, getRaw, setRaw, wall } = deps
+  const { sqlite, getAllSettings, getRaw, setRaw, wall, applySettings } = deps
   const KEY_LAST_AUTO = 'backup.lastAutoAt'
   const KEY_LAST_ERROR = 'backup.lastError'
 
@@ -124,7 +202,7 @@ export function createBackupService(deps: {
   function exportBackup(): BackupFile {
     const tables: Record<string, unknown[]> = {}
     for (const table of BACKUP_TABLES) {
-      tables[table] = (sqlite.prepare(`SELECT * FROM ${table}`).all() as unknown[]).map(stripNulls)
+      tables[table] = sqlite.prepare(`SELECT * FROM ${table}`).all() as unknown[]
     }
     const all = getAllSettings()
     const settings: Record<string, unknown> = {}
@@ -146,30 +224,10 @@ export function createBackupService(deps: {
   function restoreBackup(raw: unknown): { counts: Record<string, number> } {
     const backup = validateBackupShape(raw)
     const counts: Record<string, number> = {}
+    const appliedSettings: Record<string, unknown> = {}
     sqlite.transaction(() => {
-      // ordering matters only for the wipe; FKs are ON so children first
-      const wipeOrder = [
-        'event_people',
-        'chore_links',
-        'chore_completions',
-        'meal_slot_people',
-        'pantry_items',
-        'shopping_items',
-        'star_ledger',
-        'reward_redemptions',
-        'reminder_acks',
-        'list_items',
-        'meal_slots',
-        'events',
-        'chores',
-        'rewards',
-        'reminders',
-        'lists',
-        'recipes',
-        'calendars',
-        'people'
-      ]
-      for (const table of wipeOrder) sqlite.exec(`DELETE FROM ${table}`)
+      // children first — the order is derived from the FK graph (WIPE_ORDER)
+      for (const table of WIPE_ORDER) sqlite.exec(`DELETE FROM ${table}`)
       for (const table of BACKUP_TABLES) {
         const rows = backup.tables[table] as Record<string, unknown>[]
         for (const row of rows) {
@@ -193,8 +251,14 @@ export function createBackupService(deps: {
         const value = backup.settings[key]
         if (value === undefined) continue
         setRaw(key, JSON.stringify(value))
+        appliedSettings[key] = value
       }
     })()
+    // Side effects run after the commit, through the settings module's commit
+    // path — the keys are allowlisted above, so the cast is guarded.
+    if (Object.keys(appliedSettings).length > 0) {
+      applySettings(appliedSettings as Partial<AppSettings>)
+    }
     return { counts }
   }
 
@@ -299,11 +363,6 @@ export function createBackupService(deps: {
 function quoteIdent(name: string): string {
   if (!/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(name)) throw invalid('Bad column name in backup')
   return `"${name}"`
-}
-
-function stripNulls(row: unknown): unknown {
-  // sqlite rows come back with nulls intact; keep them (INSERT needs all cols)
-  return row
 }
 
 export type BackupService = ReturnType<typeof createBackupService>

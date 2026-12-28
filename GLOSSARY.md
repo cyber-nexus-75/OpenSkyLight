@@ -17,6 +17,10 @@ The versioned, secret-free JSON snapshot of the family dataset a **Wall**
 exports — the portable tables and settings, never credentials, the PIN, or
 pairing tokens. Named for the wall that produced it so several walls can
 share one remote folder; a restore applies exactly what the export wrote.
+What is portable is declared once: the table set derives from the schema minus
+an explicit exclusion list, the wipe order from the foreign-key graph, and
+every **AppSettings** key is classified portable or machine-local in one
+exhaustive Record (`SETTING_PORTABILITY`).
 _Avoid_: Dump, raw database copy, archive
 
 **Companion**:

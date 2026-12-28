@@ -92,7 +92,8 @@ app.whenReady().then(() => {
       getAllSettings: () => settings.getAll() as unknown as Record<string, unknown>,
       getRaw: (key) => settings.getRaw(key),
       setRaw: (key, value) => settings.setRaw(key, value),
-      wall: () => hostname()
+      wall: () => hostname(),
+      applySettings: (patch) => settings.apply(patch)
     })
     const avatars = createAvatarService({ rootDir: app.getPath('userData') })
     const webdavService = createWebdavService({
@@ -271,6 +272,15 @@ app.whenReady().then(() => {
       }
     })
     app.on('will-quit', () => companion.shutdown())
+
+    // Every committed settings change is applied, whoever wrote it — the IPC
+    // handler, kiosk pickFolder, or a backup restore all cross the settings
+    // module's commit path (ADR-0004). Registered here because kiosk and
+    // companion only exist now; settings.apply reads the list at call time.
+    settings.onApply((patch) => {
+      if (patch.launchOnStartup !== undefined) kiosk.setLaunchOnStartup(patch.launchOnStartup)
+      if (patch.companion !== undefined) companion.applySettings()
+    })
 
     const services: Services = {
       settings,
