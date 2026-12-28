@@ -215,7 +215,7 @@ function RatingStars({ recipe }: { recipe: RecipeDto }) {
           aria-label={`Rate ${n} star${n > 1 ? 's' : ''}`}
           className="pressable"
         >
-          <StarIcon size={30} filled={n <= value} className={n <= value ? 'text-sun' : 'text-line'} />
+          <StarIcon size={30} filled={n <= value} className={n <= value ? 'text-ember' : 'text-line'} />
         </button>
       ))}
     </div>

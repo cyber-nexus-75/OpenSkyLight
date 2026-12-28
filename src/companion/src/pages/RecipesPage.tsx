@@ -82,7 +82,7 @@ export function RecipesPage() {
               ))}
             </div>
           )}
-          {selected.rating ? <p className="mt-2 text-lg text-sun">{'★'.repeat(selected.rating)}</p> : null}
+          {selected.rating ? <p className="mt-2 text-lg text-ember">{'★'.repeat(selected.rating)}</p> : null}
         </Card>
         {selected.servings ? (
           <Card>

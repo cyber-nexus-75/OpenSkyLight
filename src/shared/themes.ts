@@ -12,7 +12,7 @@
  * component concern: `bg-paper`, `text-ink`, `ring-sun` and friends all follow.
  */
 
-export type PaletteId = 'classic' | 'sage' | 'blossom' | 'spooky' | 'harvest' | 'festive' | 'fireworks'
+export type PaletteId = 'classic' | 'sage' | 'blossom' | 'spooky' | 'harvest' | 'festive' | 'fireworks' | 'norish'
 
 /** Every palette colour. Keys map to CSS variables through THEME_VARS. */
 export interface ThemeColors {
@@ -338,6 +338,44 @@ export const THEMES: readonly PaletteTheme[] = [
       sunSoft: '#252e1f',
       washA: 'rgba(60, 100, 75, 0.2)',
       washB: 'rgba(209, 84, 78, 0.07)'
+    }
+  },
+  {
+    id: 'norish',
+    name: 'Norish cream',
+    hint: 'Cream paper and forest green, after the Norish recipe app',
+    season: null,
+    light: {
+      paper: '#f8f3e7',
+      paperDeep: '#ece7de',
+      card: '#fffdf8',
+      ink: '#1c1917',
+      inkSoft: '#6e6a63',
+      inkFaint: '#9e978f',
+      line: '#e0dcd4',
+      ember: '#336640',
+      emberDeep: '#2a5233',
+      emberSoft: '#dce8dc',
+      sun: '#f3d2a4',
+      sunSoft: '#f8ecd9',
+      washA: 'rgba(51, 102, 64, 0.08)',
+      washB: 'rgba(236, 231, 222, 0.5)'
+    },
+    dark: {
+      paper: '#14110d',
+      paperDeep: '#1d1a15',
+      card: '#221e18',
+      ink: '#f5f1e8',
+      inkSoft: '#a7a29c',
+      inkFaint: '#6e6a63',
+      line: '#32302c',
+      ember: '#76be86',
+      emberDeep: '#8fd39c',
+      emberSoft: '#24402c',
+      sun: '#6b4f2f',
+      sunSoft: '#332a1a',
+      washA: 'rgba(118, 190, 134, 0.07)',
+      washB: 'rgba(0, 0, 0, 0.2)'
     }
   }
 ]
