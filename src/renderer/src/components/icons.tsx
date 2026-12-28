@@ -230,3 +230,38 @@ export const ChefHatIcon = (p: IconProps) => (
     <path d="M6 17h12" />
   </svg>
 )
+
+export const StarIcon = (p: IconProps & { filled?: boolean }) => (
+  <svg {...base(p)} fill={p.filled ? 'currentColor' : 'none'}>
+    <path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9 2.9-6z" />
+  </svg>
+)
+
+export const ClockIcon = (p: IconProps) => (
+  <svg {...base(p)}>
+    <circle cx="12" cy="12" r="9" />
+    <path d="M12 7v5l3 2" />
+  </svg>
+)
+
+export const FlameIcon = (p: IconProps) => (
+  <svg {...base(p)}>
+    <path d="M12 22c4.4 0 7-2.8 7-6.5 0-3-2-5.5-3.5-7C14 7 13 5.5 13 3c-3 2-5 5-5 8 0 1 .5 2 1 2.5C8 12 7 10.5 7 9c-1.5 1.5-2 3.5-2 6.5C5 19.2 7.6 22 12 22z" />
+  </svg>
+)
+
+export const UsersIcon = (p: IconProps) => (
+  <svg {...base(p)}>
+    <circle cx="9" cy="8" r="3.5" />
+    <path d="M2.5 20c.8-3.2 3.4-5 6.5-5s5.7 1.8 6.5 5" />
+    <circle cx="17" cy="9" r="2.5" />
+    <path d="M17.5 14.5c2 .3 3.5 1.8 4 4.5" />
+  </svg>
+)
+
+export const TimerIcon = (p: IconProps) => (
+  <svg {...base(p)}>
+    <circle cx="12" cy="13" r="8" />
+    <path d="M12 9v4l2.5 2.5M9 2h6" />
+  </svg>
+)

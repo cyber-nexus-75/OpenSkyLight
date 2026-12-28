@@ -123,7 +123,8 @@ const kiosk = createKiosk({
   broadcast,
   avatars,
   webdavCacheDir: join(dataDir, 'screensaver-cache'),
-  immichCacheDir: join(dataDir, 'screensaver-cache-immich')
+  immichCacheDir: join(dataDir, 'screensaver-cache-immich'),
+  recipeImagesDir: join(dataDir, 'recipe-images')
 })
 const updater = createUpdater({ broadcast, settings })
 const cameraService = createCameraService(settings, { noServer: true, pathPrefix: '/camera-ws' })

@@ -1,6 +1,6 @@
 import type { BroadcastFn } from '../ipc/bus'
 import { app, dialog, net, powerMonitor, powerSaveBlocker, protocol } from 'electron'
-import { createReadStream, rmSync, statSync, writeFileSync, existsSync } from 'node:fs'
+import { createReadStream, readdirSync, readFileSync, rmSync, statSync, writeFileSync, existsSync } from 'node:fs'
 import { extname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { Readable } from 'node:stream'
@@ -74,8 +74,10 @@ export function createKiosk(deps: {
   webdavCacheDir: string | null
   /** Immich pull cache dir; merged into the rotation next to the WebDAV cache */
   immichCacheDir: string | null
+  /** recipe photos written by recipes:setImage; served through osl-recipe:// */
+  recipeImagesDir?: string | null
 }) {
-  const { settings, broadcast, avatars, webdavCacheDir, immichCacheDir } = deps
+  const { settings, broadcast, avatars, webdavCacheDir, immichCacheDir, recipeImagesDir } = deps
   let idleTimer: NodeJS.Timeout | null = null
   let sleepTimer: NodeJS.Timeout | null = null
   let screensaverOn = false
@@ -154,6 +156,23 @@ export function createKiosk(deps: {
       if (!bytes) return new Response('no avatar', { status: 404 })
       return new Response(new Uint8Array(bytes), {
         headers: { 'Content-Type': 'image/png', 'Cache-Control': 'no-cache' }
+      })
+    })
+  }
+
+  /** Recipe photos are served through osl-recipe://<recipeId>, same idea as avatars. */
+  function registerRecipeImageProtocol(): void {
+    protocol.handle('osl-recipe', (request) => {
+      const recipeId = new URL(request.url).hostname
+      if (!recipeImagesDir || !/^[0-9a-f-]{16,64}$/i.test(recipeId)) {
+        return new Response('bad request', { status: 400 })
+      }
+      const file = readdirSync(recipeImagesDir).find((name) => name.startsWith(`${recipeId}.`))
+      if (!file) return new Response('no image', { status: 404 })
+      const full = join(recipeImagesDir, file)
+      const mime = file.endsWith('.png') ? 'image/png' : file.endsWith('.webp') ? 'image/webp' : 'image/jpeg'
+      return new Response(new Uint8Array(readFileSync(full)), {
+        headers: { 'Content-Type': mime, 'Cache-Control': 'no-cache' }
       })
     })
   }
@@ -276,6 +295,7 @@ export function createKiosk(deps: {
   function start(): void {
     registerPhotoProtocol()
     registerAvatarProtocol()
+    registerRecipeImageProtocol()
     registerBirdImageProtocol()
     blockerId = powerSaveBlocker.start('prevent-display-sleep')
 

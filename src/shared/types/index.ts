@@ -261,6 +261,8 @@ export interface RecipeDto {
   rating: number | null
   /** recipe photo, relative to the wall's recipe-images dir; null = none */
   imagePath: string | null
+  /** playable URL for the photo (osl-recipe:// on the wall, /media/ in a browser); null = none */
+  imageUrl: string | null
   /** parsed ingredient lines in order */
   ingredientRows: RecipeIngredientDto[]
 }

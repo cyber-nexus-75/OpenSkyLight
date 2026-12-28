@@ -124,7 +124,8 @@ app.whenReady().then(() => {
       broadcast,
       avatars,
       webdavCacheDir: join(app.getPath('userData'), 'screensaver-cache'),
-      immichCacheDir: join(app.getPath('userData'), 'screensaver-cache-immich')
+      immichCacheDir: join(app.getPath('userData'), 'screensaver-cache-immich'),
+      recipeImagesDir: join(app.getPath('userData'), 'recipe-images')
     })
     const updater = createUpdater({ broadcast, settings })
     const cameraService = createCameraService(settings)

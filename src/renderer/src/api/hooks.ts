@@ -393,6 +393,10 @@ export function useGroceriesMutations() {
     shoppingRemove: useChannelMutation('shopping:remove'),
     shoppingClear: useChannelMutation('shopping:clearChecked'),
     addLowStock: useChannelMutation('shopping:addLowStock'),
+    setAisle: useChannelMutation('shopping:setAisle'),
+    storeCreate: useChannelMutation('stores:create'),
+    storeUpdate: useChannelMutation('stores:update'),
+    storeRemove: useChannelMutation('stores:remove'),
     applyReceipt: useChannelMutation('groceries:applyReceipt'),
     scanReceipt: useInvalidatingMutation(
       (data: string) => ipcInvoke('groceries:scanReceipt', { data }),
@@ -428,7 +432,9 @@ export function useRecipeMutations() {
   return {
     create: useChannelMutation('recipes:create'),
     update: useChannelMutation('recipes:update'),
-    remove: useChannelMutation('recipes:delete')
+    remove: useChannelMutation('recipes:delete'),
+    rate: useChannelMutation('recipes:rate'),
+    setImage: useChannelMutation('recipes:setImage')
   }
 }
 

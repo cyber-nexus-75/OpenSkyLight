@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import type { RecipeDto } from '@shared/types'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import type { RecipeDto, RecipeIngredientDto } from '@shared/types'
 import { useRecipeMutations, useRecipes, useGroceriesMutations } from '../../api/hooks'
 import { ipcInvoke } from '../../api/client'
 import { BigButton, Dialog, FieldLabel } from '../../components/ui'
@@ -7,274 +7,446 @@ import { OskInput } from '../../components/Osk'
 import {
   ArrowLeftIcon,
   BookOpenIcon,
-  CheckIcon,
+  CameraIcon,
   ChefHatIcon,
-  PauseIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  ClockIcon,
+  FlameIcon,
+  MinusIcon,
   PlayIcon,
   PlusIcon,
+  StarIcon,
+  TimerIcon,
   TrashIcon,
+  UsersIcon,
   XIcon
 } from '../../components/icons'
 import { useToasts } from '../../stores/toastStore'
 import { useUi } from '../../stores/uiStore'
+import { convertQuantity, convertTemperatures, type UnitSystem } from '@shared/recipes/units'
+import { formatIngredient, scaleParsed } from '@shared/recipes/scale'
 
-// ── Cook mode scroll speeds (pixels per second) ──────────────────────────
+// ── Shared helpers ───────────────────────────────────────────────────────
 
-const SCROLL_SPEEDS = {
-  slow: 30,
-  medium: 60,
-  fast: 120
-} as const
+type MeasurementSystem = 'original' | UnitSystem
 
-type ScrollSpeed = keyof typeof SCROLL_SPEEDS
+/** Warm paper tints, picked per recipe so every page has its own colour. */
+const TINTS = ['#f6e7d3', '#f3e2c7', '#efe6d0', '#f7e8dc', '#ece3d0', '#f5e3d0']
+
+function recipeTint(id: string): string {
+  let h = 0
+  for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0
+  return TINTS[h % TINTS.length]
+}
+
+function totalMinutes(r: RecipeDto): number | null {
+  const parts = [r.prepMinutes, r.cookMinutes, r.otherMinutes].filter((n): n is number => typeof n === 'number')
+  return parts.length ? parts.reduce((a, b) => a + b, 0) : null
+}
+
+/** 45 → "45m", 95 → "1:35h", 120 → "2h" — the way recipe sites write times. */
+function formatDuration(minutes: number): string {
+  if (minutes < 60) return `${minutes}m`
+  const h = Math.floor(minutes / 60)
+  const m = minutes % 60
+  return m ? `${h}:${String(m).padStart(2, '0')}h` : `${h}h`
+}
+
+function stepsOf(recipe: RecipeDto): string[] {
+  return (recipe.instructions ?? '')
+    .split('\n')
+    .map((s) => s.trim())
+    .filter(Boolean)
+}
+
+/** One ingredient row as it should read under the current servings + units. */
+function displayRow(row: RecipeIngredientDto, factor: number, system: MeasurementSystem): string {
+  let p = scaleParsed(row, factor)
+  if (system !== 'original' && p.quantity !== null && p.unit) {
+    const conv = convertQuantity(p.quantity, p.unit, system, p.name)
+    if (conv) {
+      const maxConv = p.quantityMax !== null ? convertQuantity(p.quantityMax, p.unit, system, p.name) : null
+      p = { ...p, quantity: conv.quantity, quantityMax: maxConv ? maxConv.quantity : null, unit: conv.unit }
+    }
+  }
+  return formatIngredient(p)
+}
+
+function displayStep(step: string, system: MeasurementSystem): string {
+  return system === 'original' ? step : convertTemperatures(step, system)
+}
+
+// ── Glance bar: total time · servings · calories in one pill ──────────────
+
+function GlanceBar({ recipe }: { recipe: RecipeDto }) {
+  const total = totalMinutes(recipe)
+  const calories = recipe.nutrition?.calories
+  if (total === null && !recipe.servings && calories == null) return null
+  return (
+    <div className="mx-auto flex w-full max-w-3xl items-center justify-center gap-8 rounded-full bg-card px-6 py-3 shadow-card">
+      {total !== null && (
+        <span className="flex items-center gap-2 text-lg font-bold">
+          <ClockIcon size={22} /> {formatDuration(total)}
+        </span>
+      )}
+      {recipe.servings ? (
+        <span className="flex items-center gap-2 text-lg font-bold">
+          <UsersIcon size={22} /> {recipe.servings}
+        </span>
+      ) : null}
+      {calories != null && (
+        <span className="flex items-center gap-2 text-lg font-bold">
+          <FlameIcon size={22} /> {calories}
+        </span>
+      )}
+    </div>
+  )
+}
+
+// ── Nutrition macro ring ──────────────────────────────────────────────────
+
+function MacroRing({ nutrition }: { nutrition: NonNullable<RecipeDto['nutrition']> }) {
+  const segments = [
+    { kcal: nutrition.carbsG * 4, color: '#3b82f6', label: 'Carbs', grams: nutrition.carbsG },
+    { kcal: nutrition.fatG * 9, color: '#ec4899', label: 'Fat', grams: nutrition.fatG },
+    { kcal: nutrition.proteinG * 4, color: '#22c55e', label: 'Protein', grams: nutrition.proteinG }
+  ]
+  const total = segments.reduce((a, s) => a + s.kcal, 0) || 1
+  const R = 54
+  const C = 2 * Math.PI * R
+  let offset = 0
+  return (
+    <div className="flex items-center gap-8">
+      <div className="relative h-40 w-40 shrink-0">
+        <svg viewBox="0 0 128 128" className="h-full w-full -rotate-90">
+          <circle cx="64" cy="64" r={R} fill="none" stroke="var(--color-paper-deep)" strokeWidth="14" />
+          {segments.map((s) => {
+            const len = (s.kcal / total) * C
+            const el = (
+              <circle
+                key={s.label}
+                cx="64"
+                cy="64"
+                r={R}
+                fill="none"
+                stroke={s.color}
+                strokeWidth="14"
+                strokeDasharray={`${len} ${C - len}`}
+                strokeDashoffset={-offset}
+              />
+            )
+            offset += len
+            return el
+          })}
+        </svg>
+        <div className="absolute inset-0 flex flex-col items-center justify-center">
+          <span className="font-display text-4xl font-bold">{nutrition.calories}</span>
+          <span className="text-sm font-bold text-ink-faint">Calories</span>
+        </div>
+      </div>
+      <div className="flex min-w-0 flex-1 flex-col gap-2">
+        {segments.map((s) => (
+          <div key={s.label} className="flex items-center justify-between border-b border-line pb-1 text-lg font-semibold last:border-0">
+            <span className="flex items-center gap-2">
+              <span className="h-3.5 w-3.5 rounded-full" style={{ background: s.color }} />
+              {s.label}
+            </span>
+            <span>{s.grams} g</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+// ── Cooking time stacked bar ─────────────────────────────────────────────
+
+function TimeBar({ recipe }: { recipe: RecipeDto }) {
+  const prep = recipe.prepMinutes ?? 0
+  const cook = recipe.cookMinutes ?? 0
+  const other = recipe.otherMinutes ?? 0
+  const total = prep + cook + other
+  if (!total) return null
+  const legend: Array<[number, string, string]> = [
+    [prep, '#f59e0b', 'Prep'],
+    [cook, '#22c55e', 'Cook'],
+    [other, '#d6cdbd', 'Other time']
+  ]
+  return (
+    <section className="rounded-card bg-card p-5 shadow-card">
+      <header className="mb-3 flex items-baseline justify-between">
+        <h2 className="font-display text-2xl font-bold">Cooking time</h2>
+        <span className="font-display text-2xl font-bold">{formatDuration(total)}</span>
+      </header>
+      <div className="mb-3 flex h-3.5 w-full overflow-hidden rounded-full bg-paper-deep">
+        {legend.map(([v, color]) =>
+          v > 0 ? <div key={color} style={{ width: `${(v / total) * 100}%`, background: color }} /> : null
+        )}
+      </div>
+      <div className="flex flex-wrap gap-x-6 gap-y-1">
+        {legend.map(([v, color, label]) =>
+          v > 0 ? (
+            <span key={label} className="flex items-center gap-2 text-base font-semibold text-ink-soft">
+              <span className="h-3 w-3 rounded-full" style={{ background: color }} />
+              {label} <strong className="text-ink">{formatDuration(v)}</strong>
+            </span>
+          ) : null
+        )}
+      </div>
+    </section>
+  )
+}
+
+// ── Star rating ───────────────────────────────────────────────────────────
+
+function RatingStars({ recipe }: { recipe: RecipeDto }) {
+  const mutations = useRecipeMutations()
+  const [hover, setHover] = useState(0)
+  const value = hover || recipe.rating || 0
+  return (
+    <div className="flex items-center gap-1" onMouseLeave={() => setHover(0)}>
+      {[1, 2, 3, 4, 5].map((n) => (
+        <button
+          key={n}
+          type="button"
+          onMouseEnter={() => setHover(n)}
+          onClick={() => mutations.rate.mutate({ id: recipe.id, rating: n === recipe.rating ? 0 : n })}
+          aria-label={`Rate ${n} star${n > 1 ? 's' : ''}`}
+          className="pressable"
+        >
+          <StarIcon size={30} filled={n <= value} className={n <= value ? 'text-sun' : 'text-line'} />
+        </button>
+      ))}
+    </div>
+  )
+}
 
 // ── Recipe browser card ──────────────────────────────────────────────────
 
 function RecipeCard({ recipe, onOpen }: { recipe: RecipeDto; onOpen: () => void }) {
-  const ingredientCount = recipe.ingredients?.length ?? 0
+  const total = totalMinutes(recipe)
   return (
     <button
       type="button"
       onClick={onOpen}
-      className="pressable flex w-72 shrink-0 flex-col rounded-card bg-card p-5 text-left shadow-card"
+      className="pressable flex w-80 shrink-0 flex-col overflow-hidden rounded-card bg-card text-left shadow-card"
     >
-      <span className="mb-2 flex h-12 w-12 items-center justify-center rounded-2xl bg-ember/10 text-ember">
-        <ChefHatIcon size={28} />
-      </span>
-      <span className="min-w-0 flex-1 truncate font-display text-2xl font-semibold">{recipe.title}</span>
-      <span className="mt-1 text-sm font-semibold text-ink-faint">
-        {ingredientCount} ingredient{ingredientCount !== 1 ? 's' : ''}
-        {recipe.instructions ? ' · instructions' : ''}
-      </span>
-      {recipe.tags && recipe.tags.length > 0 && (
-        <span className="mt-2 flex flex-wrap gap-1">
-          {recipe.tags.slice(0, 3).map((tag) => (
-            <span
-              key={tag}
-              className="rounded-full bg-paper-deep px-2.5 py-0.5 text-xs font-bold text-ink-faint"
-            >
-              {tag}
-            </span>
-          ))}
+      {recipe.imageUrl ? (
+        <img src={recipe.imageUrl} alt="" className="h-36 w-full object-cover" />
+      ) : (
+        <span
+          className="flex h-36 w-full items-center justify-center"
+          style={{ background: recipeTint(recipe.id) }}
+        >
+          <ChefHatIcon size={44} className="text-ink-faint" />
         </span>
       )}
+      <span className="flex flex-col gap-1 p-4">
+        <span className="truncate font-display text-2xl font-semibold">{recipe.title}</span>
+        <span className="text-sm font-semibold text-ink-faint">
+          {total !== null ? `${formatDuration(total)} · ` : ''}
+          {recipe.ingredientRows.length} ingredient{recipe.ingredientRows.length !== 1 ? 's' : ''}
+          {recipe.rating ? ` · ${'★'.repeat(recipe.rating)}` : ''}
+        </span>
+        {recipe.tags.length > 0 && (
+          <span className="mt-1 flex flex-wrap gap-1">
+            {recipe.tags.slice(0, 3).map((tag) => (
+              <span key={tag} className="rounded-full bg-paper-deep px-2.5 py-0.5 text-xs font-bold text-ink-faint">
+                {tag}
+              </span>
+            ))}
+          </span>
+        )}
+      </span>
     </button>
   )
 }
 
-// ── Cook mode: full-screen auto-scrolling instructions ───────────────────
+// ── Cook mode: one step per screen ───────────────────────────────────────
 
-function CookMode({
-  recipe,
-  onExit
-}: {
-  recipe: RecipeDto
-  onExit: () => void
-}) {
-  const scrollRef = useRef<HTMLDivElement>(null)
-  const [playing, setPlaying] = useState(true)
-  const [speed, setSpeed] = useState<ScrollSpeed>('slow')
-  const [checkedIngredients, setCheckedIngredients] = useState<Set<number>>(new Set())
+function parseStepTimer(step: string): { label: string; seconds: number } | null {
+  const m = /(\d+)\s*(?:to|-|–)\s*(\d+)\s*(hours?|hrs?|minutes?|mins?)\b/i.exec(step) ?? /(\d+)\s*(hours?|hrs?|minutes?|mins?)\b/i.exec(step)
+  if (!m) return null
+  const upper = m[2] && /^\d+$/.test(m[2]) ? Number(m[2]) : Number(m[1])
+  const unit = (m[3] ?? m[2] ?? '').toLowerCase()
+  const seconds = /^h/.test(unit) ? upper * 3600 : upper * 60
+  const label = m[2] && /^\d+$/.test(m[2]) ? `${m[1]}–${m[2]} ${unit}` : `${m[1]} ${unit}`
+  return { label, seconds }
+}
+
+function CookMode({ recipe, onExit }: { recipe: RecipeDto; onExit: () => void }) {
+  const steps = useMemo(() => stepsOf(recipe), [recipe])
+  const [index, setIndex] = useState(0)
   const [pantrySync, setPantrySync] = useState(true)
-  const rafRef = useRef<number>(0)
-  const lastTimeRef = useRef<number>(0)
-  const scrollPosRef = useRef<number>(0)
-  const toasts = useToasts()
+  const [timerEndsAt, setTimerEndsAt] = useState<number | null>(null)
+  const [now, setNow] = useState(() => Date.now())
+  const openedAt = useRef(() => Date.now())
   const groceriesMutations = useGroceriesMutations()
+  const toasts = useToasts()
 
-  // Auto-scroll loop
-  useEffect(() => {
-    if (!playing) return
-    const el = scrollRef.current
-    if (!el) return
+  const step = steps[index] ?? ''
+  const total = totalMinutes(recipe)
+  const readyAt = total !== null ? new Date(openedAt.current() + total * 60_000) : null
+  const timerLeft = timerEndsAt === null ? null : Math.max(0, Math.round((timerEndsAt - now) / 1000))
+  const stepTimer = parseStepTimer(step)
 
-    const step = (timestamp: number) => {
-      if (!lastTimeRef.current) lastTimeRef.current = timestamp
-      const deltaMs = timestamp - lastTimeRef.current
-      lastTimeRef.current = timestamp
+  // ingredient chips: rows whose name appears in this step's text
+  const stepRows = recipe.ingredientRows.filter(
+    (r) => !r.heading && r.name && step.toLowerCase().includes(r.name.toLowerCase())
+  )
 
-      const pixelsPerMs = SCROLL_SPEEDS[speed] / 1000
-      scrollPosRef.current += pixelsPerMs * deltaMs
-
-      const maxScroll = el.scrollHeight - el.clientHeight
-      if (scrollPosRef.current >= maxScroll) {
-        scrollPosRef.current = maxScroll
-        setPlaying(false)
-      }
-      el.scrollTop = scrollPosRef.current
-
-      if (scrollPosRef.current < maxScroll) {
-        rafRef.current = requestAnimationFrame(step)
-      }
-    }
-
-    rafRef.current = requestAnimationFrame(step)
-    return () => {
-      cancelAnimationFrame(rafRef.current)
-      lastTimeRef.current = 0
-    }
-  }, [playing, speed])
-
-  // Sync scroll position when user manually scrolls
-  const handleScroll = useCallback(() => {
-    const el = scrollRef.current
-    if (el) scrollPosRef.current = el.scrollTop
-  }, [])
-
-  // Keep screen awake during cook mode
+  // keep the screen awake while cooking
   useEffect(() => {
     let wakeLock: { release: () => Promise<void> } | null = null
     if ('wakeLock' in navigator) {
-      (navigator as any).wakeLock.request('screen').then((lock: any) => {
-        wakeLock = lock
-      }).catch(() => {})
+      ;(navigator as any).wakeLock
+        .request('screen')
+        .then((lock: any) => {
+          wakeLock = lock
+        })
+        .catch(() => {})
     }
     return () => {
       wakeLock?.release().catch(() => {})
     }
   }, [])
 
-  const toggleIngredient = (idx: number) => {
-    const ingredients = recipe.ingredients ?? []
-    const ingredient = ingredients[idx]
-    const isChecking = !checkedIngredients.has(idx)
+  // timer tick
+  useEffect(() => {
+    if (timerEndsAt === null) return
+    const id = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(id)
+  }, [timerEndsAt])
 
-    setCheckedIngredients((prev) => {
-      const next = new Set(prev)
-      if (next.has(idx)) next.delete(idx)
-      else next.add(idx)
-      return next
-    })
+  useEffect(() => {
+    if (timerLeft === 0 && timerEndsAt !== null) {
+      setTimerEndsAt(null)
+      toasts.push('Timer done')
+    }
+  }, [timerLeft, timerEndsAt, toasts])
 
-    // Pantry sync: when checking off an ingredient, deduct from pantry.
-    // If the pantry item drops to/below its minimum, add it to the shopping list.
-    // One channel does match + deduct + low-stock add in a single main-side
-    // transaction (ADR-0007) — the renderer used to compose the steps itself.
-    if (isChecking && pantrySync && ingredient) {
-      groceriesMutations.consumeIngredient.mutate(
-        { name: ingredient, recipeTitle: recipe.title },
-        {
-          onSuccess: (result) => {
-            if (result.addedToShopping && result.item) {
-              toasts.push(`${result.item.name} is running low — added to shopping list`)
-            }
+  const consumeChip = (name: string) => {
+    if (!pantrySync) return
+    groceriesMutations.consumeIngredient.mutate(
+      { name, recipeTitle: recipe.title },
+      {
+        onSuccess: (result) => {
+          if (result.addedToShopping && result.item) {
+            toasts.push(`${result.item.name} is running low — added to shopping list`)
           }
         }
-      )
-    }
+      }
+    )
   }
 
-  const instructions = recipe.instructions ?? 'No instructions.'
-  const ingredients = recipe.ingredients ?? []
-
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-paper">
+    <div className="fixed inset-0 z-50 flex flex-col" style={{ background: recipeTint(recipe.id) }}>
       {/* Top bar */}
-      <div className="flex items-center gap-3 border-b border-line px-6 py-4">
+      <div className="flex items-center gap-3 px-6 py-4">
         <button
           type="button"
           onClick={onExit}
-          className="pressable flex h-12 w-12 items-center justify-center rounded-full bg-paper-deep"
+          className="pressable flex h-12 w-12 items-center justify-center rounded-full bg-card shadow-card"
           aria-label="Exit cook mode"
         >
           <XIcon size={24} />
         </button>
-        <span className="min-w-0 flex-1 truncate font-display text-2xl font-semibold">
-          {recipe.title}
-        </span>
-        <button
-          type="button"
-          onClick={() => setPlaying((p) => !p)}
-          className="pressable flex h-14 w-14 items-center justify-center rounded-full bg-ember text-white shadow-card"
-          aria-label={playing ? 'Pause' : 'Play'}
-        >
-          {playing ? <PauseIcon size={28} /> : <PlayIcon size={28} />}
-        </button>
-      </div>
-
-      {/* Speed control + pantry sync */}
-      <div className="flex items-center justify-center gap-2 border-b border-line px-6 py-2">
-        <span className="text-sm font-bold text-ink-faint">Speed:</span>
-        {(Object.keys(SCROLL_SPEEDS) as ScrollSpeed[]).map((s) => (
-          <button
-            key={s}
-            type="button"
-            onClick={() => setSpeed(s)}
-            className={`pressable rounded-full px-4 py-1.5 text-sm font-bold capitalize ${
-              speed === s ? 'bg-ember text-white' : 'bg-paper-deep text-ink-faint'
-            }`}
-          >
-            {s}
-          </button>
-        ))}
-        <span className="mx-2 h-5 w-px bg-line" />
+        <span className="min-w-0 flex-1 truncate font-display text-2xl font-semibold">{recipe.title}</span>
         <button
           type="button"
           onClick={() => setPantrySync((p) => !p)}
-          className={`pressable rounded-full px-4 py-1.5 text-sm font-bold ${
-            pantrySync ? 'bg-ember text-white' : 'bg-paper-deep text-ink-faint'
+          className={`pressable rounded-full px-4 py-2 text-sm font-bold ${
+            pantrySync ? 'bg-ember text-white' : 'bg-card text-ink-faint'
           }`}
-          title="Deduct checked ingredients from pantry and add low-stock items to shopping list"
+          title="Tapping an ingredient chip deducts it from the pantry"
         >
           Pantry sync {pantrySync ? 'on' : 'off'}
         </button>
       </div>
 
-      {/* Scrollable content */}
-      <div
-        ref={scrollRef}
-        onScroll={handleScroll}
-        className="min-h-0 flex-1 overflow-y-auto px-8 py-6"
-      >
-        {/* Ingredients */}
-        {ingredients.length > 0 && (
-          <div className="mx-auto mb-8 max-w-3xl">
-            <h2 className="mb-3 font-display text-3xl font-bold text-ink-faint uppercase tracking-wide">
-              Ingredients
-            </h2>
-            <div className="flex flex-col gap-2">
-              {ingredients.map((ing, idx) => (
-                <button
-                  key={idx}
-                  type="button"
-                  onClick={() => toggleIngredient(idx)}
-                  className="pressable flex items-center gap-4 rounded-2xl bg-card px-5 py-4 text-left"
-                >
-                  <span
-                    className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full border-[3px] transition-colors ${
-                      checkedIngredients.has(idx)
-                        ? 'border-ember bg-ember text-white'
-                        : 'border-line bg-transparent'
-                    }`}
-                  >
-                    {checkedIngredients.has(idx) && <CheckIcon size={22} />}
-                  </span>
-                  <span
-                    className={`text-2xl font-semibold ${
-                      checkedIngredients.has(idx) ? 'text-ink-faint line-through' : ''
-                    }`}
-                  >
-                    {ing}
-                  </span>
-                </button>
-              ))}
-            </div>
+      {/* One step per screen */}
+      <div className="flex min-h-0 flex-1 flex-col items-center justify-center px-10">
+        <p className="max-w-5xl whitespace-pre-wrap text-center font-display text-5xl font-semibold leading-snug">
+          {step || 'No instructions.'}
+        </p>
+        {stepRows.length > 0 && (
+          <div className="mt-8 flex max-w-4xl flex-wrap justify-center gap-3">
+            {stepRows.map((r) => (
+              <button
+                key={r.id}
+                type="button"
+                onClick={() => consumeChip(r.name)}
+                className="pressable rounded-full bg-card px-5 py-2.5 text-xl font-semibold shadow-card"
+                title={pantrySync ? 'Tap to deduct from pantry' : undefined}
+              >
+                {formatIngredient(scaleParsed(r, 1))}
+              </button>
+            ))}
           </div>
         )}
+        {stepTimer && (
+          <button
+            type="button"
+            onClick={() => {
+              setNow(Date.now())
+              setTimerEndsAt(Date.now() + stepTimer.seconds * 1000)
+            }}
+            className="pressable mt-8 flex items-center gap-2 rounded-full bg-card px-6 py-3 text-xl font-bold shadow-card"
+          >
+            <TimerIcon size={24} />
+            {timerLeft !== null
+              ? `${Math.floor(timerLeft / 60)}:${String(timerLeft % 60).padStart(2, '0')} remaining`
+              : `Timer · ${stepTimer.label}`}
+          </button>
+        )}
+      </div>
 
-        {/* Instructions */}
-        <div className="mx-auto max-w-3xl pb-[50vh]">
-          <h2 className="mb-3 font-display text-3xl font-bold text-ink-faint uppercase tracking-wide">
-            Instructions
-          </h2>
-          <p className="whitespace-pre-wrap text-3xl font-medium leading-relaxed">{instructions}</p>
+      {/* Bottom bar */}
+      <div className="px-6 pb-6">
+        <div className="mx-auto max-w-5xl">
+          <div className="mb-2 h-2.5 w-full overflow-hidden rounded-full bg-card">
+            <div
+              className="h-full rounded-full bg-ember transition-all"
+              style={{ width: `${steps.length ? ((index + 1) / steps.length) * 100 : 0}%` }}
+            />
+          </div>
+          <div className="flex items-center gap-4">
+            <span className="w-56 text-lg font-semibold text-ink-soft">
+              {readyAt
+                ? `Ready around ${readyAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
+                : ''}
+            </span>
+            <span className="flex-1 text-center text-lg font-bold text-ink-faint">
+              {steps.length ? `${index + 1} / ${steps.length}` : ''}
+            </span>
+            <div className="flex w-56 items-center justify-end gap-3">
+              <button
+                type="button"
+                onClick={() => setIndex((i) => Math.max(0, i - 1))}
+                disabled={index === 0}
+                className="pressable flex h-14 w-14 items-center justify-center rounded-full bg-card shadow-card disabled:opacity-40"
+                aria-label="Previous step"
+              >
+                <ChevronLeftIcon size={28} />
+              </button>
+              <button
+                type="button"
+                onClick={() => setIndex((i) => Math.min(steps.length - 1, i + 1))}
+                disabled={index >= steps.length - 1}
+                className="pressable flex h-14 items-center gap-2 rounded-full bg-ember px-6 text-xl font-bold text-white shadow-card disabled:opacity-40"
+              >
+                Next step <ChevronRightIcon size={24} />
+              </button>
+            </div>
+          </div>
         </div>
       </div>
     </div>
   )
 }
 
-// ── Recipe detail view ───────────────────────────────────────────────────
+// ── Recipe detail: the Norish-style recipe page ──────────────────────────
 
 function RecipeDetail({
   recipe,
@@ -288,6 +460,13 @@ function RecipeDetail({
   const mutations = useRecipeMutations()
   const toasts = useToasts()
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const [servings, setServings] = useState(recipe.servings ?? 0)
+  const [system, setSystem] = useState<MeasurementSystem>('original')
+  const fileRef = useRef<HTMLInputElement>(null)
+
+  const factor = recipe.servings && servings > 0 ? servings / recipe.servings : 1
+  const steps = stepsOf(recipe)
+  const rows = recipe.ingredientRows
 
   const handleDelete = () => {
     mutations.remove.mutate(
@@ -302,24 +481,55 @@ function RecipeDetail({
     )
   }
 
+  const handlePhoto = (file: File | undefined) => {
+    if (!file) return
+    const reader = new FileReader()
+    reader.onload = () => {
+      const dataUrl = String(reader.result ?? '')
+      const base64 = dataUrl.slice(dataUrl.indexOf(',') + 1)
+      mutations.setImage.mutate(
+        { id: recipe.id, data: base64 },
+        {
+          onSuccess: () => toasts.push('Photo updated'),
+          onError: () => toasts.push('Failed to save photo')
+        }
+      )
+    }
+    reader.readAsDataURL(file)
+  }
+
   return (
-    <div className="flex h-full flex-col">
+    <div className="flex h-full flex-col" style={{ background: recipeTint(recipe.id) }}>
       {/* Header */}
       <div className="flex items-center gap-3 px-6 py-4">
         <button
           type="button"
           onClick={onBack}
-          className="pressable flex h-12 w-12 items-center justify-center rounded-full bg-paper-deep"
+          className="pressable flex h-12 w-12 items-center justify-center rounded-full bg-card shadow-card"
           aria-label="Back to recipes"
         >
           <ArrowLeftIcon size={24} />
         </button>
-        <span className="min-w-0 flex-1 truncate font-display text-3xl font-semibold">
-          {recipe.title}
-        </span>
+        <span className="min-w-0 flex-1 truncate font-display text-3xl font-semibold">{recipe.title}</span>
+        <input
+          ref={fileRef}
+          type="file"
+          accept="image/png,image/jpeg,image/webp"
+          className="hidden"
+          onChange={(e) => handlePhoto(e.target.files?.[0])}
+        />
+        <button
+          type="button"
+          onClick={() => fileRef.current?.click()}
+          className="pressable flex h-12 w-12 items-center justify-center rounded-full bg-card shadow-card"
+          aria-label="Set recipe photo"
+          title="Set recipe photo"
+        >
+          <CameraIcon size={22} />
+        </button>
         <BigButton onClick={onCook} className="shrink-0">
           <span className="flex items-center gap-2">
-            <PlayIcon size={20} /> Cook Mode
+            <PlayIcon size={20} /> Cook
           </span>
         </BigButton>
         <button
@@ -333,56 +543,149 @@ function RecipeDetail({
       </div>
 
       {/* Content */}
-      <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-6">
-        <div className="mx-auto max-w-3xl">
-          {recipe.tags && recipe.tags.length > 0 && (
-            <div className="mb-4 flex flex-wrap gap-2">
+      <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-8">
+        <div className="mx-auto flex max-w-3xl flex-col gap-5">
+          {recipe.imageUrl && (
+            <img src={recipe.imageUrl} alt={recipe.title} className="h-64 w-full rounded-card object-cover shadow-card" />
+          )}
+
+          <GlanceBar recipe={recipe} />
+
+          {recipe.tags.length > 0 && (
+            <div className="flex flex-wrap justify-center gap-2">
               {recipe.tags.map((tag) => (
-                <span
-                  key={tag}
-                  className="rounded-full bg-paper-deep px-3 py-1 text-sm font-bold text-ink-faint"
-                >
+                <span key={tag} className="rounded-full bg-card px-3 py-1 text-sm font-bold text-ink-faint shadow-card">
                   {tag}
                 </span>
               ))}
             </div>
           )}
 
-          {recipe.ingredients && recipe.ingredients.length > 0 && (
-            <div className="mb-6">
-              <h2 className="mb-2 font-display text-2xl font-bold text-ink-faint uppercase tracking-wide">
-                Ingredients
-              </h2>
-              <ul className="flex flex-col gap-1.5">
-                {recipe.ingredients.map((ing, idx) => (
-                  <li key={idx} className="flex items-center gap-3 rounded-xl bg-card px-4 py-3">
-                    <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-ember" />
-                    <span className="text-xl font-semibold">{ing}</span>
+          {/* Servings + measurement system */}
+          {(recipe.servings || rows.some((r) => r.unit)) && (
+            <section className="flex flex-wrap items-center justify-between gap-4 rounded-card bg-card p-5 shadow-card">
+              {recipe.servings ? (
+                <div className="flex items-center gap-3">
+                  <span className="text-lg font-bold text-ink-soft">Servings</span>
+                  <button
+                    type="button"
+                    onClick={() => setServings((s) => Math.max(1, s - 1))}
+                    className="pressable flex h-11 w-11 items-center justify-center rounded-full bg-paper-deep"
+                    aria-label="Fewer servings"
+                  >
+                    <MinusIcon size={20} />
+                  </button>
+                  <span className="w-10 text-center font-display text-2xl font-bold">{servings}</span>
+                  <button
+                    type="button"
+                    onClick={() => setServings((s) => s + 1)}
+                    className="pressable flex h-11 w-11 items-center justify-center rounded-full bg-paper-deep"
+                    aria-label="More servings"
+                  >
+                    <PlusIcon size={20} />
+                  </button>
+                </div>
+              ) : (
+                <span />
+              )}
+              <div className="flex gap-1 rounded-full bg-paper-deep p-1">
+                {(['original', 'metric', 'us'] as const).map((s) => (
+                  <button
+                    key={s}
+                    type="button"
+                    onClick={() => setSystem(s)}
+                    className={`pressable rounded-full px-4 py-1.5 text-sm font-bold capitalize ${
+                      system === s ? 'bg-card shadow-card' : 'text-ink-faint'
+                    }`}
+                  >
+                    {s === 'us' ? 'US' : s}
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {/* Ingredients */}
+          {rows.length > 0 && (
+            <section className="rounded-card bg-card p-5 shadow-card">
+              <h2 className="mb-3 font-display text-2xl font-bold">Ingredients</h2>
+              <ul className="flex flex-col gap-2">
+                {rows.map((row) =>
+                  row.heading ? (
+                    <li key={row.id} className="mt-2 font-display text-xl font-bold text-ink-soft">
+                      {row.name}
+                    </li>
+                  ) : (
+                    <li key={row.id} className="flex items-center gap-3 text-xl font-semibold">
+                      <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-ember" />
+                      {displayRow(row, factor, system)}
+                    </li>
+                  )
+                )}
+              </ul>
+            </section>
+          )}
+
+          {/* Steps */}
+          {steps.length > 0 && (
+            <section className="rounded-card bg-card p-5 shadow-card">
+              <h2 className="mb-3 font-display text-2xl font-bold">Steps</h2>
+              <ol className="flex flex-col gap-3">
+                {steps.map((step, i) => (
+                  <li key={i} className="flex gap-3 text-xl font-medium leading-relaxed">
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-paper-deep text-base font-bold text-ink-soft">
+                      {i + 1}
+                    </span>
+                    <span className="whitespace-pre-wrap">{displayStep(step, system)}</span>
                   </li>
                 ))}
-              </ul>
-            </div>
+              </ol>
+            </section>
           )}
 
-          {recipe.instructions && (
-            <div>
-              <h2 className="mb-2 font-display text-2xl font-bold text-ink-faint uppercase tracking-wide">
-                Instructions
-              </h2>
-              <p className="whitespace-pre-wrap rounded-2xl bg-card p-5 text-xl font-medium leading-relaxed">
-                {recipe.instructions}
-              </p>
-            </div>
+          <TimeBar recipe={recipe} />
+
+          {/* Nutrition */}
+          {recipe.nutrition && (
+            <section className="rounded-card bg-card p-5 shadow-card">
+              <header className="mb-4 flex items-center gap-3">
+                <h2 className="font-display text-2xl font-bold">Nutrition</h2>
+                {recipe.nutrition.estimated && (
+                  <span className="rounded-full bg-paper-deep px-3 py-0.5 text-xs font-bold text-ink-faint">
+                    Estimated
+                  </span>
+                )}
+                <span className="flex-1" />
+                <span className="text-sm font-semibold text-ink-faint">per serving</span>
+              </header>
+              <MacroRing nutrition={recipe.nutrition} />
+            </section>
           )}
 
-          {recipe.sourceUrl && (
-            <p className="mt-4 text-sm text-ink-faint">
-              Source:{' '}
-              <a href={recipe.sourceUrl} target="_blank" rel="noreferrer" className="underline">
+          {/* Provenance */}
+          {recipe.provenance && (
+            <section className="rounded-card bg-card p-5 shadow-card">
+              <h2 className="mb-2 font-display text-2xl font-bold">{recipe.provenance.country}</h2>
+              {recipe.provenance.summary && (
+                <p className="text-lg font-medium leading-relaxed text-ink-soft">{recipe.provenance.summary}</p>
+              )}
+            </section>
+          )}
+
+          {/* Source + rating */}
+          <section className="flex flex-wrap items-center justify-between gap-4 rounded-card bg-card p-5 shadow-card">
+            <RatingStars recipe={recipe} />
+            {recipe.sourceUrl && (
+              <a
+                href={recipe.sourceUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="max-w-md truncate text-sm font-semibold text-ink-faint underline"
+              >
                 {recipe.sourceUrl}
               </a>
-            </p>
-          )}
+            )}
+          </section>
         </div>
       </div>
 
@@ -406,18 +709,15 @@ function RecipeDetail({
 
 // ── Add / import dialog ──────────────────────────────────────────────────
 
-function AddRecipeDialog({
-  open,
-  onClose
-}: {
-  open: boolean
-  onClose: () => void
-}) {
+function AddRecipeDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const mutations = useRecipeMutations()
   const toasts = useToasts()
   const [title, setTitle] = useState('')
   const [ingredientsText, setIngredientsText] = useState('')
   const [instructions, setInstructions] = useState('')
+  const [servings, setServings] = useState('')
+  const [prepMinutes, setPrepMinutes] = useState('')
+  const [cookMinutes, setCookMinutes] = useState('')
   const [importUrl, setImportUrl] = useState('')
   const [mode, setMode] = useState<'manual' | 'url'>('manual')
   const [importing, setImporting] = useState(false)
@@ -426,6 +726,9 @@ function AddRecipeDialog({
     setTitle('')
     setIngredientsText('')
     setInstructions('')
+    setServings('')
+    setPrepMinutes('')
+    setCookMinutes('')
     setImportUrl('')
     setMode('manual')
   }
@@ -440,7 +743,10 @@ function AddRecipeDialog({
       {
         title: title.trim(),
         ingredients,
-        instructions: instructions.trim() || null
+        instructions: instructions.trim() || null,
+        servings: servings ? Number(servings) : null,
+        prepMinutes: prepMinutes ? Number(prepMinutes) : null,
+        cookMinutes: cookMinutes ? Number(cookMinutes) : null
       },
       {
         onSuccess: () => {
@@ -498,45 +804,61 @@ function AddRecipeDialog({
             <OskInput value={title} onChange={setTitle} placeholder="e.g. Tacos" />
           </div>
           <div>
-            <FieldLabel>Ingredients (one per line)</FieldLabel>
+            <FieldLabel>Ingredients (one per line — "200 g spaghetti", "1–2 tbsp olive oil", "# For the sauce")</FieldLabel>
             <textarea
               value={ingredientsText}
               onChange={(e) => setIngredientsText(e.target.value)}
-              placeholder="ground beef&#10;taco shells&#10;cheese"
-              rows={4}
+              placeholder={'200 g spaghetti\n2 cloves garlic\n# For the sauce\n1–2 tbsp olive oil'}
+              rows={5}
               className="w-full rounded-xl border border-line bg-card px-4 py-3 text-base"
             />
           </div>
           <div>
-            <FieldLabel>Instructions</FieldLabel>
+            <FieldLabel>Steps (one per line)</FieldLabel>
             <textarea
               value={instructions}
               onChange={(e) => setInstructions(e.target.value)}
-              placeholder="Brown the meat…"
+              placeholder={'Brown the meat…\nSimmer 20 minutes…'}
               rows={4}
               className="w-full rounded-xl border border-line bg-card px-4 py-3 text-base"
             />
           </div>
+          <div className="flex gap-3">
+            <div className="flex-1">
+              <FieldLabel>Servings</FieldLabel>
+              <OskInput value={servings} onChange={setServings} placeholder="4" />
+            </div>
+            <div className="flex-1">
+              <FieldLabel>Prep (min)</FieldLabel>
+              <OskInput value={prepMinutes} onChange={setPrepMinutes} placeholder="15" />
+            </div>
+            <div className="flex-1">
+              <FieldLabel>Cook (min)</FieldLabel>
+              <OskInput value={cookMinutes} onChange={setCookMinutes} placeholder="30" />
+            </div>
+          </div>
           <div className="mt-2 flex justify-end gap-2">
-            <BigButton variant="ghost" onClick={onClose}>Cancel</BigButton>
-            <BigButton onClick={handleCreate} disabled={!title.trim()}>Add</BigButton>
+            <BigButton variant="ghost" onClick={onClose}>
+              Cancel
+            </BigButton>
+            <BigButton onClick={handleCreate} disabled={!title.trim()}>
+              Add
+            </BigButton>
           </div>
         </div>
       ) : (
         <div className="flex flex-col gap-3">
           <div>
             <FieldLabel>Recipe URL</FieldLabel>
-            <OskInput
-              value={importUrl}
-              onChange={setImportUrl}
-              placeholder="https://example.com/recipe"
-            />
+            <OskInput value={importUrl} onChange={setImportUrl} placeholder="https://example.com/recipe" />
           </div>
           <p className="text-sm text-ink-faint">
             Imports title, ingredients, and instructions from a recipe page using schema.org markup.
           </p>
           <div className="mt-2 flex justify-end gap-2">
-            <BigButton variant="ghost" onClick={onClose}>Cancel</BigButton>
+            <BigButton variant="ghost" onClick={onClose}>
+              Cancel
+            </BigButton>
             <BigButton onClick={handleImport} disabled={!importUrl.trim() || importing}>
               {importing ? 'Importing…' : 'Import'}
             </BigButton>
@@ -549,10 +871,7 @@ function AddRecipeDialog({
 
 // ── Main view ────────────────────────────────────────────────────────────
 
-type ViewState =
-  | { mode: 'browser' }
-  | { mode: 'detail'; recipe: RecipeDto }
-  | { mode: 'cook'; recipe: RecipeDto }
+type ViewState = { mode: 'browser' } | { mode: 'detail'; recipe: RecipeDto } | { mode: 'cook'; recipe: RecipeDto }
 
 export function RecipesView() {
   const { data: recipes = [], isLoading } = useRecipes()
@@ -570,30 +889,27 @@ export function RecipesView() {
     if (recipe) setViewState({ mode: 'cook', recipe })
   }, [cookRecipeId, recipes, isLoading, clearCookRecipe])
 
+  // keep the open recipe fresh after edits (rating, photo, servings)
+  const openRecipe = viewState.mode === 'browser' ? null : recipes.find((r) => r.id === viewState.recipe.id) ?? null
+
   const filtered = search.trim()
     ? recipes.filter(
         (r) =>
           r.title.toLowerCase().includes(search.toLowerCase()) ||
-          r.tags?.some((t) => t.toLowerCase().includes(search.toLowerCase()))
+          r.tags.some((t) => t.toLowerCase().includes(search.toLowerCase()))
       )
     : recipes
 
-  // Cook mode is full-screen overlay
-  if (viewState.mode === 'cook') {
-    return (
-      <CookMode
-        recipe={viewState.recipe}
-        onExit={() => setViewState({ mode: 'detail', recipe: viewState.recipe })}
-      />
-    )
+  if (viewState.mode === 'cook' && openRecipe) {
+    return <CookMode recipe={openRecipe} onExit={() => setViewState({ mode: 'detail', recipe: openRecipe })} />
   }
 
-  if (viewState.mode === 'detail') {
+  if (viewState.mode === 'detail' && openRecipe) {
     return (
       <RecipeDetail
-        recipe={viewState.recipe}
+        recipe={openRecipe}
         onBack={() => setViewState({ mode: 'browser' })}
-        onCook={() => setViewState({ mode: 'cook', recipe: viewState.recipe })}
+        onCook={() => setViewState({ mode: 'cook', recipe: openRecipe })}
       />
     )
   }
@@ -607,12 +923,7 @@ export function RecipesView() {
         </span>
         <h1 className="font-display text-3xl font-semibold">Recipes</h1>
         <span className="flex-1" />
-        <OskInput
-          value={search}
-          onChange={setSearch}
-          placeholder="Search recipes…"
-          className="w-64"
-        />
+        <OskInput value={search} onChange={setSearch} placeholder="Search recipes…" className="w-64" />
         <BigButton onClick={() => setAddOpen(true)}>
           <span className="flex items-center gap-2">
             <PlusIcon size={20} /> Add
@@ -630,20 +941,12 @@ export function RecipesView() {
             <p className="text-2xl font-semibold text-ink-faint">
               {search ? 'No recipes match your search' : 'No recipes yet'}
             </p>
-            {!search && (
-              <p className="mt-2 text-lg text-ink-faint">
-                Add one manually or import from a URL
-              </p>
-            )}
+            {!search && <p className="mt-2 text-lg text-ink-faint">Add one manually or import from a URL</p>}
           </div>
         ) : (
           <div className="flex flex-wrap gap-4">
             {filtered.map((recipe) => (
-              <RecipeCard
-                key={recipe.id}
-                recipe={recipe}
-                onOpen={() => setViewState({ mode: 'detail', recipe })}
-              />
+              <RecipeCard key={recipe.id} recipe={recipe} onOpen={() => setViewState({ mode: 'detail', recipe })} />
             ))}
           </div>
         )}

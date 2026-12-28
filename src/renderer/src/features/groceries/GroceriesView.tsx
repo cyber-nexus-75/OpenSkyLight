@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { PantryItemDto, ReceiptScanDto, ReceiptScanResultDto, ShoppingItemDto } from '@shared/types'
+import type { PantryItemDto, ReceiptScanDto, ReceiptScanResultDto, ShoppingItemDto, StoreDto } from '@shared/types'
 import type { ParsedReceiptItem } from '@shared/groceries/receiptParse'
 import { normalizeItemName, parseSpokenItem } from '@shared/groceries/normalize'
 import { parseVoiceCommand, type VoiceCommand } from '@shared/groceries/voice'
@@ -13,6 +13,7 @@ import { OskInput } from '../../components/Osk'
 import {
   CameraIcon,
   CheckIcon,
+  GearIcon,
   MicIcon,
   MinusIcon,
   PencilIcon,
@@ -103,11 +104,15 @@ function OrderTab({
   shopping,
   lowStock,
   storeBaseUrl,
+  stores,
+  onManageStores,
   onScan
 }: {
   shopping: ShoppingItemDto[]
   lowStock: PantryItemDto[]
   storeBaseUrl: string
+  stores: StoreDto[]
+  onManageStores: () => void
   onScan: () => void
 }) {
   const mutations = useGroceriesMutations()
@@ -127,6 +132,47 @@ function OrderTab({
     mutations.copyList.mutate(format, {
       onSuccess: () => pushToast(`Copied ${unchecked.length} item${unchecked.length === 1 ? '' : 's'} as ${format.toUpperCase()}`)
     })
+  }
+
+  // group the order by store, then by aisle in shopping order; unassigned lines last
+  const storeById = new Map(stores.map((s) => [s.id, s]))
+  const grouped = new Map<string | null, ShoppingItemDto[]>()
+  for (const item of unchecked) {
+    const key = item.storeId && storeById.has(item.storeId) ? item.storeId : null
+    const arr = grouped.get(key) ?? []
+    arr.push(item)
+    grouped.set(key, arr)
+  }
+
+  const renderAisleGroups = (items: ShoppingItemDto[], store: StoreDto | null): React.ReactNode => {
+    if (!store) {
+      return items.map((item) => <ShoppingRow key={item.id} item={item} storeBaseUrl={storeBaseUrl} stores={stores} />)
+    }
+    const byAisle = new Map<string | null, ShoppingItemDto[]>()
+    for (const item of items) {
+      const key = item.aisleId && store.aisles.some((a) => a.id === item.aisleId) ? item.aisleId : null
+      const arr = byAisle.get(key) ?? []
+      arr.push(item)
+      byAisle.set(key, arr)
+    }
+    const nodes: React.ReactNode[] = []
+    for (const aisle of store.aisles) {
+      const aisleItems = byAisle.get(aisle.id)
+      if (!aisleItems?.length) continue
+      nodes.push(
+        <p key={aisle.id} className="px-1 pt-2 text-sm font-extrabold uppercase tracking-wide text-ink-faint">
+          {aisle.name}
+        </p>
+      )
+      for (const item of aisleItems) {
+        nodes.push(<ShoppingRow key={item.id} item={item} storeBaseUrl={storeBaseUrl} stores={stores} />)
+      }
+      byAisle.delete(aisle.id)
+    }
+    for (const item of byAisle.get(null) ?? []) {
+      nodes.push(<ShoppingRow key={item.id} item={item} storeBaseUrl={storeBaseUrl} stores={stores} />)
+    }
+    return nodes
   }
 
   return (
@@ -155,6 +201,11 @@ function OrderTab({
         <BigButton variant="ghost" onClick={onScan}>
           <span className="flex items-center gap-2">
             <ReceiptIcon size={20} /> Scan receipt
+          </span>
+        </BigButton>
+        <BigButton variant="ghost" onClick={onManageStores}>
+          <span className="flex items-center gap-2">
+            <GearIcon size={20} /> Stores{stores.length > 0 ? ` (${stores.length})` : ''}
           </span>
         </BigButton>
         {checked.length > 0 && (
@@ -190,24 +241,49 @@ function OrderTab({
       </div>
 
       <div className="flex flex-col gap-1.5">
-        {unchecked.map((item) => (
-          <ShoppingRow key={item.id} item={item} storeBaseUrl={storeBaseUrl} />
-        ))}
+        {stores.map((store) => {
+          const items = grouped.get(store.id)
+          if (!items?.length) return null
+          return (
+            <div key={store.id} className="flex flex-col gap-1.5">
+              <p className="flex items-center gap-2 px-1 pt-2 text-base font-extrabold">
+                <span className="h-4 w-4 rounded-full" style={{ background: store.color }} />
+                {store.name}
+                <span className="text-sm font-bold text-ink-faint">{items.length} item{items.length === 1 ? '' : 's'}</span>
+              </p>
+              {renderAisleGroups(items, store)}
+            </div>
+          )
+        })}
+        {renderAisleGroups(grouped.get(null) ?? [], null)}
         {unchecked.length === 0 && (
           <p className="px-1 py-3 text-base font-semibold text-ink-faint">
             The order is empty — add items above, by voice (“add eggs”), or from low stock.
           </p>
         )}
         {checked.map((item) => (
-          <ShoppingRow key={item.id} item={item} storeBaseUrl={storeBaseUrl} />
+          <ShoppingRow key={item.id} item={item} storeBaseUrl={storeBaseUrl} stores={stores} />
         ))}
       </div>
     </div>
   )
 }
 
-function ShoppingRow({ item, storeBaseUrl }: { item: ShoppingItemDto; storeBaseUrl: string }) {
+function ShoppingRow({
+  item,
+  storeBaseUrl,
+  stores
+}: {
+  item: ShoppingItemDto
+  storeBaseUrl: string
+  stores: StoreDto[]
+}) {
   const mutations = useGroceriesMutations()
+  const store = stores.find((s) => s.id === item.storeId)
+  // a store's own search address wins over the default store link
+  const searchHref = store?.shopUrl
+    ? store.shopUrl.replace('{query}', encodeURIComponent(item.name))
+    : frysSearchUrl(storeBaseUrl, item.name)
   return (
     <div className="group flex items-center gap-2.5 rounded-2xl bg-card px-3 py-2 shadow-card">
       <button
@@ -222,9 +298,42 @@ function ShoppingRow({ item, storeBaseUrl }: { item: ShoppingItemDto; storeBaseU
       <span className={`min-w-0 flex-1 text-lg font-semibold ${item.checked ? 'text-ink-faint line-through' : ''}`}>
         {itemLabel(item.name, item.quantity, item.unit)}
         {item.note && <span className="ml-2 text-sm font-semibold text-ink-faint">({item.note})</span>}
+        {item.recipeTitle && (
+          <span className="ml-2 rounded-full bg-paper-deep px-2 py-0.5 text-xs font-bold text-ink-faint">
+            {item.recipeTitle}
+          </span>
+        )}
       </span>
+      {stores.length > 0 && (
+        <select
+          value={item.aisleId && store ? `${store.id}:${item.aisleId}` : ''}
+          onChange={(e) => {
+            const v = e.target.value
+            if (!v) {
+              mutations.setAisle.mutate({ id: item.id, storeId: null, aisleId: null })
+              return
+            }
+            const sep = v.indexOf(':')
+            mutations.setAisle.mutate({ id: item.id, storeId: v.slice(0, sep), aisleId: v.slice(sep + 1) })
+          }}
+          className="max-w-40 shrink-0 rounded-lg bg-paper-deep px-2 py-1.5 text-xs font-bold text-ink-soft"
+          aria-label="Store aisle"
+          title="Store aisle — remembered for this ingredient"
+        >
+          <option value="">No aisle</option>
+          {stores.map((s) => (
+            <optgroup key={s.id} label={s.name}>
+              {s.aisles.map((a) => (
+                <option key={a.id} value={`${s.id}:${a.id}`}>
+                  {a.name}
+                </option>
+              ))}
+            </optgroup>
+          ))}
+        </select>
+      )}
       <a
-        href={frysSearchUrl(storeBaseUrl, item.name)}
+        href={searchHref}
         target="_blank"
         rel="noreferrer"
         className="pressable flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-ink-soft hover:bg-paper-deep"
@@ -242,6 +351,111 @@ function ShoppingRow({ item, storeBaseUrl }: { item: ShoppingItemDto; storeBaseU
         <XIcon size={18} />
       </button>
     </div>
+  )
+}
+
+// ── Store manager ────────────────────────────────────────────────────────
+
+function StoreRow({ store }: { store: StoreDto }) {
+  const mutations = useGroceriesMutations()
+  const [name, setName] = useState(store.name)
+  const [aisleText, setAisleText] = useState(store.aisles.map((a) => a.name).join(', '))
+
+  const save = (): void => {
+    mutations.storeUpdate.mutate({
+      id: store.id,
+      name: name.trim() || store.name,
+      aisles: aisleText
+        .split(',')
+        .map((a) => a.trim())
+        .filter(Boolean)
+        .map((n) => {
+          const existing = store.aisles.find((a) => a.name === n)
+          return existing ? { id: existing.id, name: n } : { name: n }
+        })
+    })
+  }
+
+  return (
+    <div className="flex flex-col gap-2 rounded-2xl bg-card p-3 shadow-card">
+      <div className="flex items-center gap-2">
+        <span className="h-4 w-4 shrink-0 rounded-full" style={{ background: store.color }} />
+        <input
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          onBlur={save}
+          className="min-w-0 flex-1 rounded-lg bg-paper-deep px-2 py-1 text-base font-bold"
+          aria-label="Store name"
+        />
+        <button
+          type="button"
+          onClick={() => mutations.storeRemove.mutate({ id: store.id })}
+          aria-label={`Remove ${store.name}`}
+          className="pressable text-ink-faint hover:text-ember-deep"
+        >
+          <TrashIcon size={18} />
+        </button>
+      </div>
+      <input
+        value={aisleText}
+        onChange={(e) => setAisleText(e.target.value)}
+        onBlur={save}
+        placeholder="Aisles, comma separated, in shopping order"
+        className="rounded-lg bg-paper-deep px-2 py-1 text-sm"
+        aria-label="Aisles"
+      />
+    </div>
+  )
+}
+
+function StoreManager({ stores, onClose }: { stores: StoreDto[]; onClose: () => void }) {
+  const mutations = useGroceriesMutations()
+  const [name, setName] = useState('')
+  const [aisles, setAisles] = useState('')
+  return (
+    <Dialog open onClose={onClose} title="Stores">
+      <div className="flex flex-col gap-3">
+        {stores.map((s) => (
+          <StoreRow key={s.id} store={s} />
+        ))}
+        {stores.length === 0 && (
+          <p className="text-base font-semibold text-ink-faint">
+            No stores yet — add one to group the order by aisle.
+          </p>
+        )}
+        <div className="mt-1 flex flex-col gap-2 rounded-2xl bg-paper-deep/60 p-3">
+          <FieldLabel>Add a store</FieldLabel>
+          <OskInput value={name} onChange={setName} placeholder="Store name" />
+          <OskInput
+            value={aisles}
+            onChange={setAisles}
+            placeholder="Aisles, comma separated — e.g. Produce, Bakery, Frozen"
+          />
+          <BigButton
+            disabled={!name.trim()}
+            onClick={() =>
+              mutations.storeCreate.mutate(
+                {
+                  name: name.trim(),
+                  aisles: aisles
+                    .split(',')
+                    .map((a) => a.trim())
+                    .filter(Boolean)
+                },
+                {
+                  onSuccess: () => {
+                    setName('')
+                    setAisles('')
+                  }
+                }
+              )
+            }
+          >
+            Add store
+          </BigButton>
+        </div>
+      </div>
+    </Dialog>
   )
 }
 
@@ -612,6 +826,7 @@ export function GroceriesView() {
   const mutations = useGroceriesMutations()
   const pushToast = useToasts((s) => s.push)
   const [tab, setTab] = useState<'order' | 'pantry' | 'receipts'>('order')
+  const [storesOpen, setStoresOpen] = useState(false)
   const [listening, setListening] = useState(false)
   const [transcript, setTranscript] = useState('')
   const voiceRef = useRef(createVoiceController())
@@ -619,6 +834,7 @@ export function GroceriesView() {
   const pantry = state?.pantry ?? []
   const shopping = state?.shopping ?? []
   const lowStock = state?.lowStock ?? []
+  const stores = state?.stores ?? []
   const storeBaseUrl = settings?.groceries.storeBaseUrl ?? 'https://www.kroger.com'
 
   const runCommand = (cmd: VoiceCommand): void => {
@@ -732,10 +948,18 @@ export function GroceriesView() {
       </div>
 
       {tab === 'order' && (
-        <OrderTab shopping={shopping} lowStock={lowStock} storeBaseUrl={storeBaseUrl} onScan={() => setTab('receipts')} />
+        <OrderTab
+          shopping={shopping}
+          lowStock={lowStock}
+          storeBaseUrl={storeBaseUrl}
+          stores={stores}
+          onManageStores={() => setStoresOpen(true)}
+          onScan={() => setTab('receipts')}
+        />
       )}
       {tab === 'pantry' && <PantryTab pantry={pantry} />}
       {tab === 'receipts' && <ReceiptsTab />}
+      {storesOpen && <StoreManager stores={stores} onClose={() => setStoresOpen(false)} />}
     </div>
   )
 }

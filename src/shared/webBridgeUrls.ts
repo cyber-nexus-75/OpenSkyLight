@@ -13,7 +13,7 @@
  * refuses to load the scheme in a renderer at all (the <img> fails, the avatar
  * silently falls back to initials).
  */
-export const OSL_SCHEMES = ['osl-photo', 'osl-avatar', 'osl-bird'] as const
+export const OSL_SCHEMES = ['osl-photo', 'osl-avatar', 'osl-bird', 'osl-recipe'] as const
 
 const OSL_SCHEME = new RegExp(`^(${OSL_SCHEMES.join('|')}):\\/\\/`)
 const LOOPBACK_WS = /^ws:\/\/127\.0\.0\.1:\d+/

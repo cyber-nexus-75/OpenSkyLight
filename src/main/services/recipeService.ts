@@ -140,6 +140,7 @@ export function createRecipeService(db: AppDb, deps: RecipeServiceDeps = {}) {
       provenance: safeParseJson<ProvenanceDto>(row.provenance),
       rating: row.rating,
       imagePath: row.imagePath,
+      imageUrl: row.imagePath ? `osl-recipe://${row.id}` : null,
       ingredientRows
     }
   }
