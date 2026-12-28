@@ -119,13 +119,15 @@ app.whenReady().then(() => {
       settings,
       port: () => companion.boundPort() ?? settings.getAll().companion.port
     })
+    const recipeImagesDir = join(app.getPath('userData'), 'recipe-images')
+    const recipeLibrary = createRecipeService(db, { imagesDir: recipeImagesDir })
     const kiosk = createKiosk({
       settings,
       broadcast,
       avatars,
       webdavCacheDir: join(app.getPath('userData'), 'screensaver-cache'),
       immichCacheDir: join(app.getPath('userData'), 'screensaver-cache-immich'),
-      recipeImagesDir: join(app.getPath('userData'), 'recipe-images')
+      recipeImagesDir,
     })
     const updater = createUpdater({ broadcast, settings })
     const cameraService = createCameraService(settings)
@@ -227,6 +229,7 @@ app.whenReady().then(() => {
       version: app.getVersion(),
       staticRoot: join(__dirname, '../companion'),
       avatarBytes: (personId) => avatars.get(personId),
+      recipeImageBytes: (recipeId) => recipeLibrary.imageBytes(recipeId),
       uploadPhoto: (fileName, bytes) => webdavService.upload(fileName, bytes),
       scanReceipt: (bytes) => receiptService.scan(bytes),
       setAvatar: async (personId, bytes) => {
@@ -298,7 +301,7 @@ app.whenReady().then(() => {
       assistant: assistantService,
       lists: listsService,
       meals: mealsService,
-      recipeLibrary: createRecipeService(db, { imagesDir: join(app.getPath('userData'), 'recipe-images') }),
+      recipeLibrary,
       kiosk,
       updater,
       rss: createRssService(),

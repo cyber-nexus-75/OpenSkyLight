@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { Fragment, useRef, useState } from 'react'
 import type { ReceiptScanResultDto } from '@shared/types'
 import type { ParsedReceiptItem } from '@shared/groceries/receiptParse'
 import { normalizeItemName, parseSpokenItem } from '@shared/groceries/normalize'
@@ -101,6 +101,17 @@ export function GroceriesPage() {
   const pantry = state?.pantry ?? []
   const lowStock = state?.lowStock ?? []
   const unchecked = shopping.filter((i) => !i.checked)
+  const stores = state?.stores ?? []
+  const storeById = new Map(stores.map((s) => [s.id, s]))
+  // order grouped by store, then aisle in shopping order; unassigned last
+  const ordered = [...unchecked].sort((a, b) => {
+    const sa = stores.findIndex((s) => s.id === a.storeId)
+    const sb = stores.findIndex((s) => s.id === b.storeId)
+    if (sa !== sb) return (sa === -1 ? 99 : sa) - (sb === -1 ? 99 : sb)
+    const aa = sa >= 0 ? (stores[sa].aisles.findIndex((x) => x.id === a.aisleId) ?? -1) : -1
+    const ab = sb >= 0 ? (stores[sb].aisles.findIndex((x) => x.id === b.aisleId) ?? -1) : -1
+    return (aa === -1 ? 99 : aa) - (ab === -1 ? 99 : ab)
+  })
 
   const flash = (msg: string): void => {
     setNote(msg)
@@ -246,32 +257,55 @@ export function GroceriesPage() {
         {unchecked.length === 0 && shopping.length > 0 && <EmptyNote>Everything is checked off.</EmptyNote>}
         {unchecked.length === 0 && shopping.length === 0 && <EmptyNote>Order is empty — add something below.</EmptyNote>}
         <div className="flex flex-col gap-1">
-          {unchecked.map((item) => (
-            <div key={item.id} className="flex items-center gap-2 rounded-lg px-1 py-1">
-              <CheckCircle checked={false} onTap={() => mutations.shoppingToggle.mutate({ id: item.id })} label={`Check ${item.name}`} />
-              <span className="min-w-0 flex-1 text-base font-semibold">
-                {formatQty(item.quantity)}
-                {item.unit ? ` ${item.unit}` : ''} {item.name}
-              </span>
-              <a
-                href={frysSearchUrl(DEFAULT_STORE_BASE_URL, item.name)}
-                target="_blank"
-                rel="noreferrer"
-                className="pressable flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-paper-deep text-xs font-extrabold text-ink-soft"
-                aria-label={`Search ${item.name} on the store site`}
-              >
-                🔍
-              </a>
-              <button
-                type="button"
-                onClick={() => mutations.shoppingRemove.mutate({ id: item.id })}
-                className="pressable h-9 w-9 shrink-0 text-center text-lg font-bold text-ink-faint"
-                aria-label={`Remove ${item.name}`}
-              >
-                ×
-              </button>
-            </div>
-          ))}
+          {ordered.map((item, i) => {
+            const store = storeById.get(item.storeId ?? '')
+            const aisle = store?.aisles.find((a) => a.id === item.aisleId)
+            const groupKey = `${item.storeId ?? ''}:${item.aisleId ?? ''}`
+            const prev = ordered[i - 1]
+            const prevKey = prev ? `${prev.storeId ?? ''}:${prev.aisleId ?? ''}` : null
+            const searchHref = store?.shopUrl
+              ? store.shopUrl.replace('{query}', encodeURIComponent(item.name))
+              : frysSearchUrl(DEFAULT_STORE_BASE_URL, item.name)
+            return (
+              <Fragment key={item.id}>
+                {groupKey !== prevKey && (store || aisle) && (
+                  <p className="flex items-center gap-2 px-1 pt-2 text-xs font-extrabold uppercase tracking-wide text-ink-faint">
+                    {store && <span className="h-3 w-3 rounded-full" style={{ background: store.color }} />}
+                    {[store?.name, aisle?.name].filter(Boolean).join(' · ')}
+                  </p>
+                )}
+                <div className="flex items-center gap-2 rounded-lg px-1 py-1">
+                  <CheckCircle checked={false} onTap={() => mutations.shoppingToggle.mutate({ id: item.id })} label={`Check ${item.name}`} />
+                  <span className="min-w-0 flex-1 text-base font-semibold">
+                    {formatQty(item.quantity)}
+                    {item.unit ? ` ${item.unit}` : ''} {item.name}
+                    {item.recipeTitle && (
+                      <span className="ml-2 rounded-full bg-paper-deep px-2 py-0.5 text-xs font-bold text-ink-faint">
+                        {item.recipeTitle}
+                      </span>
+                    )}
+                  </span>
+                  <a
+                    href={searchHref}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="pressable flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-paper-deep text-xs font-extrabold text-ink-soft"
+                    aria-label={`Search ${item.name} on the store site`}
+                  >
+                    🔍
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => mutations.shoppingRemove.mutate({ id: item.id })}
+                    className="pressable h-9 w-9 shrink-0 text-center text-lg font-bold text-ink-faint"
+                    aria-label={`Remove ${item.name}`}
+                  >
+                    ×
+                  </button>
+                </div>
+              </Fragment>
+            )
+          })}
         </div>
         <form
           className="mt-2 flex gap-2"

@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { Buffer } from 'node:buffer'
 import { DateTime } from 'luxon'
@@ -333,7 +333,25 @@ export function createRecipeService(db: AppDb, deps: RecipeServiceDeps = {}) {
     return toDto(updated)
   }
 
-  return { list, importUrl, remove, create, update, rate, setImage }
+  /** Photo bytes + mime for the companion /api/recipe-image route; null when absent. */
+  function imageBytes(id: string): { bytes: Buffer; mime: string } | null {
+    if (!deps.imagesDir) return null
+    const [row] = db.select().from(recipes).where(eq(recipes.id, id)).all()
+    if (!row?.imagePath) return null
+    try {
+      const bytes = readFileSync(join(deps.imagesDir, row.imagePath))
+      const mime = row.imagePath.endsWith('.png')
+        ? 'image/png'
+        : row.imagePath.endsWith('.webp')
+          ? 'image/webp'
+          : 'image/jpeg'
+      return { bytes, mime }
+    } catch {
+      return null
+    }
+  }
+
+  return { list, importUrl, remove, create, update, rate, setImage, imageBytes }
 }
 
 export type RecipeService = ReturnType<typeof createRecipeService>

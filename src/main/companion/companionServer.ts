@@ -48,6 +48,8 @@ export interface CompanionServerDeps {
   staticRoot: string
   /** Serves stored person avatar bytes (only reachable with a valid token). */
   avatarBytes: (personId: string) => Buffer | null
+  /** Serves stored recipe photo bytes (only reachable with a valid token). */
+  recipeImageBytes?: (recipeId: string) => { bytes: Buffer; mime: string } | null
   /** Uploads a screensaver photo to the configured WebDAV folder. */
   uploadPhoto: (fileName: string, bytes: Buffer) => Promise<void>
   /** OCRs a receipt photo upload and records the scan (no pantry changes yet). */
@@ -335,6 +337,26 @@ export function createCompanionServer(deps: CompanionServerDeps) {
       }
       res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'no-cache' })
       res.end(bytes)
+      return
+    }
+    const recipeImageMatch = url.split('?')[0].match(/^\/api\/recipe-image\/([A-Za-z0-9_-]+)$/) // query token, like the avatar route
+    if (recipeImageMatch) {
+      if (req.method !== 'GET') {
+        res.writeHead(405).end()
+        return
+      }
+      const t = new URL(url, 'http://companion').searchParams.get('t') ?? ''
+      if (!deps.tokens.verify(t)) {
+        sendJson(res, 401, { ok: false, error: { code: 'UNAUTHORIZED', message: 'Not paired' } })
+        return
+      }
+      const image = deps.recipeImageBytes?.(recipeImageMatch[1])
+      if (!image) {
+        res.writeHead(404).end()
+        return
+      }
+      res.writeHead(200, { 'Content-Type': image.mime, 'Cache-Control': 'no-cache' })
+      res.end(image.bytes)
       return
     }
     // The ambient feed for non-interactive screens (TV screensavers): one GET

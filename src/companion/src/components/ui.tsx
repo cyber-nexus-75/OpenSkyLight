@@ -7,6 +7,12 @@ function companionAvatarUrl(avatarUrl: string): string {
   return `/api/avatar/${personId}?t=${encodeURIComponent(getToken() ?? '')}`
 }
 
+/** Rewrites osl-recipe://<recipeId> to the token-authenticated companion recipe-image endpoint. */
+export function companionRecipeImageUrl(imageUrl: string): string {
+  const recipeId = imageUrl.replace(/^osl-recipe:\/\//, '')
+  return `/api/recipe-image/${recipeId}?t=${encodeURIComponent(getToken() ?? '')}`
+}
+
 export function Card({ children, className = '' }: { children: ReactNode; className?: string }) {
   return <div className={`rounded-card bg-card p-4 shadow-card ${className}`}>{children}</div>
 }

@@ -118,6 +118,7 @@ const doorbellService = createDoorbellService({
 })
 const groceriesService = createGroceriesService(db)
 const receiptService = createReceiptService({ rootDir: dataDir, db })
+const recipeLibrary = createRecipeService(db, { imagesDir: join(dataDir, 'recipe-images') })
 const kiosk = createKiosk({
   settings,
   broadcast,
@@ -207,6 +208,7 @@ const companion = createCompanionServer({
   version,
   staticRoot: join(__dirname, '../companion'),
   avatarBytes: (personId) => avatars.get(personId),
+  recipeImageBytes: (recipeId) => recipeLibrary.imageBytes(recipeId),
   uploadPhoto: (fileName, bytes) => webdavService.upload(fileName, bytes),
   scanReceipt: (bytes) => receiptService.scan(bytes),
   setAvatar: async (personId, bytes) => {
@@ -268,7 +270,7 @@ const services: Services = {
   assistant: assistantService,
   lists: listsService,
   meals: mealsService,
-  recipeLibrary: createRecipeService(db, { imagesDir: join(dataDir, 'recipe-images') }),
+  recipeLibrary,
   kiosk,
   updater,
   rss: createRssService(),
