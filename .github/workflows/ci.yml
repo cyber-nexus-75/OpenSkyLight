@@ -44,3 +44,10 @@ jobs:
 
       - name: Unit tests
         run: npm test
+
+      - name: Build (incl. preload bundle check)
+        # The preload bundle is production surface CI never exercised before:
+        # v0.18.0 shipped a preload that externally required zod, which a
+        # sandboxed renderer cannot load — empty tiles on every wall. Building
+        # here runs scripts/check-preload-bundle.mjs against the real output.
+        run: npm run build

@@ -1,6 +1,6 @@
 {
   "name": "openskylight",
-  "version": "0.18.0",
+  "version": "0.18.1",
   "description": "OpenSkyLight — an open-source standalone family calendar display (Skylight Calendar clone)",
   "main": "./out/main/index.js",
   "author": "Tyler",
@@ -14,7 +14,7 @@
     "dev": "electron-vite dev",
     "dev:windowed": "electron-vite dev -- --windowed",
     "dev:companion": "vite --config companion.vite.config.ts",
-    "build": "electron-vite build && npm run build:companion && npm run build:server",
+    "build": "electron-vite build && node scripts/check-preload-bundle.mjs && npm run build:companion && npm run build:server",
     "build:companion": "vite build --config companion.vite.config.ts",
     "build:server": "vite build --config server.vite.config.ts",
     "start:server": "node out/server/index.js",

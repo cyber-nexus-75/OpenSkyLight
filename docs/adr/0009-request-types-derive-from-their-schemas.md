@@ -79,3 +79,27 @@ typed every callback against `MainPushEvents`.
   `HomeTile*`/`HomeTileConfig`, and the inline request literals in
   `IpcContract` for channels whose schemas are anonymous (pantry, shopping,
   meals, lists items). Each is a future increment of this ADR's pattern.
+
+## Addendum — the v0.18.0 preload regression and its fix (v0.18.1)
+
+v0.18.0 shipped a production regression this ADR's change introduced: moving
+the preload's `ALLOWED_CHANNEL_PREFIXES` import from `contract.ts` (type-only
+graph) to `channels.ts` (runtime graph) pulled `zod` into the preload bundle,
+and the preload build used `externalizeDepsPlugin()`, leaving
+`require("zod")` external. The kiosk window runs `sandbox: true`
+(src/main/window.ts), where a preload's require is polyfilled for 'electron'
+and a few builtins only — the require threw, the preload died before
+`contextBridge.exposeInMainWorld`, and every renderer invoke failed: empty
+tiles and dead Settings on the wall while the main process looked healthy.
+A wall that jumped 0.16.1 → 0.18.0 hit it on first restart; the database was
+never at risk (verified read-only on the wall: all family data intact, and
+the v0.18.0 backend served every channel correctly against a copy of the
+wall's DB).
+
+The fix, three parts: the preload config no longer externalizes deps (they
+bundle into the CJS output, leaving only `require("electron")` external);
+`scripts/check-preload-bundle.mjs` fails the build if the bundle externally
+requires anything a sandboxed renderer cannot load (wired into
+`npm run build`, so every release is gated; mutation-tested both directions);
+and CI now runs `npm run build`, which it never did before — typecheck and
+unit tests alone could not see this class of failure.
